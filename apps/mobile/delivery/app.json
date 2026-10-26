@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "MediGo Delivery",
+    "slug": "medigo-delivery",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "medigo-delivery",
+    "android": {
+      "package": "com.medigo.delivery",
+      "permissions": [
+        "android.permission.POST_NOTIFICATIONS"
+      ],
+      "softwareKeyboardLayoutMode": "resize"
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "MediGo uses location only while you are completing an assigned delivery.",
+          "locationAlwaysAndWhenInUsePermission": "MediGo shares your location with authorized dispatchers only during an active delivery.",
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
+        }
+      ],
+      "expo-secure-store"
+    ]
+  }
+}

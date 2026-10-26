@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f5f7f5">
+  <title>MediGo — Care, delivered</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#"><span class="brand-mark">＋</span><span>medi<span class="brand-light">go</span><small>CARE, DELIVERED</small></span></a>
+      <div class="workspace-label">WORKSPACE</div>
+      <nav class="nav-list" aria-label="Main navigation">
+        <button class="nav-item active" data-page="overview"><span class="nav-icon">◫</span>Overview</button>
+        <button class="nav-item" data-page="orders"><span class="nav-icon">▤</span>Orders <span class="nav-count" id="navOrderCount">0</span></button>
+        <button class="nav-item" data-page="pharmacies"><span class="nav-icon">⌂</span>Pharmacies</button>
+        <button class="nav-item" data-page="delivery"><span class="nav-icon">⌁</span>Delivery</button>
+        <button class="nav-item" data-page="customers"><span class="nav-icon">♙</span>Customers</button>
+      </nav>
+      <div class="side-bottom">
+        <div class="help-card"><div class="help-icon">✳</div><b>Need a hand?</b><p>Our operations team is here to help.</p><button id="helpButton">Contact support <span>↗</span></button></div>
+        <button class="profile"><span class="avatar admin-avatar">AS</span><span class="profile-name"><b>Arun Sharma</b><small>Operations admin</small></span><span class="more">···</span></button>
+      </div>
+    </aside>
+    <main class="main-content">
+      <header class="topbar"><button class="mobile-menu" id="menuToggle" aria-label="Open menu">☰</button><div class="breadcrumbs">Workspace <span>/</span> <b id="crumb">Overview</b></div><div class="top-actions"><div class="today" id="today"></div><button class="icon-button" id="notificationButton" aria-label="Notifications">♧<i></i></button><span class="avatar top-avatar">AS</span></div></header>
+      <div id="pageContent"></div>
+    </main>
+  </div>
+  <div class="toast-region" id="toasts" aria-live="polite"></div>
+  <dialog id="orderDialog" class="modal"></dialog>
+  <script src="app.js"></script>
+</body>
+</html>

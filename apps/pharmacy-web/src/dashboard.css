@@ -1,0 +1,4754 @@
+/* ==========================================================================
+   Base styles & Admin operations
+   ========================================================================== */
+:root {
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  color: #0f172a;
+  background: #f8fafc;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+* { box-sizing: border-box; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+body { margin: 0; min-width: 320px; }
+button, input, select { font: inherit; }
+button {
+  cursor: pointer;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #334155;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  transition: all 0.15s ease;
+}
+button:hover { background: #f1f5f9; }
+.primary { background: #0f172a; color: #ffffff; border-color: #0f172a; }
+.primary:hover { background: #1e293b; color: #ffffff; }
+.dashboard-shell { min-height: 100vh; }
+.sidebar { position: fixed; inset: 0 auto 0 0; width: 240px; background: #fff; border-right: 1px solid #e2e8f0; padding: 20px 14px; display: flex; flex-direction: column; }
+.brand { display: flex; align-items: center; gap: 10px; color: #0f172a; text-decoration: none; font: 700 18px 'Plus Jakarta Sans', sans-serif; margin: 0 0 28px 4px; }
+.brand small { display: block; font: 600 9px 'Plus Jakarta Sans', sans-serif; letter-spacing: 1.2px; color: #94a3b8; margin-top: 2px; }
+.eyebrow { font-size: 10px; letter-spacing: 1.2px; color: #94a3b8; font-weight: 600; text-transform: uppercase; }
+.nav { border: 0; text-align: left; background: transparent; margin: 2px 0; border-radius: 8px; padding: 8px 12px; }
+.nav.active { background: #0f172a; color: #ffffff; }
+.user-bottom { margin-top: auto; display: grid; gap: 8px; font-size: 12px; color: #64748b; }
+.main { margin-left: 240px; min-height: 100vh; }
+.topbar { height: 60px; padding: 0 32px; background: #ffffff; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+.content { max-width: 1400px; margin: auto; padding: 28px 32px 48px; }
+.content h1, .login-card h1 { font: 700 24px 'Plus Jakarta Sans', sans-serif; margin: 8px 0 20px; color: #0f172a; }
+.panel, .login-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; }
+.panel { padding: 22px; margin: 16px 0; box-shadow: 0 1px 3px rgba(0,0,0,0.03); }
+.panel h2 { font: 600 15px 'Plus Jakarta Sans', sans-serif; margin: 0 0 16px; color: #0f172a; }
+.table-wrap { overflow: auto; }
+table { width: 100%; border-collapse: collapse; white-space: nowrap; }
+th { text-align: left; color: #64748b; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; }
+td { padding: 12px; border-bottom: 1px solid #f1f5f9; font-size: 12.5px; color: #334155; }
+tbody tr { cursor: pointer; transition: background 0.12s ease; }
+tbody tr:hover { background: #f8fafc; }
+.text-button { border: 0; background: transparent; color: #2563eb; padding: 0; font-weight: 500; cursor: pointer; }
+.text-button:hover { text-decoration: underline; }
+.status { background: #f1f5f9; border-radius: 9999px; padding: 3px 8px; font-size: 10px; font-weight: 600; text-transform: uppercase; }
+.status.status-ready,
+.status.status-approved {
+  background: #dcfce7;
+  color: #15803d;
+}
+.pharmacy-shell.pharmacy-dark .status.status-ready,
+.pharmacy-shell.pharmacy-dark .status.status-approved {
+  background: rgba(34, 197, 94, 0.2);
+  color: #4ade80;
+}
+.status.status-in_delivery {
+  background: #ccfbf1;
+  color: #0f766e;
+}
+.pharmacy-shell.pharmacy-dark .status.status-in_delivery {
+  background: rgba(20, 184, 166, 0.2);
+  color: #2dd4bf;
+}
+.empty { padding: 24px; text-align: center; color: #94a3b8; font-size: 12.5px; }
+.notice, .error { padding: 12px 16px; border-radius: 8px; font-size: 13px; }
+.error { background: #fff1f2; color: #9f1239; border: 1px solid #fecdd3; }
+.success { padding: 12px 16px; border-radius: 8px; background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; font-size: 13px; }
+.muted { color: #94a3b8; }
+.actions { display: flex; gap: 8px; }
+.quiet { background: #f8fafc; }
+/* Modern Split-Screen Auth (matches MediGo Portal design) */
+.medigo-auth-page {
+  display: grid;
+  grid-template-columns: 63% 37%;
+  width: 100%;
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
+  background: #f7faf8;
+  color: #183c32;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  overflow-x: hidden;
+  box-sizing: border-box;
+}
+
+.medigo-auth-page *,
+.medigo-auth-page *::before,
+.medigo-auth-page *::after {
+  box-sizing: border-box;
+}
+
+/* Left Branding Panel */
+.medigo-branding-panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 100vh;
+  padding: 42px clamp(36px, 5.5vw, 84px) 30px;
+  background: linear-gradient(175deg, #f8faf8 0%, #edf5f0 100%);
+  position: relative;
+  overflow: hidden;
+}
+
+.medigo-brand-header {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  width: fit-content;
+  z-index: 2;
+}
+
+.medigo-brand-icon-wrap {
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  background: #e3f2e9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(24, 61, 50, 0.08);
+}
+
+.medigo-brand-mascot {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+}
+
+.medigo-brand-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.medigo-brand-title {
+  color: #183d32;
+  font-size: 21px;
+  font-weight: 750;
+  letter-spacing: -0.5px;
+  line-height: 1.1;
+}
+
+.medigo-brand-subtitle {
+  color: #70847b;
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 1.6px;
+  margin-top: 3px;
+  text-transform: uppercase;
+}
+
+.medigo-branding-content {
+  margin-top: clamp(36px, 7vh, 72px);
+  max-width: 470px;
+  z-index: 2;
+}
+
+.medigo-hero-eyebrow {
+  margin: 0 0 16px;
+  color: #287c62;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+}
+
+.medigo-hero-heading {
+  margin: 0;
+  color: #183d32;
+  font-size: clamp(34px, 3.2vw, 48px);
+  font-weight: 750;
+  letter-spacing: -1.6px;
+  line-height: 1.1;
+}
+
+.medigo-hero-description {
+  margin: 18px 0 0;
+  color: #70847b;
+  font-size: 13.5px;
+  line-height: 1.65;
+  max-width: 395px;
+}
+
+.medigo-branding-bottom {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 480px);
+  min-height: 180px;
+  margin-top: auto;
+  padding-top: 20px;
+  z-index: 1;
+}
+
+.medigo-login-illustration {
+  display: block;
+  width: 100%;
+  max-height: min(38vh, 320px);
+  object-fit: contain;
+}
+
+/* Right Form Panel with Faceted Sage Green Background */
+.medigo-form-panel {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 40px clamp(24px, 4vw, 56px);
+  background: #d8ede1;
+  background: linear-gradient(145deg, #d8ede1 0%, #cde5d7 55%, #c5dfd0 100%);
+  overflow-y: auto;
+}
+
+.medigo-form-panel::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 55%;
+  height: 65%;
+  background: linear-gradient(135deg, rgba(189, 219, 203, 0.45) 0%, rgba(175, 209, 191, 0.25) 100%);
+  clip-path: polygon(100% 0, 0 0, 100% 100%);
+  pointer-events: none;
+}
+
+/* Floating White Card */
+.medigo-floating-card {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 420px;
+  padding: 44px 38px 36px;
+  background: #ffffff;
+  border-radius: 20px;
+  box-shadow: 0 20px 48px -10px rgba(18, 54, 42, 0.12), 0 4px 16px rgba(18, 54, 42, 0.04);
+}
+
+.medigo-card-tag {
+  margin: 0 0 12px;
+  color: #287c62;
+  font-size: 9.5px;
+  font-weight: 750;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+}
+
+.medigo-card-heading {
+  margin: 0 0 6px;
+  color: #183d32;
+  font-size: 27px;
+  font-weight: 750;
+  letter-spacing: -0.6px;
+  line-height: 1.15;
+}
+
+.medigo-card-subheading {
+  margin: 0 0 26px;
+  color: #70847b;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* Inputs & Form */
+.medigo-auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.medigo-auth-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.medigo-auth-field input {
+  width: 100%;
+  height: 48px;
+  padding: 0 16px;
+  border: 1px solid #d4ded8;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #183d32;
+  font-family: inherit;
+  font-size: 13.5px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.medigo-auth-field input::placeholder {
+  color: #83968d;
+}
+
+.medigo-auth-field input:focus {
+  border-color: #287c62;
+  box-shadow: 0 0 0 3px rgba(40, 124, 98, 0.14);
+}
+
+.medigo-password-field input {
+  padding-right: 44px;
+}
+
+.medigo-eye-toggle {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #70847b;
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.medigo-eye-toggle:hover {
+  color: #183d32;
+}
+
+.medigo-eye-toggle svg {
+  width: 17px;
+  height: 17px;
+}
+
+/* Submit Button */
+.medigo-submit-button {
+  margin-top: 8px;
+  width: 100%;
+  height: 48px;
+  background: #1e5e4b;
+  color: #ffffff;
+  border: none;
+  border-radius: 9px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 750;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.medigo-submit-button:hover:not(:disabled) {
+  background: #174d3d;
+  transform: translateY(-1px);
+}
+
+.medigo-submit-button:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.medigo-submit-button:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+/* Switch Row */
+.medigo-switch-row {
+  margin-top: 22px;
+  text-align: center;
+  color: #70847b;
+  font-size: 12px;
+}
+
+.medigo-switch-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #287c62;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.medigo-switch-link:hover {
+  text-decoration: underline;
+}
+
+/* Disclaimer */
+.medigo-auth-disclaimer {
+  margin: 28px 0 0;
+  color: #9ab0a4;
+  font-size: 9.5px;
+  text-align: center;
+  letter-spacing: 0.1px;
+}
+
+/* Messages */
+.medigo-auth-error {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  background: #fff3f2;
+  border: 1px solid #f9cdcb;
+  border-radius: 8px;
+  color: #b92e2e;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.medigo-auth-notice {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  background: #eef8f2;
+  border: 1px solid #c9ebd7;
+  border-radius: 8px;
+  color: #1f6b4e;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* Responsive */
+@media (max-width: 900px) {
+  .medigo-auth-page {
+    grid-template-columns: 1fr;
+  }
+  .medigo-branding-panel {
+    display: none;
+  }
+  .medigo-form-panel {
+    min-height: 100vh;
+    padding: 32px 16px;
+  }
+}
+
+/* Old login styles preserved for compatibility */
+.login-wrap { min-height: 100vh; display: grid; place-items: center; padding: 20px; background: #f8fafc; }
+.login-card { width: min(400px, 100%); padding: 32px; display: grid; gap: 14px; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.06); }
+.login-card h1 { font-size: 22px; margin: 0 0 4px; }
+.login-card label { display: grid; gap: 6px; font-size: 12.5px; font-weight: 500; color: #334155; }
+.login-card input { width: 100%; border: 1px solid #cbd5e1; border-radius: 8px; padding: 9px 12px; font-size: 13px; }
+.login-card input:focus { outline: 2px solid #0f172a; outline-offset: 1px; }
+
+/* Admin styles preserved */
+.admin-panel { min-width: 0; }
+.admin-toolbar { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; margin: 0 0 16px; }
+.admin-toolbar > .admin-input { width: min(420px, 100%); }
+.admin-input { min-width: 170px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; padding: 9px 12px; color: #0f172a; font-size: 13px; }
+.admin-toolbar label, .admin-editor label { display: grid; gap: 6px; font-size: 12px; font-weight: 600; }
+.admin-editor { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0 0 20px; padding: 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; }
+.admin-editor h3, .admin-editor .actions { grid-column: 1 / -1; }
+.admin-pagination { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 14px; }
+.admin-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 0 0 18px; }
+.admin-metric { padding: 18px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.03); }
+.admin-metric > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: #64748b; font-size: 12px; font-weight: 600; }
+.admin-metric > strong { display: block; margin-top: 10px; color: #0f172a; font-size: 28px; line-height: 1; font-variant-numeric: tabular-nums; }
+.admin-operations { margin: 0 0 18px; padding: 18px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }
+.admin-operation-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.admin-operation-card { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 10px; background: #f8fafc; text-align: left; cursor: pointer; }
+.admin-operation-count { grid-row: span 2; display: grid; width: 40px; height: 40px; place-items: center; border-radius: 8px; background: #e2e8f0; color: #0f172a; font-size: 16px; font-weight: 700; }
+.admin-status-panel { margin: 0 0 18px; padding: 18px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }
+.admin-status-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 20px; margin-top: 14px; }
+.admin-status-track { height: 6px; overflow: hidden; border-radius: 999px; background: #f1f5f9; margin-top: 6px; }
+.admin-status-track i { display: block; height: 100%; min-width: 3px; border-radius: inherit; background: #0f172a; }
+
+/* ==========================================================================
+   MediGo Pharmacy Workspace — Minimalist Modern Theme
+   ========================================================================== */
+.pharmacy-shell {
+  --ph-bg: #f8fafc;
+  --ph-surface: #ffffff;
+  --ph-surface-subtle: #f1f5f9;
+  --ph-surface-hover: #f8fafc;
+  --ph-border: #e2e8f0;
+  --ph-border-subtle: #f1f5f9;
+  --ph-border-hover: #cbd5e1;
+  --ph-text-primary: #0f172a;
+  --ph-text-secondary: #475569;
+  --ph-text-muted: #94a3b8;
+  --ph-accent: #0f172a;
+  --ph-accent-hover: #1e293b;
+  --ph-accent-blue: #2563eb;
+  --ph-chart-line: #0f172a;
+  --ph-chart-fill: rgba(15, 23, 42, 0.05);
+  --ph-radius-sm: 6px;
+  --ph-radius-md: 10px;
+  --ph-radius-lg: 14px;
+  --ph-radius-pill: 9999px;
+  --ph-shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.04);
+  --ph-shadow-card: 0 1px 3px 0 rgba(0, 0, 0, 0.03), 0 1px 2px -1px rgba(0, 0, 0, 0.02);
+  --ph-shadow-hover: 0 4px 12px 0 rgba(0, 0, 0, 0.05);
+  --ph-shadow-popover: 0 10px 25px -5px rgba(0, 0, 0, 0.08), 0 8px 10px -6px rgba(0, 0, 0, 0.04);
+
+  min-height: 100vh;
+  background-color: var(--ph-bg);
+  color: var(--ph-text-primary);
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  letter-spacing: -0.01em;
+  -webkit-font-smoothing: antialiased;
+}
+
+.pharmacy-shell.pharmacy-dark {
+  --ph-bg: #09090b;
+  --ph-surface: #121215;
+  --ph-surface-subtle: #18181c;
+  --ph-surface-hover: #1e1e24;
+  --ph-border: #27272a;
+  --ph-border-subtle: #1f1f23;
+  --ph-border-hover: #3f3f46;
+  --ph-text-primary: #f4f4f5;
+  --ph-text-secondary: #a1a1aa;
+  --ph-text-muted: #71717a;
+  --ph-accent: #ffffff;
+  --ph-accent-hover: #f4f4f5;
+  --ph-accent-blue: #3b82f6;
+  --ph-chart-line: #3b82f6;
+  --ph-chart-fill: rgba(59, 130, 246, 0.1);
+  --ph-shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.4);
+  --ph-shadow-card: 0 1px 3px 0 rgba(0, 0, 0, 0.3), 0 1px 2px -1px rgba(0, 0, 0, 0.2);
+  --ph-shadow-hover: 0 4px 16px 0 rgba(0, 0, 0, 0.5);
+  --ph-shadow-popover: 0 16px 40px rgba(0, 0, 0, 0.7);
+}
+
+.pharmacy-shell,
+.pharmacy-shell button,
+.pharmacy-shell input,
+.pharmacy-shell select,
+.pharmacy-shell table,
+.pharmacy-shell th,
+.pharmacy-shell td,
+.pharmacy-shell h1,
+.pharmacy-shell h2,
+.pharmacy-shell h3,
+.pharmacy-shell strong,
+.pharmacy-shell small,
+.pharmacy-shell span {
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+}
+
+.pharmacy-shell .main {
+  margin-left: 240px;
+  min-height: 100vh;
+  background-color: var(--ph-bg);
+  transition: margin-left 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pharmacy-shell .content {
+  max-width: 1400px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 24px 32px 48px;
+}
+
+.pharmacy-dashboard-content > .pharmacy-breadcrumb,
+.pharmacy-dashboard-content > .eyebrow,
+.pharmacy-dashboard-content > h1 {
+  display: none !important;
+}
+
+/* Typography & panels inside pharmacy-shell */
+.pharmacy-shell .content h1 {
+  font: 700 24px 'Plus Jakarta Sans', sans-serif;
+  margin: 8px 0 20px;
+  color: var(--ph-text-primary);
+}
+
+.pharmacy-shell .eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ph-text-muted);
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.pharmacy-shell .panel {
+  background: var(--ph-surface);
+  border: 1px solid var(--ph-border);
+  border-radius: var(--ph-radius-lg);
+  padding: 22px;
+  margin: 16px 0;
+  color: var(--ph-text-primary);
+  box-shadow: var(--ph-shadow-card);
+}
+
+.pharmacy-shell .panel h2 {
+  font: 600 15px 'Plus Jakarta Sans', sans-serif;
+  margin: 0 0 16px;
+  color: var(--ph-text-primary);
+}
+
+.pharmacy-shell .panel h2 .muted {
+  color: var(--ph-text-muted);
+}
+
+.pharmacy-shell th {
+  color: var(--ph-text-muted);
+  border-bottom: 1px solid var(--ph-border);
+}
+
+.pharmacy-shell td {
+  color: var(--ph-text-primary);
+  border-bottom: 1px solid var(--ph-border-subtle);
+}
+
+.pharmacy-shell tbody tr:hover {
+  background: var(--ph-surface-hover);
+}
+
+.pharmacy-shell .text-button {
+  color: var(--ph-accent-blue);
+}
+
+.pharmacy-shell .admin-pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 16px;
+  font-size: 12px;
+}
+
+.pharmacy-shell .admin-pagination button {
+  background: var(--ph-surface-subtle);
+  border: 1px solid var(--ph-border);
+  color: var(--ph-text-primary);
+  border-radius: var(--ph-radius-sm);
+  padding: 6px 12px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.pharmacy-shell .admin-pagination button:hover:not(:disabled) {
+  background: var(--ph-surface-hover);
+  border-color: var(--ph-border-hover);
+}
+
+.pharmacy-shell .admin-pagination button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.pharmacy-shell.pharmacy-dark .status {
+  background: var(--ph-surface-subtle);
+  color: var(--ph-text-secondary);
+}
+
+.pharmacy-shell.pharmacy-dark .status.status-ready,
+.pharmacy-shell.pharmacy-dark .status.status-approved {
+  background: rgba(34, 197, 94, 0.2);
+  color: #4ade80;
+}
+
+.pharmacy-shell.pharmacy-dark .status.status-in_delivery {
+  background: rgba(20, 184, 166, 0.2);
+  color: #2dd4bf;
+}
+
+.pharmacy-shell.pharmacy-dark .status.status-estimated {
+  background: rgba(168, 85, 247, 0.2);
+  color: #c084fc;
+}
+
+.pharmacy-shell.pharmacy-dark .status.status-delivered {
+  background: rgba(100, 116, 139, 0.25);
+  color: #cbd5e1;
+}
+
+.pharmacy-shell.pharmacy-dark .status.status-failed_delivery {
+  background: rgba(239, 68, 68, 0.2);
+  color: #f87171;
+}
+
+.pharmacy-shell.pharmacy-dark .status.status-needs_review,
+.pharmacy-shell.pharmacy-dark .status.status-assigned,
+.pharmacy-shell.pharmacy-dark .status.status-reviewing {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fbbf24;
+}
+
+/* ==========================================================================
+   Sidebar — Minimalist & Crisp
+   ========================================================================== */
+.pharmacy-shell .sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 40;
+  width: 240px;
+  background: var(--ph-surface);
+  border-right: 1px solid var(--ph-border);
+  padding: 18px 12px;
+  display: flex;
+  flex-direction: column;
+  color: var(--ph-text-primary);
+  box-shadow: none;
+  transition: width 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pharmacy-shell .sidebar::before,
+.pharmacy-shell .sidebar::after {
+  display: none !important;
+}
+
+.pharmacy-shell .sidebar .pharmacy-brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 22px;
+  padding: 0 6px;
+}
+
+.pharmacy-shell .sidebar .brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  margin: 0;
+}
+
+.pharmacy-shell .sidebar .brand-logo {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--ph-border);
+  background: #ffffff;
+  padding: 2px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.pharmacy-shell .sidebar .brand span {
+  display: flex;
+  flex-direction: column;
+  color: var(--ph-text-primary);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.pharmacy-shell .sidebar .brand small {
+  color: var(--ph-text-muted);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  margin-top: 1px;
+  text-transform: uppercase;
+}
+
+.pharmacy-sidebar-mode-toggle {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid var(--ph-border);
+  background: transparent;
+  color: var(--ph-text-muted);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  padding: 0;
+}
+
+.pharmacy-sidebar-mode-toggle:hover {
+  background: var(--ph-surface-subtle);
+  color: var(--ph-text-primary);
+  border-color: var(--ph-border-hover);
+}
+
+.pharmacy-shell .sidebar > .eyebrow {
+  color: var(--ph-text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  margin: 0 0 6px 10px;
+  text-transform: uppercase;
+}
+
+.pharmacy-shell .sidebar .nav {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  color: var(--ph-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+  width: 100%;
+  text-align: left;
+  margin: 2px 0;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+.pharmacy-shell .sidebar .nav::before,
+.pharmacy-shell .sidebar .nav::after {
+  display: none !important;
+}
+
+.pharmacy-shell .sidebar .nav:hover {
+  background: var(--ph-surface-subtle);
+  color: var(--ph-text-primary);
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+.pharmacy-shell .sidebar .nav:hover .pharmacy-nav-icon {
+  transform: none !important;
+  color: var(--ph-text-primary);
+  filter: none !important;
+}
+
+.pharmacy-shell .sidebar .nav.active {
+  background: var(--ph-accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.pharmacy-shell.pharmacy-dark .sidebar .nav.active {
+  background: #27272a;
+  color: #ffffff;
+}
+
+.pharmacy-shell .sidebar .nav.active:hover {
+  background: var(--ph-accent-hover);
+  color: #ffffff;
+}
+
+.pharmacy-nav-icon {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: inherit;
+  transition: color 0.15s ease;
+}
+
+.pharmacy-nav-label {
+  white-space: nowrap;
+}
+
+/* Sidebar nav group & dropdown */
+.pharmacy-nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pharmacy-nav-group {
+  position: relative;
+  width: 100%;
+}
+
+.pharmacy-nav-parent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  cursor: pointer;
+}
+
+.pharmacy-nav-parent.active-parent {
+  background: var(--ph-surface-subtle);
+  color: var(--ph-text-primary);
+  font-weight: 600;
+}
+
+.pharmacy-shell.pharmacy-dark .pharmacy-nav-parent.active-parent {
+  background: #18181c;
+  color: #f4f4f5;
+}
+
+.pharmacy-nav-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1.5px 6.5px;
+  border-radius: 9999px;
+  line-height: 1.2;
+  margin-left: auto;
+}
+
+.pharmacy-nav-pill.amber {
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+
+.pharmacy-shell.pharmacy-dark .pharmacy-nav-pill.amber {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+.pharmacy-nav-chevron {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-left: 4px;
+  color: var(--ph-text-muted);
+  border-radius: 4px;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.15s ease;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.pharmacy-nav-parent:hover .pharmacy-nav-chevron {
+  color: var(--ph-text-primary);
+}
+
+.pharmacy-nav-chevron.open {
+  transform: rotate(180deg);
+  color: var(--ph-text-primary);
+}
+
+.pharmacy-nav-subitems {
+  margin: 3px 0 6px 16px;
+  padding-left: 10px;
+  border-left: 1.5px solid var(--ph-border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: pharmacySubnavSlide 0.18s ease-out;
+}
+
+@keyframes pharmacySubnavSlide {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.pharmacy-subnav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--ph-text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.pharmacy-subnav-item:hover {
+  background: var(--ph-surface-subtle);
+  color: var(--ph-text-primary);
+}
+
+.pharmacy-subnav-item.active {
+  background: var(--ph-accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.pharmacy-shell.pharmacy-dark .pharmacy-subnav-item.active {
+  background: #27272a;
+  color: #ffffff;
+}
+
+.pharmacy-subnav-indicator {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ph-text-muted);
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.pharmacy-subnav-item:hover .pharmacy-subnav-indicator {
+  background: var(--ph-text-primary);
+}
+
+.pharmacy-subnav-item.active .pharmacy-subnav-indicator {
+  background: #ffffff;
+  transform: scale(1.2);
+}
+
+.pharmacy-subnav-label {
+  flex: 1;
+  white-space: nowrap;
+}
+
+.pharmacy-subnav-badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 1.5px 6.5px;
+  border-radius: 9999px;
+  background: var(--ph-surface-subtle);
+  color: var(--ph-text-muted);
+  border: 1px solid var(--ph-border);
+  transition: all 0.15s ease;
+}
+
+.pharmacy-subnav-item:hover .pharmacy-subnav-badge {
+  color: var(--ph-text-primary);
+  border-color: var(--ph-border-hover);
+}
+
+.pharmacy-subnav-item.active .pharmacy-subnav-badge {
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+.pharmacy-subnav-badge.amber {
+  background: #fef3c7;
+  color: #b45309;
+  border-color: #fde68a;
+}
+
+.pharmacy-shell.pharmacy-dark .pharmacy-subnav-badge.amber {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+.pharmacy-subnav-item.active .pharmacy-subnav-badge.amber {
+  background: rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+.pharmacy-subnav-badge.green {
+  background: #dcfce7;
+  color: #15803d;
+  border-color: #bbf7d0;
+}
+
+.pharmacy-shell.pharmacy-dark .pharmacy-subnav-badge.green {
+  background: rgba(34, 197, 94, 0.2);
+  color: #4ade80;
+  border-color: rgba(34, 197, 94, 0.35);
+}
+
+.pharmacy-subnav-item.active .pharmacy-subnav-badge.green {
+  background: rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+.pharmacy-subnav-badge.teal {
+  background: #ccfbf1;
+  color: #0f766e;
+  border-color: #99f6e4;
+}
+
+.pharmacy-shell.pharmacy-dark .pharmacy-subnav-badge.teal {
+  background: rgba(20, 184, 166, 0.2);
+  color: #2dd4bf;
+  border-color: rgba(20, 184, 166, 0.35);
+}
+
+.pharmacy-subnav-item.active .pharmacy-subnav-badge.teal {
+  background: rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+/* Collapsed sidebar flyout */
+.pharmacy-collapsed-flyout {
+  display: none;
+}
+
+.pharmacy-sidebar-collapsed .pharmacy-nav-group:hover .pharmacy-collapsed-flyout {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  position: absolute;
+  left: 100%;
+  top: 0;
+  margin-left: 8px;
+  width: 185px;
+  background: var(--ph-surface);
+  border: 1px solid var(--ph-border);
+  border-radius: 10px;
+  box-shadow: var(--ph-shadow-popover);
+  padding: 8px;
+  z-index: 60;
+  animation: pharmacySubnavSlide 0.15s ease-out;
+}
+
+.pharmacy-flyout-title {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ph-text-muted);
+  padding: 4px 8px 3px;
+}
+
+.pharmacy-flyout-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--ph-text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+  transition: all 0.15s ease;
+}
+
+.pharmacy-flyout-item:hover {
+  background: var(--ph-surface-subtle);
+  color: var(--ph-text-primary);
+}
+
+.pharmacy-flyout-item.active {
+  background: var(--ph-accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.pharmacy-shell.pharmacy-dark .pharmacy-flyout-item.active {
+  background: #27272a;
+  color: #ffffff;
+}
+
+.pharmacy-flyout-item.active .pharmacy-subnav-badge {
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+
+/* User profile at bottom */
+.pharmacy-shell .sidebar .user-bottom {
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--ph-border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pharmacy-user-profile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: default;
+}
+
+.pharmacy-user-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--ph-radius-pill);
+  background: var(--ph-surface-subtle);
+  border: 1px solid var(--ph-border);
+  color: var(--ph-text-primary);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.pharmacy-user-email {
+  color: var(--ph-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 155px;
+}
+
+.pharmacy-shell .sidebar .pharmacy-sign-out {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  color: var(--ph-text-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  border-radius: 8px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  width: 100%;
+}
+
+.pharmacy-shell .sidebar .pharmacy-sign-out:hover {
+  background: var(--ph-surface-subtle);
+  color: #ef4444;
+}
+
+/* Collapsed sidebar */
+.pharmacy-sidebar-collapsed .sidebar {
+  width: 68px;
+  padding: 18px 8px;
+}
+
+.pharmacy-sidebar-collapsed .main {
+  margin-left: 68px;
+}
+
+.pharmacy-sidebar-collapsed .sidebar .pharmacy-brand-row {
+  justify-content: center;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pharmacy-sidebar-collapsed .sidebar .brand span,
+.pharmacy-sidebar-collapsed .sidebar > .eyebrow,
+.pharmacy-sidebar-collapsed .sidebar .pharmacy-nav-label,
+.pharmacy-sidebar-collapsed .pharmacy-user-email {
+  display: none !important;
+}
+
+.pharmacy-sidebar-collapsed .sidebar .nav,
+.pharmacy-sidebar-collapsed .pharmacy-user-profile,
+.pharmacy-sidebar-collapsed .pharmacy-sign-out {
+  justify-content: center;
+  padding: 8px 0;
+}
+
+/* ==========================================================================
+   Topbar — Minimalist
+   ========================================================================== */
+.pharmacy-shell .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  height: 60px;
+  padding: 0 32px;
+  background: var(--ph-surface);
+  border-bottom: 1px solid var(--ph-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--ph-text-primary);
+  box-shadow: none;
+}
+
+.pharmacy-topbar-waves {
+  display: none !important;
+}
+
+.pharmacy-sidebar-menu-toggle {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid var(--ph-border);
+  background: transparent;
+  color: var(--ph-text-secondary);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  margin-right: 16px;
+  padding: 0;
+  transition: all 0.15s ease;
+}
+
+.pharmacy-sidebar-menu-toggle:hover {
+  background: var(--ph-surface-subtle);
+  color: var(--ph-text-primary);
+}
+
+.pharmacy-topbar-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pharmacy-topbar-title {
+  color: var(--ph-text-primary);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.pharmacy-topbar-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: var(--ph-radius-pill);
+  font-size: 11px;
+  font-weight: 500;
+  background: var(--ph-surface-subtle);
+  color: var(--ph-text-secondary);
+  border: 1px solid var(--ph-border);
+}
+
+.pharmacy-pulse-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #3b82f6;
+  box-shadow: 0 0 6px #3b82f6;
+}
+
+.pharmacy-shell .topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.pharmacy-theme-toggle {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid var(--ph-border);
+  background: transparent;
+  color: var(--ph-text-secondary);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+  transition: all 0.15s ease;
+}
+
+.pharmacy-theme-toggle:hover {
+  background: var(--ph-surface-subtle);
+  color: var(--ph-text-primary);
+  border-color: var(--ph-border-hover);
+}
+
+.pharmacy-notification-trigger {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid var(--ph-border);
+  background: transparent;
+  color: var(--ph-text-secondary);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+  transition: all 0.15s ease;
+}
+
+.pharmacy-notification-trigger:hover {
+  background: var(--ph-surface-subtle);
+  color: var(--ph-text-primary);
+  border-color: var(--ph-border-hover);
+}
+
+.pharmacy-notification-trigger .notification-count {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 15px;
+  height: 15px;
+  border-radius: var(--ph-radius-pill);
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 9px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--ph-surface);
+  margin: 0;
+  padding: 0;
+}
+
+.pharmacy-topbar-refresh {
+  border: 1px solid var(--ph-border);
+  background: transparent;
+  color: var(--ph-text-primary);
+  border-radius: var(--ph-radius-sm);
+  padding: 6px 12px;
+  font-size: 12.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.pharmacy-topbar-refresh:hover {
+  background: var(--ph-surface-subtle);
+  border-color: var(--ph-border-hover);
+}
+
+/* ==========================================================================
+   Dashboard Layout & Components
+   ========================================================================== */
+.pharmacy-dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* Intro Header */
+.pharmacy-dashboard-intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding-bottom: 2px;
+}
+
+.pharmacy-intro-text h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--ph-text-primary);
+  letter-spacing: -0.02em;
+}
+
+.pharmacy-intro-text p {
+  margin: 3px 0 0;
+  color: var(--ph-text-secondary);
+  font-size: 13px;
+}
+
+.pharmacy-intro-presets {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: var(--ph-surface);
+  border: 1px solid var(--ph-border);
+  padding: 3px;
+  border-radius: var(--ph-radius-md);
+  box-shadow: var(--ph-shadow-sm);
+}
+
+.pharmacy-preset-btn {
+  border: none;
+  background: transparent;
+  color: var(--ph-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 12px;
+  border-radius: var(--ph-radius-sm);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.pharmacy-preset-btn:hover {
+  color: var(--ph-text-primary);
+}
+
+.pharmacy-preset-btn.active {
+  background: var(--ph-accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.pharmacy-shell.pharmacy-dark .pharmacy-preset-btn.active {
+  background: #27272a;
+  color: #ffffff;
+}
+
+/* Urgent Alert Banner */
+.pharmacy-urgent-alert {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 18px;
+  border-radius: var(--ph-radius-md);
+  background: #ffffff;
+  border: 1px solid #fef3c7;
+  color: #92400e;
+  box-shadow: var(--ph-shadow-sm);
+}
+
+.pharmacy-shell.pharmacy-dark .pharmacy-urgent-alert {
+  background: #271a06;
+  border-color: #452b0a;
+  color: #fde68a;
+}
+
+.pharmacy-urgent-icon {
+  display: grid;
+  place-items: center;
+  color: #d97706;
+  flex-shrink: 0;
+}
+
+.pharmacy-urgent-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.pharmacy-urgent-content strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pharmacy-urgent-content p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  opacity: 0.9;
+}
+
+.pharmacy-urgent-action {
+  border: none;
+  background: #d97706;
+  color: #ffffff;
+  padding: 6px 14px;
+  border-radius: var(--ph-radius-sm);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+  white-space: nowrap;
+}
+
+.pharmacy-urgent-action:hover {
+  opacity: 0.9;
+}
+
+/* Quick Bar */
+.pharmacy-quick-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.pharmacy-quick-tile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--ph-surface);
+  border: 1px solid var(--ph-border);
+  border-radius: var(--ph-radius-md);
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.15s ease;
+  box-shadow: var(--ph-shadow-sm);
+}
+
+.pharmacy-quick-tile:hover {
+  border-color: var(--ph-border-hover);
+  box-shadow: var(--ph-shadow-hover);
+  transform: translateY(-1px);
+}
+
+.quick-tile-icon {
+  font-size: 18px;
+}
+
+.quick-tile-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.quick-tile-text strong {
+  color: var(--ph-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.quick-tile-text small {
+  color: var(--ph-text-muted);
+  font-size: 11px;
+  margin-top: 1px;
+}
+
+.quick-tile-badge {
+  padding: 2px 8px;
+  border-radius: var(--ph-radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.quick-tile-badge.amber {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+
+.pharmacy-shell.pharmacy-dark .quick-tile-badge.amber {
+  background: #382405;
+  color: #fde68a;
+  border-color: #573708;
+}
+
+/* KPI Grid */
+.pharmacy-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.pharmacy-kpi-card {
+  background: var(--ph-surface);
+  border: 1px solid var(--ph-border);
+  border-radius: var(--ph-radius-md);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: var(--ph-shadow-card);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.pharmacy-kpi-card:hover {
+  border-color: var(--ph-border-hover);
+}
+
+.pharmacy-kpi-card.highlight-amber {
+  border-color: #fde68a;
+  background: #fffdf5;
+}
+
+.pharmacy-shell.pharmacy-dark .pharmacy-kpi-card.highlight-amber {
+  border-color: #573708;
+  background: #191409;
+}
+
+.kpi-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--ph-text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.kpi-icon {
+  font-size: 14px;
+  opacity: 0.8;
+}
+
+.pharmacy-kpi-card strong {
+  color: var(--ph-text-primary);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.kpi-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin-top: 4px;
+}
+
+.kpi-badge {
+  padding: 2px 7px;
+  border-radius: var(--ph-radius-pill);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.kpi-badge.neutral {
+  background: var(--ph-surface-subtle);
+  color: var(--ph-text-secondary);
+}
+
+.kpi-badge.amber {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.pharmacy-shell.pharmacy-dark .kpi-badge.amber {
+  background: #382405;
+  color: #fde68a;
+}
+
+.kpi-badge.positive {
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.pharmacy-shell.pharmacy-dark .kpi-badge.positive {
+  background: #27272a;
+  color: #e4e4e7;
+}
+
+.kpi-footer small {
+  color: var(--ph-text-muted);
+  font-size: 11px;
+}
+
+/* 2-Column Dashboard Grid */
+.pharmacy-dashboard-grid {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.pharmacy-grid-col {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.pharmacy-panel {
+  background: var(--ph-surface);
+  border: 1px solid var(--ph-border);
+  border-radius: var(--ph-radius-lg);
+  padding: 22px 24px;
+  box-shadow: var(--ph-shadow-card);
+}
+
+.pharmacy-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+  gap: 12px;
+}
+
+.pharmacy-card-title-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pharmacy-card-header-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--ph-radius-sm);
+  background: var(--ph-surface-subtle);
+  border: 1px solid var(--ph-border);
+  color: var(--ph-text-primary);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.pharmacy-card-header h2 {
+  margin: 0;
+  color: var(--ph-text-primary);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.pharmacy-card-header p {
+  margin: 2px 0 0;
+  color: var(--ph-text-muted);
+  font-size: 12px;
+}
+
+.chart-legend-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ph-text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.chart-legend-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ph-chart-line);
+}
+
+/* Modern SVG Line Chart */
+.pharmacy-trend-chart-modern {
+  width: 100%;
+  height: 165px;
+  margin-top: 6px;
+}
+
+.trend-svg-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.trend-chart-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  user-select: none;
+}
+
+.chart-axis-label {
+  fill: var(--ph-text-muted);
+  font-size: 10.5px;
+  font-weight: 500;
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-date-label {
+  font-size: 10.5px;
+  letter-spacing: -0.01em;
+}
+
+.chart-gridline {
+  stroke: var(--ph-border);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+  opacity: 0.7;
+}
+
+.chart-gridline.chart-baseline {
+  stroke: var(--ph-border);
+  stroke-dasharray: none;
+  opacity: 0.9;
+}
+
+.chart-hover-line {
+  stroke: var(--ph-text-muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  opacity: 0.75;
+}
+
+.chart-hover-dot {
+  fill: var(--ph-chart-line);
+  stroke: var(--ph-surface);
+  stroke-width: 2.5;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.15));
+}
+
+.chart-data-circle-halo {
+  fill: var(--ph-surface);
+  stroke: var(--ph-chart-line);
+  stroke-width: 2.5;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.08));
+  transition: r 0.15s ease;
+}
+
+.chart-data-circle-core {
+  fill: var(--ph-chart-line);
+}
+
+.chart-point-group:hover .chart-data-circle-halo {
+  r: 7.5;
+}
+
+.chart-point-badge-rect {
+  fill: var(--ph-surface);
+  stroke: var(--ph-border-hover);
+  stroke-width: 1;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.08));
+}
+
+.chart-point-badge-val {
+  fill: var(--ph-text-primary);
+  font-size: 10.5px;
+  font-weight: 700;
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-point-group {
+  cursor: pointer;
+}
+
+.chart-hit-area {
+  cursor: pointer;
+}
+
+.chart-legend-box.active-val strong {
+  color: var(--ph-text-primary);
+  margin-right: 2px;
+}
+
+/* Recent Orders Table */
+.pharmacy-recent-orders .table-wrap {
+  overflow-x: auto;
+}
+
+.pharmacy-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.pharmacy-table th {
+  color: var(--ph-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--ph-border);
+  text-align: left;
+}
+
+.pharmacy-table td {
+  padding: 12px;
+  border-bottom: 1px solid var(--ph-border-subtle);
+  color: var(--ph-text-secondary);
+  font-size: 12.5px;
+}
+
+.pharmacy-table tbody tr {
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.pharmacy-table tbody tr:hover {
+  background-color: var(--ph-surface-subtle);
+}
+
+.pharmacy-order-id-tag {
+  font-family: 'JetBrains Mono', 'Fira Code', monospace !important;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ph-text-primary);
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: var(--ph-surface-subtle);
+}
+
+.customer-cell strong {
+  color: var(--ph-text-primary);
+  font-size: 12.5px;
+}
+
+.medication-cell {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.date-cell {
+  color: var(--ph-text-muted);
+  font-size: 11.5px;
+}
+
+.pharmacy-row-action-btn {
+  border: 1px solid var(--ph-border);
+  background: var(--ph-surface);
+  color: var(--ph-text-primary);
+  padding: 4px 10px;
+  border-radius: var(--ph-radius-sm);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.pharmacy-row-action-btn:hover {
+  background: var(--ph-surface-subtle);
+  border-color: var(--ph-border-hover);
+}
+
+.pharmacy-row-action-btn.primary-action {
+  background: var(--ph-accent);
+  color: #ffffff;
+  border-color: var(--ph-accent);
+}
+
+.pharmacy-shell.pharmacy-dark .pharmacy-row-action-btn.primary-action {
+  background: #27272a;
+  color: #ffffff;
+}
+
+/* Status Badges */
+.status-badge {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: var(--ph-radius-pill);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.status-badge.small {
+  font-size: 9px;
+  padding: 2px 6px;
+}
+
+.status-badge.status-assigned,
+.status-badge.status-reviewing,
+.status-badge.status-needs-details {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+
+.pharmacy-shell.pharmacy-dark .status-badge.status-assigned,
+.pharmacy-shell.pharmacy-dark .status-badge.status-reviewing,
+.pharmacy-shell.pharmacy-dark .status-badge.status-needs-details {
+  background: #382405;
+  color: #fde68a;
+  border-color: #573708;
+}
+
+.status-badge.status-estimated {
+  background: #f3e8ff;
+  color: #6b21a8;
+  border: 1px solid #e9d5ff;
+}
+
+.pharmacy-shell.pharmacy-dark .status-badge.status-estimated {
+  background: #30144a;
+  color: #d8b4fe;
+  border-color: #581c87;
+}
+
+.status-badge.status-preparing,
+.status-badge.status-in-delivery,
+.status-badge.status-in_delivery,
+.status-badge.status-approved {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+.pharmacy-shell.pharmacy-dark .status-badge.status-preparing,
+.pharmacy-shell.pharmacy-dark .status-badge.status-in-delivery,
+.pharmacy-shell.pharmacy-dark .status-badge.status-in_delivery,
+.pharmacy-shell.pharmacy-dark .status-badge.status-approved {
+  background: #0f2042;
+  color: #93c5fd;
+  border-color: #1e3a8a;
+}
+
+.status-badge.status-ready {
+  background: #f0fdfa;
+  color: #0f766e;
+  border: 1px solid #99f6e4;
+}
+
+.pharmacy-shell.pharmacy-dark .status-badge.status-ready {
+  background: #072e27;
+  color: #5eead4;
+  border-color: #115e59;
+}
+
+.status-badge.status-delivered {
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+}
+
+.pharmacy-shell.pharmacy-dark .status-badge.status-delivered {
+  background: #1e1e24;
+  color: #cbd5e1;
+  border-color: #3f3f46;
+}
+
+.status-badge.status-failed-delivery,
+.status-badge.status-failed_delivery,
+.status-badge.status-cancelled,
+.status-badge.status-unavailable {
+  background: #fff1f2;
+  color: #9f1239;
+  border: 1px solid #fecdd3;
+}
+
+.pharmacy-shell.pharmacy-dark .status-badge.status-failed-delivery,
+.pharmacy-shell.pharmacy-dark .status-badge.status-failed_delivery,
+.pharmacy-shell.pharmacy-dark .status-badge.status-cancelled,
+.pharmacy-shell.pharmacy-dark .status-badge.status-unavailable {
+  background: #3b0d14;
+  color: #fecdd3;
+  border-color: #881337;
+}
+
+/* Status Bar Chart */
+.pharmacy-chart-filter-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--ph-surface-subtle);
+  border-radius: var(--ph-radius-pill);
+  padding: 2px;
+  border: 1px solid var(--ph-border);
+}
+
+.pharmacy-filter-pill {
+  border: none;
+  background: transparent;
+  color: var(--ph-text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: var(--ph-radius-pill);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.pharmacy-filter-pill:hover {
+  color: var(--ph-text-primary);
+}
+
+.pharmacy-filter-pill.active {
+  background: var(--ph-surface);
+  color: var(--ph-text-primary);
+  font-weight: 600;
+  box-shadow: var(--ph-shadow-sm);
+}
+
+.pharmacy-card-header-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pharmacy-view-toggle {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--ph-border);
+  border-radius: var(--ph-radius-sm);
+  background: var(--ph-surface-subtle);
+  padding: 2px;
+  gap: 2px;
+}
+
+.pharmacy-view-btn {
+  border: none;
+  background: transparent;
+  color: var(--ph-text-muted);
+  padding: 3px 6px;
+  border-radius: calc(var(--ph-radius-sm) - 2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.pharmacy-view-btn:hover {
+  color: var(--ph-text-primary);
+}
+
+.pharmacy-view-btn.active {
+  background: var(--ph-surface);
+  color: var(--ph-text-primary);
+  box-shadow: var(--ph-shadow-sm);
+}
+
+/* Proportional Segmented Summary Bar */
+.pharmacy-status-summary-bar {
+  height: 8px;
+  border-radius: 9999px;
+  overflow: hidden;
+  display: flex;
+  gap: 2px;
+  background: var(--ph-surface-subtle);
+  margin: 12px 0 16px;
+}
+
+.summary-segment {
+  height: 100%;
+  border-radius: 2px;
+  transition: width 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.summary-segment:first-child {
+  border-top-left-radius: 9999px;
+  border-bottom-left-radius: 9999px;
+}
+
+.summary-segment:last-child {
+  border-top-right-radius: 9999px;
+  border-bottom-right-radius: 9999px;
+}
+
+.summary-segment-empty {
+  width: 100%;
+  height: 100%;
+  background: var(--ph-surface-subtle);
+}
+
+/* Minimal Horizontal Status Breakdown List */
+.pharmacy-status-list-view {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px 0;
+}
+
+.pharmacy-status-row {
+  display: grid;
+  grid-template-columns: 130px 1fr 65px;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px;
+  border-radius: var(--ph-radius-sm);
+  transition: background-color 0.12s ease;
+}
+
+.pharmacy-status-row:hover {
+  background-color: var(--ph-surface-subtle);
+}
+
+.status-row-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.status-name {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ph-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status-row-track {
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--ph-surface-subtle);
+  overflow: hidden;
+}
+
+.status-row-fill {
+  height: 100%;
+  border-radius: 9999px;
+  transition: width 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.status-row-metrics {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.status-row-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ph-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.status-row-pct {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ph-text-muted);
+  font-variant-numeric: tabular-nums;
+  min-width: 28px;
+  text-align: right;
+}
+
+/* Minimal Vertical Column Chart */
+.pharmacy-status-bar-container.modern-slim {
+  display: grid;
+  align-items: end;
+  height: 175px;
+  gap: 8px;
+  padding-top: 10px;
+}
+
+.pharmacy-status-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pharmacy-status-count-val {
+  color: var(--ph-text-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.pharmacy-status-track-slot.slim-track {
+  width: 100%;
+  max-width: 12px;
+  height: 110px;
+  background: var(--ph-surface-subtle);
+  border-radius: 9999px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.pharmacy-status-fill-bar.modern-pill {
+  width: 100%;
+  border-radius: 9999px;
+  transition: height 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pharmacy-status-col-label.smart-wrap {
+  display: block;
+  width: 100%;
+  color: var(--ph-text-muted);
+  font-size: 10.5px;
+  font-weight: 500;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Medicine Demand List */
+.pharmacy-medicine-demand-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pharmacy-demand-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: var(--ph-radius-sm);
+  background: var(--ph-surface-subtle);
+  border: 1px solid var(--ph-border);
+}
+
+.demand-rank {
+  color: var(--ph-text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  min-width: 20px;
+}
+
+.demand-info {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.demand-info strong {
+  color: var(--ph-text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.demand-info small {
+  color: var(--ph-text-muted);
+  font-size: 11px;
+  margin-top: 1px;
+}
+
+.demand-qty-badge {
+  padding: 4px 8px;
+  border-radius: var(--ph-radius-sm);
+  background: var(--ph-surface);
+  border: 1px solid var(--ph-border);
+  color: var(--ph-text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+}
+
+.demand-qty-badge small {
+  color: var(--ph-text-muted);
+  font-size: 10px;
+  font-weight: 400;
+}
+
+/* Recent Activity Timeline */
+.pharmacy-timeline-modern {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-left: 4px;
+}
+
+.pharmacy-timeline-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  position: relative;
+}
+
+.timeline-dot-wrapper {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 14px;
+  flex-shrink: 0;
+  padding-top: 5px;
+}
+
+.timeline-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ph-text-primary);
+  z-index: 1;
+}
+
+.pharmacy-shell.pharmacy-dark .timeline-dot {
+  background: #3b82f6;
+}
+
+.timeline-connector {
+  position: absolute;
+  top: 13px;
+  bottom: -20px;
+  width: 1px;
+  background: var(--ph-border);
+}
+
+.timeline-item-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+}
+
+.timeline-item-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.timeline-time {
+  color: var(--ph-text-muted);
+  font-size: 11px;
+}
+
+.timeline-order-ref {
+  border: none;
+  background: transparent;
+  color: var(--ph-text-secondary);
+  font-size: 12px;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.timeline-order-ref:hover {
+  color: var(--ph-accent-blue);
+  text-decoration: underline;
+}
+
+/* Notification Popover */
+.pharmacy-shell .pharmacy-notification-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 1000 !important;
+  width: min(380px, calc(100vw - 32px)) !important;
+  max-height: 480px !important;
+  overflow-y: auto !important;
+  background: var(--ph-surface) !important;
+  border: 1px solid var(--ph-border) !important;
+  border-radius: var(--ph-radius-lg) !important;
+  box-shadow: var(--ph-shadow-popover) !important;
+  padding: 14px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+}
+
+.pharmacy-shell .pharmacy-notification-popover .notification-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--ph-border);
+}
+
+.pharmacy-shell .pharmacy-notification-popover .notification-heading strong {
+  color: var(--ph-text-primary);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.pharmacy-shell .pharmacy-popover-close {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  border: none;
+  background: var(--ph-surface-subtle);
+  color: var(--ph-text-muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.pharmacy-shell .pharmacy-notification-popover .notification-item {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 4px !important;
+  padding: 10px 12px !important;
+  border-radius: var(--ph-radius-sm) !important;
+  background: var(--ph-surface) !important;
+  border: 1px solid var(--ph-border) !important;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease;
+  width: 100%;
+}
+
+.pharmacy-shell .pharmacy-notification-popover .notification-item:hover {
+  background: var(--ph-surface-subtle) !important;
+}
+
+.pharmacy-shell .pharmacy-notification-popover .notification-item.unread {
+  background: var(--ph-surface-subtle) !important;
+  border-color: var(--ph-border-hover) !important;
+}
+
+.pharmacy-shell .pharmacy-notification-popover .notification-item strong {
+  color: var(--ph-text-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pharmacy-shell .pharmacy-notification-popover .notification-item span {
+  color: var(--ph-text-secondary);
+  font-size: 11.5px;
+}
+
+.pharmacy-shell .pharmacy-notification-popover .notification-item time {
+  color: var(--ph-text-muted);
+  font-size: 10.5px;
+}
+
+/* ==========================================================================
+   Inner Pages: Order List, Approvals, Analytics
+   ========================================================================== */
+.pharmacy-view-all-btn {
+  border: 1px solid var(--ph-border);
+  background: var(--ph-surface);
+  color: var(--ph-text-primary);
+  border-radius: var(--ph-radius-sm);
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.15s ease;
+}
+
+.pharmacy-view-all-btn:hover {
+  background: var(--ph-surface-subtle);
+  border-color: var(--ph-border-hover);
+}
+
+.pharmacy-order-status-cards {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 16px;
+}
+
+.pharmacy-order-status-card {
+  appearance: none;
+  background: var(--ph-surface);
+  border: 1px solid var(--ph-border);
+  border-radius: var(--ph-radius-md);
+  min-width: 0;
+  padding: 12px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: var(--ph-shadow-sm);
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+  user-select: none;
+  outline: none;
+}
+
+.pharmacy-order-status-card:hover {
+  border-color: var(--ph-border-hover);
+  transform: translateY(-2px);
+  box-shadow: var(--ph-shadow-hover);
+}
+
+.pharmacy-order-status-card:focus-visible {
+  outline: 2px solid var(--ph-accent);
+  outline-offset: 2px;
+}
+
+.pharmacy-order-status-card > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--ph-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.pharmacy-order-status-card i {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--ph-surface-subtle);
+  color: var(--ph-text-muted);
+  font-size: 11px;
+  font-style: normal;
+  transition: all 0.15s ease;
+}
+
+.pharmacy-order-status-card > strong {
+  color: var(--ph-text-primary);
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+/* Active Filter States */
+.pharmacy-order-status-card.active {
+  background: var(--ph-surface);
+  border-color: var(--ph-text-primary);
+  box-shadow: 0 0 0 2px var(--ph-text-primary), var(--ph-shadow-card);
+}
+
+.pharmacy-order-status-card.active.blue {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 2px #2563eb, 0 4px 12px rgba(37, 99, 235, 0.12);
+  background: #f8faff;
+}
+.pharmacy-order-status-card.active.blue i {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.pharmacy-order-status-card.active.amber {
+  border-color: #d97706;
+  box-shadow: 0 0 0 2px #d97706, 0 4px 12px rgba(217, 119, 6, 0.12);
+  background: #fffdf5;
+}
+.pharmacy-order-status-card.active.amber i {
+  background: #d97706;
+  color: #ffffff;
+}
+
+.pharmacy-order-status-card.active.purple {
+  border-color: #8b5cf6;
+  box-shadow: 0 0 0 2px #8b5cf6, 0 4px 12px rgba(139, 92, 246, 0.12);
+  background: #faf7ff;
+}
+.pharmacy-order-status-card.active.purple i {
+  background: #8b5cf6;
+  color: #ffffff;
+}
+
+.pharmacy-order-status-card.active.cyan {
+  border-color: #06b6d4;
+  box-shadow: 0 0 0 2px #06b6d4, 0 4px 12px rgba(6, 182, 212, 0.12);
+  background: #f4fdff;
+}
+.pharmacy-order-status-card.active.cyan i {
+  background: #06b6d4;
+  color: #ffffff;
+}
+
+.pharmacy-order-status-card.active.green {
+  border-color: #10b981;
+  box-shadow: 0 0 0 2px #10b981, 0 4px 12px rgba(16, 185, 129, 0.12);
+  background: #f3fdf8;
+}
+.pharmacy-order-status-card.active.green i {
+  background: #10b981;
+  color: #ffffff;
+}
+
+.pharmacy-order-status-card.active.teal {
+  border-color: #0d9488;
+  box-shadow: 0 0 0 2px #0d9488, 0 4px 12px rgba(13, 148, 136, 0.12);
+  background: #f2fcfb;
+}
+.pharmacy-order-status-card.active.teal i {
+  background: #0d9488;
+  color: #ffffff;
+}
+
+.pharmacy-order-status-card.active.slate {
+  border-color: #475569;
+  box-shadow: 0 0 0 2px #475569, 0 4px 12px rgba(71, 85, 105, 0.12);
+  background: #f8fafc;
+}
+.pharmacy-order-status-card.active.slate i {
+  background: #475569;
+  color: #ffffff;
+}
+.pharmacy-order-status-card.active.red {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 2px #dc2626, 0 4px 12px rgba(220, 38, 38, 0.12);
+  background: #fff7f7;
+}
+.pharmacy-order-status-card.active.red i {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+/* Dark Mode Overrides */
+.pharmacy-shell.pharmacy-dark .pharmacy-order-status-card.active.blue {
+  background: rgba(37, 99, 235, 0.15);
+}
+.pharmacy-shell.pharmacy-dark .pharmacy-order-status-card.active.amber {
+  background: rgba(217, 119, 6, 0.15);
+}
+.pharmacy-shell.pharmacy-dark .pharmacy-order-status-card.active.purple {
+  background: rgba(139, 92, 246, 0.15);
+}
+.pharmacy-shell.pharmacy-dark .pharmacy-order-status-card.active.cyan {
+  background: rgba(6, 182, 212, 0.15);
+}
+.pharmacy-shell.pharmacy-dark .pharmacy-order-status-card.active.green {
+  background: rgba(16, 185, 129, 0.15);
+}
+.pharmacy-shell.pharmacy-dark .pharmacy-order-status-card.active.teal {
+  background: rgba(13, 148, 136, 0.15);
+}
+.pharmacy-shell.pharmacy-dark .pharmacy-order-status-card.active.slate {
+  background: rgba(71, 85, 105, 0.15);
+}
+.pharmacy-shell.pharmacy-dark .pharmacy-order-status-card.active.red {
+  background: rgba(220, 38, 38, 0.15);
+}
+.pharmacy-shell.pharmacy-dark .pharmacy-order-status-card {
+  color: var(--ph-text-primary);
+}
+.pharmacy-shell.pharmacy-dark .pharmacy-order-status-card:hover {
+  background: var(--ph-surface-hover);
+  color: var(--ph-text-primary);
+}
+.pharmacy-shell.pharmacy-dark .pharmacy-order-status-card:hover > div {
+  color: var(--ph-text-primary);
+}
+.pharmacy-shell.pharmacy-dark .pharmacy-order-status-card:hover i {
+  background: #303038;
+  color: #f4f4f5;
+}
+
+.pharmacy-order-module-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.pharmacy-order-module-card {
+  background: var(--ph-surface);
+  border: 1px solid var(--ph-border);
+  border-radius: var(--ph-radius-lg);
+  padding: 20px;
+  display: grid;
+  grid-template-columns: 44px 1fr auto;
+  align-items: center;
+  gap: 16px;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.15s ease;
+  box-shadow: var(--ph-shadow-sm);
+}
+
+.pharmacy-order-module-card:hover {
+  border-color: var(--ph-border-hover);
+  box-shadow: var(--ph-shadow-hover);
+}
+
+.pharmacy-order-module-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--ph-radius-md);
+  background: var(--ph-surface-subtle);
+  border: 1px solid var(--ph-border);
+  color: var(--ph-text-primary);
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+}
+
+.pharmacy-order-module-copy strong {
+  color: var(--ph-text-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pharmacy-order-module-copy small {
+  color: var(--ph-text-muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.pharmacy-order-module-total strong {
+  color: var(--ph-text-primary);
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.pharmacy-order-module-total small {
+  color: var(--ph-text-muted);
+  font-size: 10px;
+}
+
+.pharmacy-order-module-action {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 12px;
+  border-top: 1px solid var(--ph-border);
+  color: var(--ph-text-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pharmacy-order-filters {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 16px 20px;
+  border-radius: var(--ph-radius-md);
+  background: var(--ph-surface);
+  border: 1px solid var(--ph-border);
+  margin-bottom: 16px;
+  box-shadow: var(--ph-shadow-sm);
+}
+
+.pharmacy-order-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--ph-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.pharmacy-order-filters input,
+.pharmacy-order-filters select {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid var(--ph-border);
+  background: var(--ph-surface);
+  color: var(--ph-text-primary);
+  font-size: 12.5px;
+}
+
+.pharmacy-order-filters input:focus,
+.pharmacy-order-filters select:focus {
+  outline: none;
+  border-color: var(--ph-accent);
+}
+
+.pharmacy-order-filter-count {
+  margin-left: auto;
+  color: var(--ph-text-muted);
+  font-size: 12px;
+  padding-bottom: 8px;
+}
+
+.pharmacy-filter-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  background: var(--ph-surface-subtle);
+  border: 1px solid var(--ph-border);
+  border-radius: 9999px;
+  color: var(--ph-text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  height: 34px;
+}
+
+.pharmacy-filter-reset-btn:hover {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #dc2626;
+}
+
+.pharmacy-filter-active-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ph-text-primary);
+  background: var(--ph-surface-subtle);
+  border: 1px solid var(--ph-border);
+  padding: 4px 10px;
+  border-radius: 6px;
+  height: 34px;
+}
+
+/* Workspace pages: Reports, Settings */
+.pharmacy-workspace-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.workspace-info {
+  background: var(--ph-surface);
+  border: 1px solid var(--ph-border);
+  border-radius: var(--ph-radius-lg);
+  padding: 24px;
+  box-shadow: var(--ph-shadow-card);
+}
+
+.workspace-info header h2 {
+  color: var(--ph-text-primary);
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.workspace-info header p {
+  color: var(--ph-text-muted);
+  font-size: 12.5px;
+  margin: 3px 0 16px;
+}
+
+.workspace-note {
+  padding: 12px 16px;
+  border-radius: var(--ph-radius-sm);
+  background: var(--ph-surface-subtle);
+  border: 1px solid var(--ph-border);
+  color: var(--ph-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  margin-bottom: 16px;
+}
+
+.workspace-action {
+  border: 1px solid var(--ph-border);
+  background: var(--ph-accent);
+  color: #ffffff;
+  padding: 8px 16px;
+  border-radius: var(--ph-radius-sm);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  margin-top: 16px;
+  transition: opacity 0.15s ease;
+}
+
+.workspace-action:hover {
+  opacity: 0.9;
+}
+
+.pharmacy-shell.pharmacy-dark .workspace-action {
+  background: #27272a;
+  color: #ffffff;
+}
+
+.workspace-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--ph-border);
+  font-size: 13px;
+}
+
+.workspace-setting span {
+  color: var(--ph-text-secondary);
+}
+
+.workspace-setting strong {
+  color: var(--ph-text-primary);
+}
+
+.pharmacy-workspace-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.pharmacy-metric {
+  background: var(--ph-surface);
+  border: 1px solid var(--ph-border);
+  border-radius: var(--ph-radius-md);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: var(--ph-shadow-sm);
+}
+
+.pharmacy-metric span {
+  color: var(--ph-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.pharmacy-metric strong {
+  color: var(--ph-text-primary);
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.pharmacy-metric small {
+  color: var(--ph-text-muted);
+  font-size: 11px;
+}
+
+/* Breadcrumbs */
+.pharmacy-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 18px;
+  color: var(--ph-text-muted);
+  font-size: 12px;
+}
+
+.pharmacy-breadcrumb button {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ph-text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.pharmacy-breadcrumb button:hover {
+  color: var(--ph-text-primary);
+  text-decoration: underline;
+}
+
+.pharmacy-breadcrumb .breadcrumb-current {
+  color: var(--ph-text-primary);
+  font-weight: 600;
+}
+
+.pharmacy-breadcrumb .breadcrumb-separator {
+  color: var(--ph-text-muted);
+  font-size: 14px;
+}
+
+/* Floating Help Button */
+.pharmacy-floating-help {
+  display: none !important;
+}
+
+/* Estimate form & order details */
+.prescription-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--ph-border);
+  font-size: 13px;
+}
+
+.prescription-file-info {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Screen reader visually hidden utility */
+.sr-only {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+/* Detail view styling */
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 22px;
+  background: var(--ph-surface);
+  border: 1px solid var(--ph-border);
+  border-radius: var(--ph-radius-lg);
+  box-shadow: var(--ph-shadow-card);
+}
+
+.detail-back-button {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ph-text-secondary);
+  background: var(--ph-surface-subtle);
+  border: 1px solid var(--ph-border);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.detail-back-button:hover {
+  background: var(--ph-surface-hover);
+  color: var(--ph-text-primary);
+  border-color: var(--ph-border-hover);
+}
+
+.detail-grid,
+.pharmacy-shell .detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin: 6px 0 12px;
+  padding: 12px 14px;
+  background: var(--ph-surface-subtle);
+  border: 1px solid var(--ph-border);
+  border-radius: 10px;
+}
+
+.detail-grid > div,
+.pharmacy-shell .detail-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.detail-grid .muted {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ph-text-muted);
+}
+
+.detail-grid strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ph-text-primary);
+}
+
+.detail-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.detail-status-assigned,
+.detail-status-reviewing,
+.detail-status-needs_details {
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+
+.detail-status-approved,
+.detail-status-preparing {
+  background: #e0f2fe;
+  color: #0369a1;
+  border: 1px solid #bae6fd;
+}
+
+.detail-status-ready,
+.detail-status-in_delivery {
+  background: #ede9fe;
+  color: #6d28d9;
+  border: 1px solid #ddd6fe;
+}
+
+.detail-status-delivered {
+  background: #dcfce7;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+}
+
+.detail-status-cancelled,
+.detail-status-failed_delivery {
+  background: #fee2e2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+.detail-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.detail h3 {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ph-text-primary);
+  letter-spacing: -0.01em;
+  margin: 8px 0 2px;
+}
+
+.detail .list-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  border: 1px solid var(--ph-border);
+  border-radius: 8px;
+  background: var(--ph-surface);
+  font-size: 12px;
+  color: var(--ph-text-primary);
+  margin-bottom: 5px;
+}
+
+.history-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.history-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ph-accent-blue);
+  flex-shrink: 0;
+}
+
+.detail .list-row strong {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.detail .list-row time {
+  font-size: 11px;
+  color: var(--ph-text-muted);
+}
+
+/* Prescription files list */
+.prescription-files-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 10px;
+}
+
+.prescription-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--ph-border);
+  border-radius: 10px;
+  background: var(--ph-surface);
+  transition: border-color 0.15s ease;
+}
+
+.prescription-file:hover {
+  border-color: var(--ph-border-hover);
+}
+
+.prescription-file-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.prescription-thumbnail-button {
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  border: 1px solid var(--ph-border);
+  border-radius: 8px;
+  background: var(--ph-surface-subtle);
+  overflow: hidden;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.prescription-thumbnail-button:hover {
+  transform: scale(1.04);
+  box-shadow: var(--ph-shadow-sm);
+}
+
+.prescription-thumbnail {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.prescription-placeholder-icon {
+  width: 64px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  border-radius: 8px;
+  background: var(--ph-surface-subtle);
+  border: 1px solid var(--ph-border);
+}
+
+.prescription-file-details {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.prescription-file-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ph-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 170px;
+}
+
+.prescription-file-badge {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--ph-text-muted);
+  text-transform: uppercase;
+}
+
+.prescription-file .actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.prescription-file .actions button {
+  padding: 5px 10px;
+  font-size: 11.5px;
+  border-radius: 6px;
+}
+
+/* ==========================================================================
+   Pharmacy Order Estimate
+   ========================================================================== */
+.pharmacy-single-estimate-card {
+  width: 100%;
+  max-width: none;
+  box-sizing: border-box;
+  margin: 12px 0 16px;
+  padding: 22px;
+  border: 1px solid var(--ph-border);
+  border-radius: 12px;
+  background: var(--ph-surface);
+  box-shadow: var(--ph-shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.estimate-header-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--ph-border);
+}
+
+.estimate-header-block h3 {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--ph-text-primary);
+  margin: 0;
+  letter-spacing: -0.02em;
+}
+
+.estimate-sub-text {
+  font-size: 13px;
+  color: var(--ph-text-secondary);
+  margin: 0;
+  line-height: 1.5;
+}
+
+/* Catalog medicines if customer added catalog items */
+.estimate-catalog-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  background: var(--ph-surface);
+  border: 1px solid var(--ph-border);
+  border-radius: 9px;
+}
+
+.estimate-section-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ph-text-muted);
+}
+
+.estimate-catalog-items {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.estimate-catalog-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--ph-border);
+  font-size: 13px;
+}
+
+.estimate-catalog-row:first-child {
+  padding-top: 4px;
+}
+
+.estimate-catalog-row:last-child {
+  padding-bottom: 4px;
+  border-bottom: 0;
+}
+
+.catalog-row-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.catalog-item-name {
+  font-weight: 600;
+  color: var(--ph-text-primary);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.catalog-item-qty {
+  font-size: 11px;
+  color: var(--ph-text-muted);
+}
+
+.catalog-item-qty input {
+  width: 58px;
+  height: 32px;
+  margin-left: 5px;
+  border: 1px solid var(--ph-border);
+  border-radius: 7px;
+  padding: 4px 7px;
+  color: var(--ph-text-primary);
+  background: var(--ph-surface);
+}
+
+.catalog-row-price {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.currency-tag {
+  font-size: 12px;
+  color: var(--ph-text-muted);
+  font-weight: 600;
+}
+
+.catalog-row-price input {
+  width: 128px;
+  height: 36px;
+  border: 1px solid var(--ph-border);
+  border-radius: 7px;
+  padding: 5px 9px;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: right;
+  color: var(--ph-text-primary);
+  background: var(--ph-surface);
+}
+
+.catalog-row-price input:focus {
+  border-color: var(--ph-accent);
+  outline: 2px solid color-mix(in srgb, var(--ph-accent) 20%, transparent);
+}
+
+.catalog-row-price input::-webkit-inner-spin-button,
+.catalog-row-price input::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+}
+
+.catalog-row-price strong {
+  min-width: 88px;
+  text-align: right;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ph-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.estimate-input-subtext {
+  font-size: 11px;
+  color: var(--ph-text-muted);
+  display: block;
+}
+
+.estimate-medicine-search {
+  position: relative;
+  width: min(100%, 440px);
+}
+
+.estimate-medicine-search > input {
+  width: 100%;
+  height: 36px;
+  box-sizing: border-box;
+  border: 1px solid var(--ph-border);
+  border-radius: 7px;
+  padding: 7px 10px;
+  font-size: 12px;
+  color: var(--ph-text-primary);
+  background: var(--ph-surface);
+}
+
+.estimate-medicine-search > input:focus {
+  border-color: var(--ph-accent);
+  outline: 2px solid color-mix(in srgb, var(--ph-accent) 20%, transparent);
+}
+
+.estimate-medicine-results {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--ph-border);
+  border-radius: 7px;
+  background: var(--ph-surface);
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.14);
+}
+
+.estimate-medicine-results button {
+  display: block;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 5px;
+  color: var(--ph-text-primary);
+  text-align: left;
+  background: transparent;
+}
+
+.estimate-medicine-results button:hover,
+.estimate-medicine-results button:focus-visible {
+  background: var(--ph-surface-subtle);
+}
+
+.estimate-medicine-results .muted {
+  margin: 8px;
+  font-size: 12px;
+}
+
+.estimate-add-medicine {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  margin: 10px 0 2px;
+  padding: 7px 10px;
+  border: 1px dashed var(--ph-border-hover);
+  border-radius: 7px;
+  color: var(--ph-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--ph-surface);
+}
+
+.estimate-add-medicine:hover,
+.estimate-add-medicine:focus-visible {
+  border-color: var(--ph-accent);
+  color: var(--ph-text-primary);
+  background: var(--ph-surface-subtle);
+}
+
+.estimate-add-medicine span {
+  color: var(--ph-accent);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.estimate-prescription-subtotal {
+  display: flex;
+  justify-content: flex-end;
+  gap: 28px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ph-border);
+  color: var(--ph-text-secondary);
+  font-size: 12px;
+}
+
+.estimate-prescription-subtotal strong {
+  color: var(--ph-text-primary);
+}
+
+.estimate-remove-medicine {
+  padding: 4px 6px;
+  border: 0;
+  color: var(--ph-text-muted);
+  font-size: 10px;
+  background: transparent;
+}
+
+.estimate-remove-medicine:hover {
+  color: #b42318;
+}
+
+/* Pharmacist Note field */
+.estimate-note-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.estimate-note-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ph-text-secondary);
+}
+
+.estimate-note-group input {
+  width: 100%;
+  height: 38px;
+  border: 1px solid var(--ph-border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--ph-text-primary);
+  background: var(--ph-surface-subtle);
+  transition: border-color 0.15s ease;
+  box-sizing: border-box;
+}
+
+.estimate-note-group input:focus {
+  border-color: var(--ph-accent);
+  background: var(--ph-surface);
+  outline: none;
+}
+
+/* Footer & Grand Total */
+.estimate-total-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--ph-border);
+  border-radius: 9px;
+  background: var(--ph-surface-subtle);
+}
+
+.estimate-summary-amount {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.summary-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ph-text-muted);
+}
+
+.summary-value {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--ph-text-primary);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.estimate-submit-button {
+  min-height: 42px;
+  padding: 10px 24px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 7px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.estimate-submit-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.pharmacy-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.pharmacy-actions h3 {
+  font-size: 12.5px;
+  font-weight: 700;
+  margin: 0;
+}
+
+.pharmacy-actions .actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.workflow-action-btn {
+  padding: 7px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 7px;
+}
+
+
+.prescription-viewer-backdrop {
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.75);
+  backdrop-filter: blur(4px);
+}
+
+.prescription-viewer {
+  display: flex;
+  width: min(960px, 100%);
+  height: min(820px, 92vh);
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--ph-border);
+  border-radius: var(--ph-radius-lg);
+  background: var(--ph-surface);
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+}
+
+.prescription-viewer > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--ph-border);
+  color: var(--ph-text-primary);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.prescription-viewer > img, .prescription-viewer > iframe {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  object-fit: contain;
+  background: var(--ph-surface-subtle);
+}
+
+/* Media Queries */
+@media (max-width: 1100px) {
+  .pharmacy-dashboard-grid {
+    grid-template-columns: 1fr;
+  }
+  .pharmacy-quick-bar,
+  .pharmacy-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pharmacy-order-status-cards {
+    grid-template-columns: repeat(8, minmax(132px, 1fr));
+    overflow-x: auto;
+  }
+}
+
+@media (max-width: 768px) {
+  .pharmacy-shell .main {
+    margin-left: 0 !important;
+  }
+  .pharmacy-shell .sidebar {
+    position: fixed;
+    z-index: 100;
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+  }
+  .pharmacy-shell:not(.pharmacy-sidebar-closed) .sidebar {
+    transform: translateX(0);
+  }
+  .pharmacy-shell .content {
+    padding: 16px;
+  }
+  .pharmacy-quick-bar,
+  .pharmacy-kpi-grid,
+  .pharmacy-workspace-metrics,
+  .pharmacy-order-module-cards {
+    grid-template-columns: 1fr;
+  }
+  .pharmacy-order-status-cards {
+    grid-template-columns: repeat(8, minmax(132px, 1fr));
+    overflow-x: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  .pharmacy-single-estimate-card {
+    padding: 16px;
+    gap: 14px;
+  }
+
+  .estimate-catalog-block {
+    padding: 12px;
+  }
+
+  .estimate-catalog-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .catalog-row-price {
+    width: 100%;
+    gap: 8px;
+  }
+
+  .catalog-row-price input {
+    width: auto;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .catalog-row-price strong {
+    min-width: 72px;
+  }
+
+  .estimate-total-footer {
+    align-items: stretch;
+    flex-direction: column;
+    padding: 12px;
+  }
+
+  .estimate-submit-button {
+    width: 100%;
+  }
+}
+
+/* Pharmacy workspace visual refresh */
+.pharmacy-shell {
+  --ph-bg: #f5f8f6;
+  --ph-surface: #ffffff;
+  --ph-surface-subtle: #f0f6f2;
+  --ph-surface-hover: #f4f8f5;
+  --ph-border: #e0e9e2;
+  --ph-border-subtle: #edf2ee;
+  --ph-border-hover: #c5d8ca;
+  --ph-text-primary: #183528;
+  --ph-text-secondary: #52685a;
+  --ph-text-muted: #788a7d;
+  --ph-accent: #24734f;
+  --ph-accent-hover: #1d6041;
+  --ph-accent-blue: #24734f;
+  --ph-chart-line: #24734f;
+  --ph-chart-fill: rgba(36, 115, 79, 0.08);
+  --ph-radius-sm: 8px;
+  --ph-radius-md: 12px;
+  --ph-radius-lg: 16px;
+  --ph-shadow-sm: 0 1px 2px rgba(23, 55, 37, 0.04);
+  --ph-shadow-card: 0 2px 8px rgba(23, 55, 37, 0.045);
+  --ph-shadow-hover: 0 8px 22px rgba(23, 55, 37, 0.09);
+  background: var(--ph-bg);
+  color: var(--ph-text-primary);
+  letter-spacing: 0;
+}
+
+.pharmacy-shell.pharmacy-dark {
+  --ph-bg: #09090b;
+  --ph-surface: #121214;
+  --ph-surface-subtle: #18181b;
+  --ph-surface-hover: #202024;
+  --ph-border: #27272a;
+  --ph-border-subtle: #1f1f23;
+  --ph-border-hover: #3f3f46;
+  --ph-text-primary: #f4f4f5;
+  --ph-text-secondary: #a1a1aa;
+  --ph-text-muted: #71717a;
+  --ph-accent: #f4f4f5;
+  --ph-accent-hover: #e4e4e7;
+  --ph-accent-blue: #3b82f6;
+  --ph-chart-line: #3b82f6;
+  --ph-chart-fill: rgba(59, 130, 246, 0.1);
+  --ph-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --ph-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.3);
+  --ph-shadow-hover: 0 4px 16px rgba(0, 0, 0, 0.5);
+  --ph-shadow-popover: 0 16px 40px rgba(0, 0, 0, 0.7);
+}
+
+.pharmacy-shell .main {
+  margin-left: 248px;
+  min-width: 0;
+  transition: margin-left 0.2s ease;
+}
+
+.pharmacy-sidebar-collapsed .main {
+  margin-left: 76px;
+}
+
+.pharmacy-shell .content {
+  width: min(100%, 1480px);
+  padding: 30px clamp(20px, 3vw, 44px) 52px;
+}
+
+.pharmacy-shell .content h1 {
+  margin: 10px 0 24px;
+  font-size: clamp(23px, 2.2vw, 29px);
+  line-height: 1.2;
+  letter-spacing: -0.04em;
+}
+
+.pharmacy-shell .eyebrow {
+  margin-bottom: 8px;
+  color: var(--ph-accent);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+
+.pharmacy-shell .sidebar {
+  width: 248px;
+  padding: 20px 14px;
+  border-right-color: var(--ph-border);
+  box-shadow: 4px 0 18px rgba(23, 55, 37, 0.025);
+}
+
+.pharmacy-sidebar-collapsed .sidebar {
+  width: 76px;
+}
+
+.pharmacy-shell .sidebar .pharmacy-brand-row {
+  margin-bottom: 28px;
+  padding: 0 7px;
+}
+
+.pharmacy-shell .sidebar .brand-logo {
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 11px;
+  background: #edf7f0;
+  padding: 3px;
+}
+
+.pharmacy-shell .sidebar .brand span {
+  font-size: 16px;
+  letter-spacing: -0.035em;
+}
+
+.pharmacy-shell .sidebar .brand small {
+  color: var(--ph-accent);
+  font-size: 9px;
+  letter-spacing: 0.13em;
+}
+
+.pharmacy-sidebar-mode-toggle,
+.pharmacy-theme-toggle,
+.pharmacy-notification-trigger {
+  border-color: var(--ph-border);
+  border-radius: 9px;
+}
+
+.pharmacy-sidebar-mode-toggle:hover,
+.pharmacy-theme-toggle:hover,
+.pharmacy-notification-trigger:hover {
+  background: var(--ph-surface-subtle);
+  border-color: var(--ph-border-hover);
+  color: var(--ph-accent);
+}
+
+.pharmacy-shell .sidebar > .eyebrow {
+  color: var(--ph-text-muted);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+}
+
+.pharmacy-shell .sidebar .nav {
+  min-height: 42px;
+  margin: 3px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: var(--ph-text-secondary);
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.pharmacy-shell .sidebar .nav:hover,
+.pharmacy-shell .pharmacy-nav-parent.active-parent {
+  background: var(--ph-surface-subtle);
+  color: var(--ph-accent);
+}
+
+.pharmacy-shell .sidebar .nav.active,
+.pharmacy-shell .sidebar .nav.active:hover {
+  background: #e9f5ed;
+  color: #216b47;
+  font-weight: 700;
+}
+
+.pharmacy-shell.pharmacy-dark .sidebar .nav.active,
+.pharmacy-shell.pharmacy-dark .sidebar .nav.active:hover {
+  background: #27272a;
+  color: #ffffff;
+}
+
+.pharmacy-shell .sidebar .nav.active .pharmacy-nav-icon {
+  color: inherit;
+}
+
+.pharmacy-nav-subitems {
+  border-left-color: var(--ph-border);
+}
+
+.pharmacy-subnav-item {
+  min-height: 38px;
+  border-radius: 8px;
+  color: var(--ph-text-secondary);
+}
+
+.pharmacy-subnav-item.active {
+  background: var(--ph-surface-subtle);
+  color: var(--ph-accent);
+  font-weight: 650;
+}
+
+.pharmacy-shell .sidebar .user-bottom {
+  border-top-color: var(--ph-border);
+  padding-top: 14px;
+}
+
+.pharmacy-user-avatar {
+  background: #e7f3ea;
+  color: #216b47;
+}
+
+.pharmacy-shell.pharmacy-dark .pharmacy-user-avatar {
+  background: #202024;
+  color: #e4e4e7;
+}
+
+.pharmacy-shell .sidebar .pharmacy-sign-out {
+  color: var(--ph-text-secondary);
+}
+
+.pharmacy-shell .sidebar .pharmacy-sign-out:hover {
+  background: #fff1ef;
+  color: #b5463b;
+}
+
+.pharmacy-shell .topbar {
+  height: 68px;
+  padding: 0 clamp(20px, 3vw, 44px);
+  border-bottom-color: var(--ph-border);
+  box-shadow: 0 2px 8px rgba(23, 55, 37, 0.025);
+}
+
+.pharmacy-topbar-title {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.pharmacy-topbar-badge {
+  padding: 5px 10px;
+  background: #eff7f1;
+  border-color: #dcebe0;
+  color: #387450;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.pharmacy-shell.pharmacy-dark .pharmacy-topbar-badge {
+  background: #18181b;
+  border-color: #27272a;
+  color: #a1a1aa;
+}
+
+.pharmacy-pulse-dot {
+  background: #3b9a63;
+  box-shadow: 0 0 0 3px rgba(59, 154, 99, 0.12);
+}
+
+.pharmacy-shell.pharmacy-dark .pharmacy-pulse-dot {
+  background: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
+}
+
+.pharmacy-topbar-refresh {
+  min-height: 36px;
+  border-color: var(--ph-border);
+  border-radius: 9px;
+  color: var(--ph-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pharmacy-topbar-refresh:hover {
+  background: var(--ph-surface-subtle);
+  border-color: var(--ph-border-hover);
+  color: var(--ph-accent);
+}
+
+.pharmacy-breadcrumb {
+  margin: 0 0 14px;
+  color: var(--ph-text-muted);
+  font-size: 12px;
+}
+
+.pharmacy-breadcrumb .breadcrumb-link {
+  color: var(--ph-text-secondary);
+}
+
+.pharmacy-shell button {
+  transition: color 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+}
+
+.pharmacy-shell .pharmacy-urgent-action:hover {
+  background: #d97706;
+  color: #ffffff;
+  opacity: 1;
+}
+
+.pharmacy-shell button:focus-visible,
+.pharmacy-shell input:focus-visible,
+.pharmacy-shell select:focus-visible,
+.pharmacy-shell textarea:focus-visible {
+  outline: 3px solid rgba(49, 143, 89, 0.22);
+  outline-offset: 2px;
+}
+
+.pharmacy-shell .panel,
+.pharmacy-panel,
+.pharmacy-kpi-card,
+.pharmacy-order-module-card,
+.pharmacy-order-status-card,
+.pharmacy-workspace-metrics .pharmacy-metric {
+  border-color: var(--ph-border);
+  border-radius: var(--ph-radius-lg);
+  box-shadow: var(--ph-shadow-card);
+}
+
+.pharmacy-shell .panel,
+.pharmacy-panel {
+  padding: clamp(18px, 2vw, 26px);
+}
+
+.pharmacy-shell .panel h2,
+.pharmacy-card-header h2 {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.pharmacy-dashboard {
+  gap: 24px;
+}
+
+.pharmacy-dashboard-intro {
+  margin-bottom: 2px;
+}
+
+.pharmacy-kpi-grid {
+  gap: 14px;
+}
+
+.pharmacy-kpi-card {
+  padding: 20px;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.pharmacy-kpi-card:hover,
+.pharmacy-order-module-card:hover,
+.pharmacy-order-status-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--ph-border-hover);
+  box-shadow: var(--ph-shadow-hover);
+}
+
+.pharmacy-dashboard-grid,
+.pharmacy-grid-col {
+  gap: 18px;
+}
+
+.pharmacy-dashboard-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pharmacy-dashboard-grid > *,
+.pharmacy-grid-col,
+.pharmacy-panel {
+  min-width: 0;
+}
+
+.pharmacy-dashboard-grid > .pharmacy-grid-col {
+  display: contents;
+}
+
+.pharmacy-dashboard-grid > .pharmacy-grid-col > .pharmacy-panel {
+  grid-column: 1 / -1;
+}
+
+.pharmacy-card-activity {
+  order: 1;
+  width: 100%;
+}
+
+.pharmacy-card-status {
+  order: 2;
+}
+
+.pharmacy-recent-orders {
+  order: 3;
+}
+
+.pharmacy-medicine-demand {
+  order: 4;
+}
+
+.pharmacy-activity {
+  order: 5;
+}
+
+.pharmacy-trend-chart-modern {
+  height: clamp(150px, 16vw, 220px);
+}
+
+.pharmacy-card-status .pharmacy-card-header {
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.pharmacy-card-status .pharmacy-card-header-controls {
+  width: 100%;
+  min-width: 0;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.pharmacy-card-status .pharmacy-chart-filter-pills {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.pharmacy-card-header-icon {
+  border: 0;
+  background: #edf6ef;
+  color: var(--ph-accent);
+}
+
+.pharmacy-shell.pharmacy-dark .pharmacy-card-header-icon {
+  background: var(--ph-surface-subtle);
+  color: #d4d4d8;
+}
+
+.pharmacy-order-status-cards {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  overflow: visible;
+  gap: 12px;
+}
+
+.pharmacy-order-status-card {
+  min-width: 0;
+  padding: 15px;
+}
+
+.pharmacy-order-module-cards {
+  gap: 16px;
+}
+
+.pharmacy-order-module-card {
+  background: var(--ph-surface);
+  padding: 20px;
+}
+
+.pharmacy-order-module-action {
+  color: var(--ph-accent);
+}
+
+.pharmacy-order-filters {
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--ph-border);
+  border-radius: var(--ph-radius-md);
+  background: var(--ph-surface-subtle);
+}
+
+.pharmacy-order-filters label {
+  color: var(--ph-text-secondary);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.pharmacy-order-filters input,
+.pharmacy-order-filters select,
+.pharmacy-shell .admin-input,
+.pharmacy-shell input:not([type="checkbox"]):not([type="radio"]),
+.pharmacy-shell select,
+.pharmacy-shell textarea {
+  min-height: 40px;
+  border: 1px solid var(--ph-border);
+  border-radius: 9px;
+  background: var(--ph-surface);
+  color: var(--ph-text-primary);
+}
+
+.pharmacy-order-filters input:focus,
+.pharmacy-order-filters select:focus,
+.pharmacy-shell .admin-input:focus,
+.pharmacy-shell input:not([type="checkbox"]):not([type="radio"]):focus,
+.pharmacy-shell select:focus,
+.pharmacy-shell textarea:focus {
+  border-color: #70ad83;
+  box-shadow: 0 0 0 3px rgba(49, 143, 89, 0.1);
+  outline: none;
+}
+
+.pharmacy-shell .table-wrap {
+  width: 100%;
+  border: 1px solid var(--ph-border);
+  border-radius: 12px;
+}
+
+.pharmacy-shell table {
+  min-width: 640px;
+}
+
+.pharmacy-shell th {
+  padding: 13px 14px;
+  background: var(--ph-surface-subtle);
+  color: var(--ph-text-muted);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+
+.pharmacy-shell td {
+  padding: 14px;
+  color: var(--ph-text-secondary);
+  font-size: 12px;
+}
+
+.pharmacy-shell tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.pharmacy-shell tbody tr:hover {
+  background: var(--ph-surface-hover);
+}
+
+.pharmacy-shell .status {
+  padding: 5px 9px;
+  border: 1px solid transparent;
+  font-size: 10px;
+  letter-spacing: 0.025em;
+}
+
+.pharmacy-shell .status.status-ready,
+.pharmacy-shell .status.status-approved,
+.pharmacy-shell .status.status-delivered {
+  background: #e8f5eb;
+  color: #287348;
+}
+
+.pharmacy-shell .status.status-needs_review,
+.pharmacy-shell .status.status-assigned,
+.pharmacy-shell .status.status-reviewing {
+  background: #fff5df;
+  color: #8a5a12;
+}
+
+.pharmacy-shell .status.status-in_delivery {
+  background: #e7f4ef;
+  color: #287451;
+}
+
+.pharmacy-shell .notification-popover {
+  border-color: var(--ph-border);
+  border-radius: 14px;
+  box-shadow: 0 18px 48px rgba(23, 55, 37, 0.16);
+}
+
+.pharmacy-shell .notification-item:hover {
+  background: var(--ph-surface-subtle);
+}
+
+.pharmacy-shell .notification-item.unread {
+  background: #f3f8f4;
+}
+
+.pharmacy-shell.pharmacy-dark .notification-item.unread {
+  background: var(--ph-surface-subtle);
+}
+
+.pharmacy-shell .error,
+.pharmacy-shell .success,
+.pharmacy-shell .notice {
+  border-radius: 10px;
+}
+
+.pharmacy-shell .text-button {
+  color: var(--ph-accent);
+}
+
+.pharmacy-shell .pharmacy-empty,
+.pharmacy-shell .empty {
+  padding: 28px 18px;
+  color: var(--ph-text-muted);
+}
+
+@media (max-width: 1100px) {
+  .pharmacy-shell .main,
+  .pharmacy-sidebar-collapsed .main {
+    margin-left: 220px;
+  }
+
+  .pharmacy-shell .sidebar,
+  .pharmacy-sidebar-collapsed .sidebar {
+    width: 220px;
+  }
+
+  .pharmacy-sidebar-collapsed .sidebar .brand span,
+  .pharmacy-sidebar-collapsed .sidebar > .eyebrow,
+  .pharmacy-sidebar-collapsed .sidebar .pharmacy-nav-label,
+  .pharmacy-sidebar-collapsed .sidebar .user-bottom {
+    display: initial;
+  }
+
+  .pharmacy-sidebar-collapsed .sidebar .pharmacy-nav-label {
+    display: inline;
+  }
+
+  .pharmacy-order-status-cards {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    overflow: visible;
+  }
+
+  .pharmacy-dashboard-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .pharmacy-shell .sidebar,
+  .pharmacy-sidebar-collapsed .sidebar {
+    position: relative;
+    inset: auto;
+    z-index: 20;
+    display: block;
+    width: 100%;
+    height: auto;
+    padding: 10px 16px 8px;
+    transform: none !important;
+    border-right: 0;
+    border-bottom: 1px solid var(--ph-border);
+    box-shadow: 0 3px 12px rgba(23, 55, 37, 0.04);
+  }
+
+  .pharmacy-shell .sidebar .pharmacy-brand-row,
+  .pharmacy-sidebar-collapsed .sidebar .pharmacy-brand-row {
+    justify-content: flex-start;
+    margin: 0 0 8px;
+    padding: 0 2px;
+  }
+
+  .pharmacy-shell .sidebar .brand span,
+  .pharmacy-sidebar-collapsed .sidebar .brand span {
+    display: flex;
+  }
+
+  .pharmacy-sidebar-mode-toggle,
+  .pharmacy-shell .sidebar > .eyebrow,
+  .pharmacy-sidebar-collapsed .sidebar > .eyebrow {
+    display: none !important;
+  }
+
+  .pharmacy-nav-list,
+  .pharmacy-sidebar-collapsed .pharmacy-nav-list {
+    min-width: 0;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+    padding: 2px 0 5px;
+  }
+
+  .pharmacy-shell .sidebar .nav,
+  .pharmacy-sidebar-collapsed .sidebar .nav {
+    width: auto;
+    min-width: max-content;
+    min-height: 38px;
+    margin: 0;
+    padding: 8px 11px;
+    justify-content: flex-start;
+  }
+
+  .pharmacy-sidebar-collapsed .sidebar .pharmacy-nav-label {
+    display: inline;
+  }
+
+  .pharmacy-nav-group {
+    width: auto;
+    flex: 0 0 auto;
+  }
+
+  .pharmacy-nav-parent {
+    width: auto;
+  }
+
+  .pharmacy-nav-subitems {
+    position: absolute;
+    z-index: 50;
+    top: calc(100% + 4px);
+    left: 0;
+    min-width: 180px;
+    margin: 0;
+    padding: 6px;
+    border: 1px solid var(--ph-border);
+    border-radius: 10px;
+    background: var(--ph-surface);
+    box-shadow: var(--ph-shadow-hover);
+  }
+
+  .pharmacy-sidebar-collapsed .pharmacy-collapsed-flyout {
+    display: none;
+  }
+
+  .pharmacy-shell .sidebar .user-bottom,
+  .pharmacy-sidebar-collapsed .sidebar .user-bottom {
+    display: flex !important;
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    margin: 5px 0 0;
+    padding: 8px 2px 0;
+    border-top: 1px solid var(--ph-border);
+  }
+
+  .pharmacy-shell .sidebar .pharmacy-user-profile {
+    min-width: 0;
+    margin-right: auto;
+    padding: 0;
+  }
+
+  .pharmacy-user-email {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pharmacy-shell .sidebar .pharmacy-sign-out {
+    width: auto;
+    min-width: max-content;
+    min-height: 34px;
+    margin: 0;
+    padding: 7px 10px;
+  }
+
+  .pharmacy-shell .main,
+  .pharmacy-sidebar-collapsed .main {
+    margin-left: 0;
+    min-height: calc(100vh - 108px);
+  }
+
+  .pharmacy-shell .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    height: 58px;
+    padding: 0 18px;
+  }
+
+  .pharmacy-shell .content {
+    padding: 24px 18px 40px;
+  }
+
+  .pharmacy-dashboard-grid {
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+  }
+
+  .pharmacy-dashboard-grid > *,
+  .pharmacy-grid-col,
+  .pharmacy-panel,
+  .pharmacy-shell .panel {
+    min-width: 0;
+  }
+
+  .pharmacy-shell .table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .pharmacy-order-status-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+
+@media (max-width: 520px) {
+  .pharmacy-shell .topbar {
+    padding: 0 14px;
+  }
+
+  .pharmacy-topbar-title-wrap {
+    gap: 7px;
+  }
+
+  .pharmacy-topbar-title {
+    font-size: 13px;
+  }
+
+  .pharmacy-topbar-badge {
+    padding: 4px 7px;
+    font-size: 9px;
+  }
+
+  .pharmacy-shell .topbar-actions {
+    gap: 6px;
+  }
+
+  .pharmacy-topbar-refresh {
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    overflow: hidden;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 8px;
+    font-size: 0;
+  }
+
+  .pharmacy-shell .content {
+    padding: 20px 14px 32px;
+  }
+
+  .pharmacy-shell .content h1 {
+    margin-bottom: 18px;
+  }
+
+  .pharmacy-order-status-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pharmacy-order-filters {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+  }
+
+  .pharmacy-shell .panel,
+  .pharmacy-panel {
+    padding: 16px;
+  }
+
+  .pharmacy-order-module-card {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .pharmacy-card-status .pharmacy-card-header {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .pharmacy-card-status .pharmacy-card-header-controls {
+    width: 100%;
+    min-width: 0;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+
+  .pharmacy-card-status .pharmacy-chart-filter-pills {
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  .pharmacy-shell .notification-popover {
+    position: fixed;
+    top: 116px;
+    right: 12px;
+    left: 12px;
+    width: auto;
+    max-width: none;
+  }
+}

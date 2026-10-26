@@ -1,0 +1,61 @@
+{
+    "name":  "medigo",
+    "version":  "0.1.0",
+    "private":  true,
+    "workspaces":  [
+                       "apps/api",
+                       "apps/admin-web",
+                       "apps/pharmacy-web",
+                       "apps/customer-web",
+                       "apps/delivery-web",
+                       "apps/mobile/customer",
+                       "apps/mobile/delivery",
+                       "packages/shared-types"
+                   ],
+    "scripts":  {
+                    "predev": "node scripts/ensure-db.mjs",
+                    "dev":  "npm run dev --workspace @medigo/api",
+                    "dev:admin":  "npm run dev --workspace @medigo/admin-web",
+                    "dev:pharmacy":  "npm run dev --workspace @medigo/pharmacy-web",
+                    "dev:customer-web":  "npm run dev --workspace @medigo/customer-web",
+                    "dev:delivery-web":  "npm run dev --workspace @medigo/delivery-web",
+                    "dev:customer-mobile":  "npm run start --workspace @medigo/customer-mobile",
+                    "dev:delivery-mobile":  "npm run start --workspace @medigo/delivery-mobile",
+                    "android:customer":  "npm run android --workspace @medigo/customer-mobile",
+                    "android:delivery":  "npm run android --workspace @medigo/delivery-mobile",
+                    "dev:all":  "node scripts/dev-all.mjs",
+                    "dev:portals": "node scripts/dev-portals.mjs",
+                    "build":  "npm run build --workspaces --if-present",
+                    "typecheck:mobile":  "npm run typecheck --workspace @medigo/customer-mobile && npm run typecheck --workspace @medigo/delivery-mobile",
+                    "test":  "npm test --workspaces --if-present",
+                    "db:generate":  "npm run prisma:generate --workspace @medigo/api",
+                    "predb:setup": "node scripts/ensure-db.mjs",
+                    "db:setup":  "npm run db:generate && npm run prisma:migrate:deploy --workspace @medigo/api && npm run db:seed",
+                    "predb:migrate": "node scripts/ensure-db.mjs",
+                    "db:migrate":  "npm run prisma:migrate --workspace @medigo/api",
+                    "predb:seed": "node scripts/ensure-db.mjs",
+                    "db:seed":  "npm run prisma:seed --workspace @medigo/api"
+                },
+    "overrides":  {
+                      "multer":  "^2.4.0",
+                      "qs":  "^6.16.1",
+                      "js-yaml":  "^5.5.0",
+                      "@nestjs/common":  "^11.1.29",
+                      "@nestjs/core":  "^11.1.29",
+                      "@nestjs/platform-express":  "^11.1.29"
+                  },
+    "dependencies":  {
+                         "@nestjs/common":  "^11.1.29",
+                         "@nestjs/core":  "^11.1.29",
+                         "@nestjs/platform-express":  "^11.1.29",
+                         "js-yaml":  "^5.5.0"
+                     },
+    "allowScripts": {
+        "@prisma/client@6.19.3": true,
+        "@prisma/engines@6.19.3": true,
+        "bcrypt@6.0.0": true,
+        "esbuild@0.25.12": true,
+        "prisma@6.19.3": true,
+        "vue-demi@0.14.10": true
+    }
+}

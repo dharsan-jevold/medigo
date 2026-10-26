@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+coverage/
+uploads/
+private-uploads/
+*.apk
+android/.gradle/
+android/app/build/
+apps/**/android/
+apps/**/ios/
+apps/**/.expo/
+*.keystore
+*.jks
+*.pem

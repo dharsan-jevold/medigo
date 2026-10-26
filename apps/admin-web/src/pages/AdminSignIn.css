@@ -1,0 +1,686 @@
+html.admin-login-html,
+html.admin-login-html body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+.admin-auth-page,
+.admin-auth-page * {
+  box-sizing: border-box;
+}
+
+.admin-auth-page {
+  display: grid;
+  grid-template-columns: 63% 37%;
+  width: 100%;
+  min-height: 100dvh;
+  overflow: hidden;
+  color: #183c32;
+  background: #fff;
+  font-family: 'Segoe UI', Arial, sans-serif;
+}
+
+.admin-branding-panel {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 100dvh;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 34px clamp(36px, 5vw, 76px) 22px;
+  background: linear-gradient(135deg, #f0f8f3 0%, #e8f4ed 100%);
+}
+
+.admin-brand-header {
+  z-index: 1;
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: 9px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.admin-brand-icon-wrap {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #e3f2e9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  box-shadow: 0 2px 6px rgba(24, 61, 50, 0.06);
+}
+
+.admin-brand-mascot {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+}
+
+.admin-brand-mark {
+  display: grid;
+  width: 27px;
+  height: 27px;
+  place-items: center;
+  border-radius: 8px;
+  background: #287c62;
+  box-shadow: 0 4px 9px #1c694321;
+  color: #fff;
+  font-size: 25px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.admin-brand-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.admin-brand-title {
+  color: #173d32;
+  font-size: 17px;
+  font-weight: 750;
+  letter-spacing: -0.6px;
+  line-height: 1;
+}
+
+.admin-brand-subtitle {
+  margin-top: 3px;
+  color: #73877e;
+  font-size: 6px;
+  font-weight: 700;
+  letter-spacing: 1.6px;
+}
+
+.admin-branding-content {
+  z-index: 1;
+  max-width: 460px;
+  margin-top: clamp(72px, 10vh, 104px);
+}
+
+.admin-hero-eyebrow {
+  margin: 0 0 15px;
+  color: #25806a;
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 1.25px;
+}
+
+.admin-hero-heading {
+  margin: 0;
+  color: #183d32;
+  font-size: clamp(34px, 3.15vw, 45px);
+  font-weight: 720;
+  letter-spacing: -1.8px;
+  line-height: 1.08;
+}
+
+.admin-hero-description {
+  max-width: 365px;
+  margin: 15px 0 0;
+  color: #70847b;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.admin-features-bar {
+  display: none;
+}
+
+.admin-branding-bottom {
+  position: relative;
+  display: flex;
+  width: min(100%, 470px);
+  flex: 1;
+  min-height: 200px;
+  align-items: flex-end;
+  margin: 12px auto 0;
+}
+
+.admin-login-illustration {
+  display: block;
+  width: 100%;
+  max-height: min(39vh, 340px);
+  margin-bottom: 18px;
+}
+
+.admin-login-tagline {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  margin: 0;
+  color: #71867d;
+  font-size: 9px;
+  letter-spacing: 0.1px;
+}
+
+.admin-form-panel {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 100dvh;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  padding: 40px clamp(24px, 4vw, 56px);
+  background: #d8ede1;
+  background: linear-gradient(145deg, #d8ede1 0%, #cde5d7 55%, #c5dfd0 100%);
+  box-sizing: border-box;
+}
+
+.admin-form-panel::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 55%;
+  height: 65%;
+  background: linear-gradient(135deg, rgba(189, 219, 203, 0.45) 0%, rgba(175, 209, 191, 0.25) 100%);
+  clip-path: polygon(100% 0, 0 0, 100% 100%);
+  pointer-events: none;
+}
+
+.admin-login-card {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 420px;
+  padding: 44px 38px 36px;
+  border: 0;
+  border-radius: 20px;
+  background: #ffffff;
+  box-shadow: 0 20px 48px -10px rgba(18, 54, 42, 0.12), 0 4px 16px rgba(18, 54, 42, 0.04);
+}
+
+.admin-card-brand-sub {
+  margin: 0 0 15px;
+  color: #25806a;
+  font-size: 8px;
+  font-weight: 750;
+  letter-spacing: 1.15px;
+}
+
+.admin-card-heading {
+  margin: 0 0 7px;
+  color: #183d32;
+  font-size: 24px;
+  font-weight: 680;
+  letter-spacing: -0.7px;
+  text-align: left;
+}
+
+.admin-card-subtitle {
+  margin: 0 0 24px;
+  color: #809087;
+  font-size: 11px;
+  text-align: left;
+}
+
+.admin-signin-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.admin-signin-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.admin-signin-field-group > label {
+  color: #66786f;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.admin-signin-input-wrap {
+  position: relative;
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  padding: 0 11px;
+  border: 1px solid #d4d9d6;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.admin-signin-input-wrap:focus-within {
+  border-color: #32866c;
+  box-shadow: 0 0 0 2px #32866c1c;
+}
+
+.admin-signin-input-wrap input {
+  width: 100%;
+  min-width: 0;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #183d32;
+  font: inherit;
+  font-size: 12px;
+}
+
+.admin-signin-input-wrap input::placeholder {
+  color: #687970;
+  opacity: 1;
+}
+
+.admin-signin-input-wrap input:disabled {
+  opacity: 0.65;
+}
+
+.admin-signin-field {
+  display: flex;
+  min-height: 44px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  padding: 6px 10px 5px;
+  border: 1px solid #d4d9d6;
+  border-radius: 7px;
+  background: #fff;
+  color: #7b8982;
+  font-size: 9px;
+  line-height: 1.25;
+}
+
+.admin-signin-field:focus-within {
+  border-color: #32866c;
+  box-shadow: 0 0 0 2px #32866c1c;
+}
+
+.admin-signin-field input {
+  width: 100%;
+  min-width: 0;
+  height: 17px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #183d32;
+  font: inherit;
+  font-size: 11px;
+}
+
+.admin-signin-field input::placeholder {
+  color: #183d32;
+  opacity: 1;
+}
+
+.admin-signin-field input:disabled {
+  opacity: 0.65;
+}
+
+.admin-password-field {
+  position: relative;
+}
+
+.admin-password-field > label {
+  color: #7b8982;
+  font-size: 9px;
+  line-height: 1.25;
+}
+
+.admin-password-field input {
+  width: calc(100% - 42px);
+}
+
+.admin-password-toggle {
+  position: absolute;
+  right: 10px;
+  bottom: 9px;
+  display: grid;
+  width: 24px;
+  height: 22px;
+  place-items: center;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: #287c62;
+  cursor: pointer;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.admin-password-toggle svg {
+  width: 16px;
+  height: 16px;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.admin-password-toggle:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.admin-signin-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 1px 0 2px;
+  color: #61736a;
+  font-size: 10px;
+}
+
+.admin-remember-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.admin-remember-option input {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  accent-color: #287c62;
+}
+
+.admin-text-button {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: #287c62;
+  cursor: pointer;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.admin-text-button:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.admin-text-button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.admin-reset-message {
+  margin: 0;
+  color: #287c62;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.admin-error-banner {
+  margin: 0;
+  padding: 9px 10px;
+  border: 1px solid #f3c8c4;
+  border-radius: 6px;
+  background: #fff5f4;
+  color: #a33e35;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.admin-signin-btn {
+  display: flex;
+  width: 100%;
+  min-height: 39px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 5px;
+  border: 0;
+  border-radius: 7px;
+  background: #287c62;
+  color: #fff;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.3px;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.admin-signin-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: #206b54;
+}
+
+.admin-signin-btn:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.admin-signin-disclaimer {
+  margin: 34px 0 0;
+  color: #a2ada7;
+  font-size: 8px;
+  text-align: center;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+.admin-form-panel .partner-register-card {
+  display: flex;
+  width: 100%;
+  max-width: 430px;
+  flex-direction: column;
+  gap: 14px;
+  margin: auto;
+  padding: 28px;
+  border: 1px solid #e1e9e4;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 12px 36px #183d320d;
+}
+
+.admin-form-panel .partner-register-card .brand-logo-login {
+  width: 46px;
+  height: 46px;
+  margin: 0 auto;
+}
+
+.admin-form-panel .partner-register-card .eyebrow {
+  margin: 0;
+  color: #287c62;
+  font-size: 10px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.admin-form-panel .partner-register-card h1 {
+  margin: 0;
+  color: #183d32;
+  font-size: 23px;
+  text-align: center;
+}
+
+.admin-form-panel .partner-register-card label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: #40554b;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.admin-form-panel .partner-register-card input,
+.admin-form-panel .partner-register-card select {
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid #d4d9d6;
+  border-radius: 6px;
+  font: inherit;
+}
+
+.admin-form-panel .partner-register-card input:focus,
+.admin-form-panel .partner-register-card select:focus {
+  border-color: #32866c;
+  outline: none;
+  box-shadow: 0 0 0 2px #32866c1c;
+}
+
+.admin-form-panel .partner-register-card button.primary {
+  min-height: 40px;
+  border: 0;
+  border-radius: 6px;
+  background: #287c62;
+  color: #fff;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.admin-form-panel .partner-register-card button.quiet {
+  min-height: 38px;
+  border: 1px solid #d4d9d6;
+  border-radius: 6px;
+  background: #fff;
+  color: #52645b;
+  cursor: pointer;
+}
+
+@media (max-width: 760px) {
+  html.admin-login-html,
+  html.admin-login-html body {
+    height: auto;
+    min-height: 100%;
+    overflow: auto;
+  }
+
+  .admin-auth-page {
+    display: flex;
+    min-height: 100svh;
+    flex-direction: column;
+    align-items: stretch;
+    overflow: visible;
+    background: #f4f8f5;
+  }
+
+  .admin-branding-panel {
+    display: contents;
+  }
+
+  .admin-brand-header {
+    order: 0;
+    align-self: center;
+    margin: calc(54px + env(safe-area-inset-top)) 0 0;
+  }
+
+  .admin-form-panel {
+    order: 1;
+    min-height: auto;
+    padding: 28px 16px 30px;
+    overflow: visible;
+    background: transparent;
+  }
+
+  .admin-login-card {
+    max-width: 430px;
+  }
+
+  .admin-card-brand-sub {
+    margin-bottom: 12px;
+    text-align: center;
+  }
+
+  .admin-card-heading {
+    margin-bottom: 7px;
+    font-size: 25px;
+    text-align: center;
+  }
+
+  .admin-card-subtitle {
+    margin-bottom: 23px;
+    text-align: center;
+  }
+
+  .admin-signin-field {
+    min-height: 44px;
+    border-radius: 8px;
+    font-size: 10px;
+  }
+
+  .admin-signin-input-wrap {
+    min-height: 42px;
+  }
+
+  .admin-signin-field-group > label {
+    font-size: 10px;
+  }
+
+  .admin-signin-input-wrap input {
+    height: 19px;
+    font-size: 13px;
+  }
+
+  .admin-password-field > label {
+    font-size: 10px;
+  }
+
+  .admin-password-toggle {
+    bottom: 10px;
+  }
+
+  .admin-signin-options {
+    font-size: 11px;
+  }
+
+  .admin-text-button {
+    font-size: 11px;
+  }
+
+  .admin-signin-btn {
+    min-height: 42px;
+    border-radius: 8px;
+    font-size: 11px;
+  }
+
+  .admin-signin-disclaimer {
+    margin-top: 22px;
+    font-size: 9px;
+  }
+
+  .admin-branding-content {
+    display: none;
+  }
+
+  .admin-hero-eyebrow {
+    margin-bottom: 10px;
+  }
+
+  .admin-hero-heading {
+    font-size: clamp(26px, 7vw, 34px);
+    letter-spacing: -1px;
+  }
+
+  .admin-hero-description {
+    max-width: 365px;
+    margin-right: auto;
+    margin-left: auto;
+  }
+
+  .admin-branding-bottom {
+    display: none;
+  }
+
+  .admin-form-panel .partner-register-card { margin: 0 auto; }
+}
+
+@media (max-width: 400px) {
+  .admin-form-panel {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+}
