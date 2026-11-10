@@ -15,3 +15,6 @@ apps/**/.expo/
 *.keystore
 *.jks
 *.pem
+
+graphify-out/
+.agents/

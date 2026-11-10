@@ -34,11 +34,11 @@ export const Notifications: React.FC<NotificationsProps> = ({
       if (activeFilter === 'UNREAD') return !notif.readAt;
       if (activeFilter === 'ESTIMATES') {
         const text = `${notif.title} ${notif.message} ${notif.type || ''}`.toLowerCase();
-        return text.includes('estimate') || text.includes('quote') || text.includes('approval');
+        return text.includes('estimate') || text.includes('quote') || text.includes('quotation') || text.includes('approval');
       }
       if (activeFilter === 'DELIVERIES') {
         const text = `${notif.title} ${notif.message} ${notif.type || ''}`.toLowerCase();
-        return text.includes('delivery') || text.includes('dispatch') || text.includes('rider') || text.includes('transit');
+        return text.includes('delivery') || text.includes('dispatch') || text.includes('rider') || text.includes('transit') || text.includes('tracking') || text.includes('preparing');
       }
       return true;
     });
@@ -72,9 +72,19 @@ export const Notifications: React.FC<NotificationsProps> = ({
   };
 
   const getNotificationVisuals = (notif: CustomerNotification) => {
+    const type = (notif.type || '').toUpperCase();
     const text = `${notif.title} ${notif.message} ${notif.type || ''}`.toLowerCase();
 
-    if (text.includes('estimate') || text.includes('quote')) {
+    if (type === 'ORDER_PAYMENT_FAILED' || type === 'ORDER_PAYMENT_PENDING' || type === 'ORDER_CUSTOMER_APPROVED' || type === 'ORDER_APPROVED') {
+      return {
+        icon: <AlertTriangle size={20} />,
+        iconClass: type === 'ORDER_PAYMENT_FAILED' ? 'icon-red' : 'icon-amber',
+        tag: 'Payment',
+        actionLabel: type === 'ORDER_PAYMENT_FAILED' ? 'Retry Payment' : 'Proceed to Payment',
+      };
+    }
+
+    if (type === 'QUOTATION_RECEIVED' || text.includes('estimate') || text.includes('quote') || text.includes('quotation')) {
       return {
         icon: <FileText size={20} />,
         iconClass: 'icon-amber',
@@ -83,7 +93,7 @@ export const Notifications: React.FC<NotificationsProps> = ({
       };
     }
 
-    if (text.includes('delivery') || text.includes('dispatch') || text.includes('rider') || text.includes('transit')) {
+    if (text.includes('delivery') || text.includes('dispatch') || text.includes('rider') || text.includes('transit') || text.includes('tracking') || type === 'ORDER_PAYMENT_SUCCESSFUL' || type === 'ORDER_PREPARING') {
       return {
         icon: <Truck size={20} />,
         iconClass: 'icon-blue',
@@ -119,7 +129,7 @@ export const Notifications: React.FC<NotificationsProps> = ({
   };
 
   const extractOrderCode = (text: string) => {
-    const match = text.match(/\b([A-Z]{2,4}-\d{4}-[A-Z0-9]+)\b/);
+    const match = text.match(/\b(MG-[A-Z0-9]{6,}|[A-Z]{2,4}-\d{4}-[A-Z0-9]+)\b/);
     return match ? match[1] : null;
   };
 
@@ -190,21 +200,21 @@ export const Notifications: React.FC<NotificationsProps> = ({
       {/* List or Empty State */}
       {notifications.length === 0 ? (
         <div className="notification-empty-state">
-          <div style={{ width: 56, height: 56, borderRadius: '50%', background: '#EBF5EE', color: '#146C43', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+          <div className="empty-state-icon">
             <Bell size={28} />
           </div>
-          <h3 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 600, color: '#202824' }}>No Notifications Yet</h3>
-          <p style={{ margin: '0 auto', fontSize: 13.5, color: '#66716B', lineHeight: 1.5, maxWidth: 440 }}>
+          <h3 className="empty-state-title">No Notifications Yet</h3>
+          <p className="empty-state-desc" style={{ margin: '0 auto' }}>
             You will receive instant alerts here as your fulfilling pharmacy reviews prescriptions, prepares price estimates, and assigns express delivery partners.
           </p>
         </div>
       ) : filteredNotifications.length === 0 ? (
         <div className="notification-empty-state">
-          <div style={{ width: 56, height: 56, borderRadius: '50%', background: '#EBF5EE', color: '#146C43', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+          <div className="empty-state-icon">
             <CheckCircle2 size={28} />
           </div>
-          <h3 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 600, color: '#202824' }}>All Caught Up!</h3>
-          <p style={{ margin: '0 auto', fontSize: 13.5, color: '#66716B', lineHeight: 1.5, maxWidth: 440 }}>
+          <h3 className="empty-state-title">All Caught Up!</h3>
+          <p className="empty-state-desc" style={{ margin: '0 auto' }}>
             No notifications in this filter category.
           </p>
         </div>

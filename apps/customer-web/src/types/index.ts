@@ -26,6 +26,9 @@ export type Pharmacy = {
   phone?: string;
   isOpen?: boolean;
   coverage?: string;
+  logoUrl?: string;
+  addressLine1?: string;
+  city?: string;
 };
 
 export type Address = {
@@ -62,6 +65,10 @@ export type Estimate = {
   id: string;
   version: number;
   total: string;
+  customerTotal?: string | number;
+  status?: string;
+  platformMargin?: string | number;
+  deliveryCharge?: string | number;
   items: EstimateItem[];
   expiresAt?: string;
   createdAt?: string;
@@ -92,6 +99,7 @@ export type Order = {
   statusHistory?: StatusHistory[];
   pharmacyAssignments?: Array<{ pharmacy: Pharmacy }>;
   deliveryAssignments?: DeliveryAssignment[];
+  customer?: { name?: string; phone?: string } | null;
   address?: Address;
   decisions?: Array<{ id?: string; decision: string; estimateId: string }>;
   isSample?: boolean;
@@ -101,7 +109,23 @@ export type Order = {
   prescriptionExpiryDate?: string | null;
   issueDateUnconfirmed?: boolean;
   prescriptionVerificationStatus?: string | null;
+  preferredPharmacy?: string | null;
+  specialInstructions?: string | null;
+  retailPrice?: string | number | null;
+  partnerDiscountPercent?: string | number | null;
+  partnerPrice?: string | number | null;
+  platformMargin?: string | number | null;
+  deliveryCharge?: string | number | null;
+  customerMedicinePrice?: string | number | null;
+  finalTotal?: string | number | null;
+  customerPayable?: string | number | null;
   rejectionReason?: string | null;
+  pharmacySettlementAmount?: string | number | null;
+  pharmacySettlementStatus?: string | null;
+  platformRevenue?: string | number | null;
+  assignedPharmacyId?: string | null;
+  assignedDeliveryPartnerId?: string | null;
+  trackingActive?: boolean;
 };
 
 export const REQUIRED_STATUSES = [
@@ -123,11 +147,14 @@ export const REQUIRED_STATUSES = [
   'Estimate Accepted',
   'Estimate Rejected',
   'Awaiting Payment',
+  'Payment Failed',
   'Payment Successful',
   'Preparing Order',
   'Out for Delivery',
+  'Delivery Completed',
   'Delivered',
   'Cancelled',
+  'Delivery Failed',
 ] as const;
 
 export type RequiredStatus = typeof REQUIRED_STATUSES[number];
@@ -145,51 +172,81 @@ export function formatRequiredStatus(
   const normNotes = (notes || '').toLowerCase();
   const normVerification = (verificationStatus || '').toUpperCase().trim();
 
-  if (normVerification === 'REJECTED' || normStatus === 'UNAVAILABLE' || normStatus === 'REJECTED BY PHARMACY') {
+  if (
+    normVerification === 'REJECTED' ||
+    normStatus === 'PHARMACY_UNAVAILABLE' ||
+    normStatus === 'UNAVAILABLE' ||
+    normStatus === 'ADMIN_REJECTED' ||
+    normStatus === 'REJECTED BY PHARMACY'
+  ) {
     return 'Rejected';
   }
   if (normVerification === 'VERIFICATION_REQUIRED' || normStatus === 'NEEDS_DETAILS' || normStatus === 'VERIFICATION REQUIRED') {
     return 'Verification Required';
   }
 
-  if (normStatus === 'NEW' || normStatus === 'PRESCRIPTION UPLOADED') {
+  if (normStatus === 'AWAITING_CUSTOMER_APPROVAL' || normStatus === 'ADMIN_APPROVED_QUOTATION' || normStatus === 'ESTIMATED' || normStatus === 'ESTIMATE SENT' || normStatus === 'ESTIMATE READY') {
+    return 'Estimate Ready';
+  }
+  if (normStatus === 'PRESCRIPTION_SUBMITTED' || normStatus === 'ADMIN_REVIEW' || normStatus === 'NEW' || normStatus === 'PRESCRIPTION UPLOADED') {
     return 'Prescription Uploaded';
   }
-  if (normStatus === 'ASSIGNED' || normStatus === 'PENDING PHARMACY REVIEW' || normStatus === 'AWAITING PHARMACY REVIEW') {
+  if (normStatus === 'PHARMACY_ASSIGNED' || normStatus === 'AWAITING_PHARMACY_QUOTATION' || normStatus === 'ASSIGNED' || normStatus === 'PENDING PHARMACY REVIEW' || normStatus === 'AWAITING PHARMACY REVIEW') {
     return 'Awaiting Pharmacy Review';
   }
-  if (normStatus === 'REVIEWING' || normStatus === 'ACCEPTED BY PHARMACY' || normStatus === 'PHARMACY REVIEWING') {
+  if (normStatus === 'QUOTATION_RECEIVED' || normStatus === 'REVIEWING' || normStatus === 'ACCEPTED BY PHARMACY' || normStatus === 'PHARMACY REVIEWING') {
     return 'Pharmacy Reviewing';
   }
   if (normStatus === 'NEEDS_DETAILS') {
     return 'Verification Required';
   }
-  if (normStatus === 'ESTIMATED' || normStatus === 'ESTIMATE SENT' || normStatus === 'ESTIMATE READY') {
-    return 'Estimate Ready';
-  }
-  if (normStatus === 'APPROVED' || normStatus === 'ESTIMATE ACCEPTED' || normStatus === 'AWAITING PAYMENT' || normStatus === 'PAYMENT PENDING') {
+  if (
+    normStatus === 'CUSTOMER_APPROVED' ||
+    normStatus === 'APPROVED' ||
+    normStatus === 'ESTIMATE ACCEPTED' ||
+    normStatus === 'AWAITING PAYMENT' ||
+    normStatus === 'AWAITING_PAYMENT' ||
+    normStatus === 'PAYMENT PENDING' ||
+    normStatus === 'PAYMENT_PENDING' ||
+    normStatus === 'PAYMENT_FAILED'
+  ) {
     if (normPayment === 'PAID') {
       return 'Paid';
     }
+    if (normPayment === 'COD_PENDING') {
+      return 'Confirmed';
+    }
+    if (normStatus === 'PAYMENT_FAILED' || normPayment === 'FAILED') {
+      return 'Payment Failed';
+    }
     return 'Payment Pending';
   }
-  if (normStatus === 'CANCELLED') {
-    if (normNotes.includes('expired')) {
-      return 'Expired';
-    }
-    if (normDecision === 'CANCELLED' || normNotes.includes('estimate') || normNotes.includes('declined')) {
-      return 'Estimate Rejected';
-    }
-    return 'Cancelled';
+  if (normStatus === 'PAYMENT_SUCCESSFUL') {
+    return 'Payment Successful';
   }
-  if (normStatus === 'PREPARING' || normStatus === 'READY' || normStatus === 'PREPARING ORDER') {
-    return normPayment === 'PAID' ? 'Paid' : 'Confirmed';
+  if (normStatus === 'PREPARING' || normStatus === 'PREPARING ORDER') {
+    return 'Preparing Order';
   }
-  if (normStatus === 'IN_DELIVERY' || normStatus === 'OUT FOR DELIVERY') {
+  if (normStatus === 'READY_FOR_PICKUP' || normStatus === 'READY' || normStatus === 'WAITING_FOR_DELIVERY_PARTNER' || normStatus === 'DELIVERY_ACCEPTED') {
+    return 'Confirmed';
+  }
+  if (normStatus === 'IN_DELIVERY' || normStatus === 'OUT FOR DELIVERY' || normStatus === 'OUT_FOR_DELIVERY' || normStatus === 'PICKED_UP') {
     return 'Out for Delivery';
   }
   if (normStatus === 'DELIVERED') {
-    return 'Delivered';
+    return 'Delivery Completed';
+  }
+  if (normStatus === 'FAILED_DELIVERY') {
+    return 'Delivery Failed';
+  }
+  if (normStatus === 'CANCELLED' || normStatus === 'CUSTOMER_REJECTED') {
+    if (normNotes.includes('expired')) {
+      return 'Expired';
+    }
+    if (normStatus === 'CUSTOMER_REJECTED' || normDecision === 'CANCELLED' || normDecision === 'REJECT' || normNotes.includes('estimate') || normNotes.includes('declined') || normNotes.includes('rejected')) {
+      return 'Estimate Rejected';
+    }
+    return 'Cancelled';
   }
   return 'Awaiting Pharmacy Review';
 }
@@ -206,6 +263,92 @@ export type CustomerNotification = {
 };
 
 export type CartItem = { medicine: Medicine; quantity: number; prescribedQuantity?: number };
+
+const PRE_FINAL_QUOTE_STATUSES = new Set([
+  'NEW',
+  'PRESCRIPTION_SUBMITTED',
+  'ADMIN_REVIEW',
+  'NEEDS_DETAILS',
+  'ASSIGNED',
+  'PHARMACY_ASSIGNED',
+  'AWAITING_PHARMACY_QUOTATION',
+  'REVIEWING',
+  'QUOTATION_RECEIVED',
+  'ADMIN_REJECTED',
+  'PHARMACY_UNAVAILABLE',
+  'UNAVAILABLE',
+]);
+
+const PAYMENT_CONFIRMED_STATUSES = new Set([
+  'PAYMENT_SUCCESSFUL',
+  'CONFIRMED',
+  'PREPARING',
+  'READY',
+  'READY_FOR_PICKUP',
+  'WAITING_FOR_DELIVERY_PARTNER',
+  'DELIVERY_ACCEPTED',
+  'PICKED_UP',
+  'OUT_FOR_DELIVERY',
+  'IN_DELIVERY',
+  'DELIVERED',
+  'FAILED_DELIVERY',
+  'REFUND_PENDING',
+  'REFUNDED',
+]);
+
+export function isPaymentConfirmed(order: Order | null | undefined): boolean {
+  if (!order) return false;
+  const status = (order.status || '').toUpperCase().trim();
+  const paymentStatus = (order.paymentStatus || '').toUpperCase().trim();
+  if (['CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'PHARMACY_UNAVAILABLE', 'UNAVAILABLE'].includes(status)) {
+    return false;
+  }
+  if (PAYMENT_CONFIRMED_STATUSES.has(status)) {
+    return true;
+  }
+  if (paymentStatus === 'PAID' || paymentStatus === 'COD_PENDING') {
+    return true;
+  }
+  return order.trackingActive === true;
+}
+
+export function hasAdminFinalQuotation(order: Order | null | undefined): boolean {
+  if (!order) return false;
+  const status = (order.status || '').toUpperCase().trim();
+  if (PRE_FINAL_QUOTE_STATUSES.has(status)) return false;
+  const latestEstimateStatus = (order.estimates?.[0]?.status || '').toUpperCase().trim();
+  if (['QUOTATION_SUBMITTED', 'SUBMITTED_BY_PHARMACY', 'PENDING'].includes(latestEstimateStatus)) {
+    return false;
+  }
+  if (
+    ['ESTIMATED', 'ESTIMATE_READY', 'AWAITING_CUSTOMER_APPROVAL', 'ADMIN_APPROVED_QUOTATION', 'CUSTOMER_APPROVED', 'APPROVED', 'AWAITING_PAYMENT', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(status) ||
+    isPaymentConfirmed(order)
+  ) {
+    return true;
+  }
+  return Boolean(order.estimates && order.estimates.length > 0 && ['ADMIN_APPROVED', 'CUSTOMER_APPROVED', 'APPROVED'].includes(latestEstimateStatus));
+}
+
+export function isAwaitingCustomerQuotationReview(order: Order | null | undefined): boolean {
+  if (!order || !hasAdminFinalQuotation(order)) return false;
+  if ((order.prescriptionVerificationStatus || '').toUpperCase() === 'REJECTED') return false;
+  const status = (order.status || '').toUpperCase().trim();
+  return ['ESTIMATED', 'ESTIMATE_READY', 'AWAITING_CUSTOMER_APPROVAL', 'ADMIN_APPROVED_QUOTATION'].includes(status);
+}
+
+export function needsCustomerPayment(order: Order | null | undefined): boolean {
+  if (!order || !hasAdminFinalQuotation(order) || isPaymentConfirmed(order)) return false;
+  const verification = (order.prescriptionVerificationStatus || '').toUpperCase();
+  if (verification === 'REJECTED' || verification === 'VERIFICATION_REQUIRED') return false;
+  const status = (order.status || '').toUpperCase().trim();
+  return ['CUSTOMER_APPROVED', 'APPROVED', 'AWAITING_PAYMENT', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(status);
+}
+
+export function isOrderTrackable(order: Order | null | undefined): boolean {
+  if (!order) return false;
+  if (order.trackingActive === false) return false;
+  return isPaymentConfirmed(order);
+}
 
 export type NavItem =
   | 'dashboard'

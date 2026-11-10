@@ -1,9 +1,9 @@
 -- AlterTable
-ALTER TABLE "Order" ADD COLUMN     "issueDateUnconfirmed" BOOLEAN NOT NULL DEFAULT false,
-ADD COLUMN     "prescriptionExpiryDate" TIMESTAMP(3),
-ADD COLUMN     "prescriptionIssueDate" TIMESTAMP(3),
-ADD COLUMN     "prescriptionVerificationStatus" TEXT,
-ADD COLUMN     "rejectionReason" TEXT;
+ALTER TABLE "Order" ADD COLUMN IF NOT EXISTS "issueDateUnconfirmed" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "Order" ADD COLUMN IF NOT EXISTS "prescriptionExpiryDate" TIMESTAMP(3);
+ALTER TABLE "Order" ADD COLUMN IF NOT EXISTS "prescriptionIssueDate" TIMESTAMP(3);
+ALTER TABLE "Order" ADD COLUMN IF NOT EXISTS "prescriptionVerificationStatus" TEXT;
+ALTER TABLE "Order" ADD COLUMN IF NOT EXISTS "rejectionReason" TEXT;
 
 -- AlterTable
-ALTER TABLE "OrderItem" ADD COLUMN     "prescribedQuantity" INTEGER;
+ALTER TABLE "OrderItem" ADD COLUMN IF NOT EXISTS "prescribedQuantity" INTEGER;

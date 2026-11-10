@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Animated, Easing, Image, KeyboardAvoidingView, Linking, PermissionsAndroid, Platform, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import NetInfo from '@react-native-community/netinfo';
 import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as SecureStore from 'expo-secure-store';
 import * as Location from 'expo-location';
@@ -95,7 +96,11 @@ const locationIntervalMs = Number(Constants.expoConfig?.extra?.locationIntervalM
 const locationDistanceMeters = Number(Constants.expoConfig?.extra?.locationDistanceMeters) || 75;
 const terminal = ['DELIVERED', 'FAILED_DELIVERY', 'CANCELLED'];
 const text = (value: unknown, fallback = '—') => typeof value === 'string' && value.trim() ? value : fallback;
-const label = (status: unknown) => text(status, 'Unknown').replaceAll('_', ' ').toLowerCase().replace(/^./, (letter) => letter.toUpperCase());
+const label = (status: unknown) => {
+  const s = text(status, 'Unknown').toUpperCase();
+  if (s === 'DELIVERED') return 'Delivery completed';
+  return text(status, 'Unknown').replaceAll('_', ' ').toLowerCase().replace(/^./, (letter) => letter.toUpperCase());
+};
 const dateTime = (value: unknown) => {
   const date = typeof value === 'string' || typeof value === 'number' ? new Date(value) : null;
   return date && !Number.isNaN(date.getTime()) ? date.toLocaleString() : 'Date unavailable';
@@ -165,7 +170,9 @@ function DeliveryApp() {
   const [historyDate, setHistoryDate] = useState('');
   const [historyStatus, setHistoryStatus] = useState('ALL');
   const [tab, setTab] = useState<Tab>('home');
+  const [networkConnected, setNetworkConnected] = useState<boolean | null>(null);
   const [notificationMenuOpen, setNotificationMenuOpen] = useState(false);
+  const [trackingOrderId, setTrackingOrderId] = useState('');
   const [selectedOrderId, setSelectedOrderId] = useState('');
   const [failureReasonOrderId, setFailureReasonOrderId] = useState('');
   const [verificationOrderId, setVerificationOrderId] = useState('');
@@ -205,6 +212,9 @@ function DeliveryApp() {
       }, 1450);
     });
   }, []);
+  useEffect(() => NetInfo.addEventListener((state) => {
+    setNetworkConnected(state.isInternetReachable ?? state.isConnected);
+  }), []);
 
   const ordersQuery = useQuery({
     queryKey: ['delivery-orders', token],
@@ -214,6 +224,15 @@ function DeliveryApp() {
   });
   const profileQuery = useQuery({ queryKey: ['delivery-profile', token], queryFn: () => api<Profile>('/delivery/profile', token), enabled: !!token, refetchInterval: registrationSetup ? 30_000 : false });
   const notificationsQuery = useQuery({ queryKey: ['delivery-notifications', token], queryFn: () => api<{ data: DeliveryNotification[]; unreadCount: number }>('/delivery/notifications', token), enabled: !!token && !registrationSetup, refetchInterval: 10_000 });
+  const markAllNotificationsReadMutation = useMutation({
+    mutationFn: () => api<{ updated: number }>('/delivery/notifications/read-all', token, { method: 'POST', body: '{}' }),
+    onSuccess: async () => {
+      await cache.invalidateQueries({ queryKey: ['delivery-notifications', token] });
+      setNotice('Unread notifications cleared. Your notification history is still available.');
+      setError('');
+    },
+    onError: (cause) => setError(cause instanceof Error ? cause.message : 'Could not clear unread notifications. Please try again.'),
+  });
   const supportQuery = useQuery({ queryKey: ['delivery-support', token], queryFn: () => api<unknown>('/delivery/support', token).then((res) => list<SupportTicket>(Array.isArray(res) ? res : (res as { data?: unknown })?.data)), enabled: !!token && !registrationSetup && tab === 'support' });
   const earningsQuery = useQuery({ queryKey: ['delivery-earnings', token], queryFn: () => api<EarningsStatus>('/delivery/earnings', token), enabled: !!token && !registrationSetup && tab === 'earnings' });
   const profile = profileQuery.data;
@@ -466,7 +485,7 @@ function DeliveryApp() {
       { text: 'Cancel', style: 'cancel' },
     ]);
   }
-  async function stopTracking() { if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) await Location.stopLocationUpdatesAsync(LOCATION_TASK); await SecureStore.deleteItemAsync('pending-location-updates'); await SecureStore.deleteItemAsync('active-delivery-id'); }
+  async function stopTracking() { if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) await Location.stopLocationUpdatesAsync(LOCATION_TASK); await SecureStore.deleteItemAsync('pending-location-updates'); await SecureStore.deleteItemAsync('active-delivery-id'); setTrackingOrderId(''); }
   async function signOut() {
     try { if (token) await api('/auth/logout', token, { method: 'POST', body: '{}' }); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not record sign out'); }
     finally { await stopTracking(); await SecureStore.deleteItemAsync('medigo-token'); await SecureStore.deleteItemAsync('medigo-registration-setup'); setToken(''); setRegistrationSetup(false); setPassword(''); setConfirmPassword(''); setSelectedProfilePhoto(null); setTab('home'); setSelectedOrderId(''); cache.clear(); }
@@ -607,12 +626,14 @@ function DeliveryApp() {
   }
   async function startTracking(order: Order) {
     setError('');
-    try { const foreground = await Location.requestForegroundPermissionsAsync(); if (foreground.status !== 'granted') throw new Error('Allow location while using the app to share an active delivery location.'); const background = await Location.requestBackgroundPermissionsAsync(); if (background.status !== 'granted') throw new Error('Allow background location to share your location while the app is minimized.'); if (Platform.OS === 'android' && Number(Platform.Version) >= 33) { const permission = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS); if (permission !== PermissionsAndroid.RESULTS.GRANTED) throw new Error('Allow notifications so Android can show the active location service.'); } await SecureStore.setItemAsync('active-delivery-id', order.id); if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) await Location.stopLocationUpdatesAsync(LOCATION_TASK); await Location.startLocationUpdatesAsync(LOCATION_TASK, { accuracy: Location.Accuracy.Balanced, timeInterval: locationIntervalMs, distanceInterval: locationDistanceMeters, pausesUpdatesAutomatically: true, foregroundService: { notificationTitle: 'MediGo delivery active', notificationBody: `Sharing location for ${order.publicId}`, killServiceOnDestroy: true } }); setLocationStatus('Tracking this active delivery'); setNotice('Location is shared for this active delivery only.'); }
+    try { const foreground = await Location.requestForegroundPermissionsAsync(); if (foreground.status !== 'granted') throw new Error('Allow location while using the app to share an active delivery location.'); const background = await Location.requestBackgroundPermissionsAsync(); if (background.status !== 'granted') throw new Error('Allow background location to share your location while the app is minimized.'); if (Platform.OS === 'android' && Number(Platform.Version) >= 33) { const permission = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS); if (permission !== PermissionsAndroid.RESULTS.GRANTED) throw new Error('Allow notifications so Android can show the active location service.'); } await SecureStore.setItemAsync('active-delivery-id', order.id); if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) await Location.stopLocationUpdatesAsync(LOCATION_TASK); await Location.startLocationUpdatesAsync(LOCATION_TASK, { accuracy: Location.Accuracy.Balanced, timeInterval: locationIntervalMs, distanceInterval: locationDistanceMeters, pausesUpdatesAutomatically: true, foregroundService: { notificationTitle: 'MediGo delivery active', notificationBody: `Sharing location for ${order.publicId}`, killServiceOnDestroy: true } }); setTrackingOrderId(order.id); setLocationStatus(`Sharing location for ${order.publicId}`); setNotice(''); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not start location tracking'); }
   }
   function openMaps(address: string) { if (!address.trim()) { setError('This location is unavailable.'); return; } void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`).catch(() => setError('Could not open a maps app on this device.')); }
   const selected = orders.find((order) => order.id === selectedOrderId) || null;
   const unreadCount = notificationsQuery.data?.unreadCount || 0;
+  const dashboardGreeting = new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 17 ? 'Good afternoon' : 'Good evening';
+  const dashboardDate = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date());
   const avatarSource = selectedProfilePhoto
     ? { uri: selectedProfilePhoto.uri }
     : profile?.profilePhotoUrl
@@ -624,155 +645,155 @@ function DeliveryApp() {
     <SafeAreaView style={styles.auth}>
       <StatusBar barStyle="dark-content" />
       <KeyboardAvoidingView style={styles.keyboardContainer} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <ScrollView contentContainerStyle={styles.authContent} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}>
-        <Image source={mascot} style={styles.authLogo} resizeMode="contain" />
-        <Text style={[styles.eyebrow, styles.authEyebrow]}>DELIVERY PARTNER</Text>
-        <Text style={styles.authTitle}>{authMode === 'login' ? 'Welcome Back' : 'Partner registration'}</Text>
-        <Text style={styles.authSubtitle}>{authMode === 'login' ? 'Your next delivery starts here.' : 'Apply to deliver essential medicines safely in your city.'}</Text>
-        {notice ? <Text style={styles.success} accessibilityLiveRegion="polite">{notice}</Text> : null}
-        {authMode === 'login' ? (
-          <>
-            <Text style={styles.fieldLabel}>Email address</Text>
-            <TextInput autoCapitalize="none" keyboardType="email-address" showSoftInputOnFocus accessibilityLabel="Email address" autoComplete="username" returnKeyType="next" placeholder="you@example.com" value={email} onChangeText={setEmail} style={styles.input} />
-            <Text style={styles.fieldLabel}>Password</Text>
-            <View style={styles.passwordInputRow}>
-              <TextInput secureTextEntry={!showPassword} autoComplete="current-password" accessibilityLabel="Password" returnKeyType="done" placeholder="Enter your password" value={password} onChangeText={setPassword} style={[styles.input, styles.passwordInput]} />
-              <Pressable style={styles.passwordToggle} accessibilityRole="button" accessibilityLabel={showPassword ? 'Hide password' : 'Show password'} onPress={() => setShowPassword((shown) => !shown)}><Text style={styles.link}>{showPassword ? 'Hide' : 'Show'}</Text></Pressable>
+        <ScrollView contentContainerStyle={styles.authContent} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}>
+          <Image source={mascot} style={styles.authLogo} resizeMode="contain" />
+          <Text style={[styles.eyebrow, styles.authEyebrow]}>DELIVERY PARTNER</Text>
+          <Text style={styles.authTitle}>{authMode === 'login' ? 'Welcome Back' : 'Partner registration'}</Text>
+          <Text style={styles.authSubtitle}>{authMode === 'login' ? 'Your next delivery starts here.' : 'Apply to deliver essential medicines safely in your city.'}</Text>
+          {notice ? <Text style={styles.success} accessibilityLiveRegion="polite">{notice}</Text> : null}
+          {authMode === 'login' ? (
+            <>
+              <Text style={styles.fieldLabel}>Email address</Text>
+              <TextInput autoCapitalize="none" keyboardType="email-address" showSoftInputOnFocus accessibilityLabel="Email address" autoComplete="username" returnKeyType="next" placeholder="you@example.com" value={email} onChangeText={setEmail} style={styles.input} />
+              <Text style={styles.fieldLabel}>Password</Text>
+              <View style={styles.passwordInputRow}>
+                <TextInput secureTextEntry={!showPassword} autoComplete="current-password" accessibilityLabel="Password" returnKeyType="done" placeholder="Enter your password" value={password} onChangeText={setPassword} style={[styles.input, styles.passwordInput]} />
+                <Pressable style={styles.passwordToggle} accessibilityRole="button" accessibilityLabel={showPassword ? 'Hide password' : 'Show password'} onPress={() => setShowPassword((shown) => !shown)}><Text style={styles.link}>{showPassword ? 'Hide' : 'Show'}</Text></Pressable>
+              </View>
+              <Text style={styles.authFoot}>Use your approved delivery partner account.</Text>
+            </>
+          ) : (
+            <View style={styles.registrationForm}>
+              <Text style={styles.sectionTitle}>Personal details</Text>
+              <Text style={styles.fieldLabel}>Full name *</Text>
+              <TextInput autoComplete="name" accessibilityLabel="Full name" placeholder="Your full name" value={name} onChangeText={setName} style={styles.input} />
+              {name && registrationErrors.name ? <Text style={styles.fieldError}>{registrationErrors.name}</Text> : null}
+              <Text style={styles.fieldLabel}>Mobile number *</Text>
+              <TextInput keyboardType="phone-pad" autoComplete="tel" accessibilityLabel="Mobile number" placeholder="+91..." value={phone} onChangeText={setPhone} style={styles.input} />
+              {phone && registrationErrors.phone ? <Text style={styles.fieldError}>{registrationErrors.phone}</Text> : null}
+              <Text style={styles.fieldLabel}>Email address *</Text>
+              <TextInput autoCapitalize="none" keyboardType="email-address" showSoftInputOnFocus accessibilityLabel="Email address" autoComplete="email" returnKeyType="next" placeholder="you@example.com" value={email} onChangeText={(value) => { setEmail(value); setEmailVerificationToken(''); setRegistrationEmailSent(''); setRegistrationOtp(''); }} style={styles.input} />
+              {email && registrationErrors.email ? <Text style={styles.fieldError}>{registrationErrors.email}</Text> : null}
+              {registrationEmailSent && registrationEmailSent === normalizedEmail ? (
+                <>
+                  <Text style={styles.fieldLabel}>Email verification code</Text>
+                  <TextInput keyboardType="number-pad" autoComplete="one-time-code" maxLength={6} accessibilityLabel="Email verification code" placeholder="6-digit code" value={registrationOtp} onChangeText={(value) => setRegistrationOtp(value.replace(/\D/g, '').slice(0, 6))} style={styles.input} />
+                  <Primary title={emailVerificationToken ? 'Email verified' : 'Verify email'} busy={authBusy} disabled={registrationOtp.length !== 6 || !!emailVerificationToken} onPress={() => void verifyRegistrationCode()} />
+                </>
+              ) : (
+                <Primary title="Send verification code" busy={authBusy} onPress={() => void sendRegistrationCode()} />
+              )}
+              {emailVerificationToken ? <Text style={styles.fieldSuccess}>Email address verified.</Text> : null}
+              <Text style={styles.fieldLabel}>Password *</Text>
+              <View style={styles.passwordInputRow}>
+                <TextInput secureTextEntry={!showPassword} autoComplete="new-password" accessibilityLabel="Password" placeholder="At least 8 characters" value={password} onChangeText={setPassword} style={[styles.input, styles.passwordInput]} />
+                <Pressable accessibilityRole="button" accessibilityLabel={showPassword ? 'Hide password' : 'Show password'} onPress={() => setShowPassword((shown) => !shown)}><Text style={styles.link}>{showPassword ? 'Hide' : 'Show'}</Text></Pressable>
+              </View>
+              <Text style={[styles.fieldError, styles.passwordFeedback, !(password && registrationErrors.password) && styles.passwordFeedbackEmpty]}>{password && registrationErrors.password ? registrationErrors.password : ' '}</Text>
+              <Text style={styles.passwordHint}>Use at least 8 characters.</Text>
+              <Text style={styles.fieldLabel}>Confirm password *</Text>
+              <View style={styles.passwordInputRow}>
+                <TextInput secureTextEntry={!showPassword} autoComplete="new-password" accessibilityLabel="Confirm password" placeholder="Re-enter your password" value={confirmPassword} onChangeText={setConfirmPassword} style={[styles.input, styles.passwordInput]} />
+                <Pressable style={styles.passwordToggle} accessibilityRole="button" accessibilityLabel={showPassword ? 'Hide confirmation' : 'Show confirmation'} onPress={() => setShowPassword((shown) => !shown)}><Text style={styles.link}>{showPassword ? 'Hide' : 'Show'}</Text></Pressable>
+              </View>
+              <Text style={[styles.fieldError, styles.passwordFeedback, !(confirmPassword && registrationErrors.confirmPassword) && styles.passwordFeedbackEmpty]}>{confirmPassword && registrationErrors.confirmPassword ? registrationErrors.confirmPassword : ' '}</Text>
+              <Text style={styles.passwordHint}>Re-enter your password to confirm.</Text>
+              <Text style={styles.hint}>Verify your email to create your account. You can complete your address, vehicle, and identity details after signing in.</Text>
             </View>
-            <Text style={styles.authFoot}>Use your approved delivery partner account.</Text>
-          </>
-        ) : (
-          <View style={styles.registrationForm}>
-            <Text style={styles.sectionTitle}>Personal details</Text>
-            <Text style={styles.fieldLabel}>Full name *</Text>
-            <TextInput autoComplete="name" accessibilityLabel="Full name" placeholder="Your full name" value={name} onChangeText={setName} style={styles.input} />
-            {name && registrationErrors.name ? <Text style={styles.fieldError}>{registrationErrors.name}</Text> : null}
-            <Text style={styles.fieldLabel}>Mobile number *</Text>
-            <TextInput keyboardType="phone-pad" autoComplete="tel" accessibilityLabel="Mobile number" placeholder="+91..." value={phone} onChangeText={setPhone} style={styles.input} />
-            {phone && registrationErrors.phone ? <Text style={styles.fieldError}>{registrationErrors.phone}</Text> : null}
-            <Text style={styles.fieldLabel}>Email address *</Text>
-            <TextInput autoCapitalize="none" keyboardType="email-address" showSoftInputOnFocus accessibilityLabel="Email address" autoComplete="email" returnKeyType="next" placeholder="you@example.com" value={email} onChangeText={(value) => { setEmail(value); setEmailVerificationToken(''); setRegistrationEmailSent(''); setRegistrationOtp(''); }} style={styles.input} />
-            {email && registrationErrors.email ? <Text style={styles.fieldError}>{registrationErrors.email}</Text> : null}
-            {registrationEmailSent && registrationEmailSent === normalizedEmail ? (
-              <>
-                <Text style={styles.fieldLabel}>Email verification code</Text>
-                <TextInput keyboardType="number-pad" autoComplete="one-time-code" maxLength={6} accessibilityLabel="Email verification code" placeholder="6-digit code" value={registrationOtp} onChangeText={(value) => setRegistrationOtp(value.replace(/\D/g, '').slice(0, 6))} style={styles.input} />
-                <Primary title={emailVerificationToken ? 'Email verified' : 'Verify email'} busy={authBusy} disabled={registrationOtp.length !== 6 || !!emailVerificationToken} onPress={() => void verifyRegistrationCode()} />
-              </>
-            ) : (
-              <Primary title="Send verification code" busy={authBusy} onPress={() => void sendRegistrationCode()} />
-            )}
-            {emailVerificationToken ? <Text style={styles.fieldSuccess}>Email address verified.</Text> : null}
-            <Text style={styles.fieldLabel}>Password *</Text>
-            <View style={styles.passwordInputRow}>
-              <TextInput secureTextEntry={!showPassword} autoComplete="new-password" accessibilityLabel="Password" placeholder="At least 8 characters" value={password} onChangeText={setPassword} style={[styles.input, styles.passwordInput]} />
-              <Pressable accessibilityRole="button" accessibilityLabel={showPassword ? 'Hide password' : 'Show password'} onPress={() => setShowPassword((shown) => !shown)}><Text style={styles.link}>{showPassword ? 'Hide' : 'Show'}</Text></Pressable>
-            </View>
-            <Text style={[styles.fieldError, styles.passwordFeedback, !(password && registrationErrors.password) && styles.passwordFeedbackEmpty]}>{password && registrationErrors.password ? registrationErrors.password : ' '}</Text>
-            <Text style={styles.passwordHint}>Use at least 8 characters.</Text>
-            <Text style={styles.fieldLabel}>Confirm password *</Text>
-            <View style={styles.passwordInputRow}>
-              <TextInput secureTextEntry={!showPassword} autoComplete="new-password" accessibilityLabel="Confirm password" placeholder="Re-enter your password" value={confirmPassword} onChangeText={setConfirmPassword} style={[styles.input, styles.passwordInput]} />
-              <Pressable style={styles.passwordToggle} accessibilityRole="button" accessibilityLabel={showPassword ? 'Hide confirmation' : 'Show confirmation'} onPress={() => setShowPassword((shown) => !shown)}><Text style={styles.link}>{showPassword ? 'Hide' : 'Show'}</Text></Pressable>
-            </View>
-            <Text style={[styles.fieldError, styles.passwordFeedback, !(confirmPassword && registrationErrors.confirmPassword) && styles.passwordFeedbackEmpty]}>{confirmPassword && registrationErrors.confirmPassword ? registrationErrors.confirmPassword : ' '}</Text>
-            <Text style={styles.passwordHint}>Re-enter your password to confirm.</Text>
-            <Text style={styles.hint}>Verify your email to create your account. You can complete your address, vehicle, and identity details after signing in.</Text>
-          </View>
-        )}
-        {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-        <Pressable accessibilityRole="button" disabled={authBusy || (authMode === 'register' ? !personalDetailsValid : !email.trim() || !password)} style={[styles.primary, (authBusy || (authMode === 'register' ? !personalDetailsValid : !email.trim() || !password)) && styles.disabled]} onPress={() => void signIn()}>
-          <Text style={styles.primaryText}>{authBusy ? 'Processing…' : authMode === 'login' ? 'Sign in' : 'Create account'}</Text>
-        </Pressable>
-        <View style={[styles.authSwitch, styles.authSwitchCompact]}>
-          <Text style={styles.authSwitchPrompt}>{authMode === 'login' ? 'Need an account?' : 'Already approved?'}</Text>
-          <Pressable accessibilityRole="button" onPress={() => { setAuthMode(authMode === 'login' ? 'register' : 'login'); setError(''); setNotice(''); setPassword(''); setConfirmPassword(''); }} style={[styles.authSwitchButton, styles.authSwitchActionButton]}>
-            <Text style={[styles.authSwitchAction, styles.authSwitchActionText]}>{authMode === 'login' ? 'Apply as partner' : 'Back to sign in'}</Text>
+          )}
+          {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+          <Pressable accessibilityRole="button" disabled={authBusy || (authMode === 'register' ? !personalDetailsValid : !email.trim() || !password)} style={[styles.primary, (authBusy || (authMode === 'register' ? !personalDetailsValid : !email.trim() || !password)) && styles.disabled]} onPress={() => void signIn()}>
+            <Text style={styles.primaryText}>{authBusy ? 'Processing…' : authMode === 'login' ? 'Sign in' : 'Create account'}</Text>
           </Pressable>
-        </View>
-      </ScrollView>
+          <View style={[styles.authSwitch, styles.authSwitchCompact]}>
+            <Text style={styles.authSwitchPrompt}>{authMode === 'login' ? 'Need an account?' : 'Already approved?'}</Text>
+            <Pressable accessibilityRole="button" onPress={() => { setAuthMode(authMode === 'login' ? 'register' : 'login'); setError(''); setNotice(''); setPassword(''); setConfirmPassword(''); }} style={[styles.authSwitchButton, styles.authSwitchActionButton]}>
+              <Text style={[styles.authSwitchAction, styles.authSwitchActionText]}>{authMode === 'login' ? 'Apply as partner' : 'Back to sign in'}</Text>
+            </Pressable>
+          </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 
   const registrationSetupForm = registrationSetup ? (
     <View style={styles.registrationGateCard}>
-        <View style={[styles.authContent, styles.registrationAuthContent]}>
-          <Image source={mascot} style={[styles.authLogo, styles.registrationAuthLogo]} resizeMode="contain" />
-          <Text style={[styles.eyebrow, styles.authEyebrow]}>DELIVERY PARTNER</Text>
-          <Text style={[styles.authTitle, styles.registrationAuthTitle]}>Complete your profile</Text>
-          <Text style={[styles.authSubtitle, styles.registrationAuthSubtitle]}>Signed in as {profile?.name || 'delivery partner'} · {profile?.phone || profile?.email}</Text>
-          <View style={styles.registrationForm}>
-            <Text style={[styles.sectionTitle, styles.registrationSectionTitle]}>Home address</Text>
-            <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>Address line *</Text>
-            <TextInput autoComplete="street-address" accessibilityLabel="Address line" placeholder="House / street / building" value={registration.addressLine1} onChangeText={(value) => changeRegistration('addressLine1', value)} style={[styles.input, styles.registrationInput]} />
-            {registration.addressLine1 && registrationErrors.addressLine1 ? <Text style={styles.fieldError}>{registrationErrors.addressLine1}</Text> : null}
-            <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>Area *</Text>
-            <TextInput accessibilityLabel="Area" placeholder="Your area" value={registration.area} onChangeText={(value) => changeRegistration('area', value)} style={[styles.input, styles.registrationInput]} />
-            {registration.area && registrationErrors.area ? <Text style={styles.fieldError}>{registrationErrors.area}</Text> : null}
-            <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>City *</Text>
-            <TextInput accessibilityLabel="City" placeholder="City" value={registration.city} onChangeText={(value) => changeRegistration('city', value)} style={[styles.input, styles.registrationInput]} />
-            {registration.city && registrationErrors.city ? <Text style={styles.fieldError}>{registrationErrors.city}</Text> : null}
-            <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>State *</Text>
-            <TextInput accessibilityLabel="State" placeholder="State" value={registration.state} onChangeText={(value) => changeRegistration('state', value)} style={[styles.input, styles.registrationInput]} />
-            {registration.state && registrationErrors.state ? <Text style={styles.fieldError}>{registrationErrors.state}</Text> : null}
-            <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>6-digit PIN code *</Text>
-            <TextInput keyboardType="number-pad" maxLength={6} accessibilityLabel="PIN code" placeholder="PIN code" value={registration.postalCode} onChangeText={(value) => changeRegistration('postalCode', value.replace(/\D/g, '').slice(0, 6))} style={[styles.input, styles.registrationInput]} />
-            {registration.postalCode && registrationErrors.postalCode ? <Text style={styles.fieldError}>{registrationErrors.postalCode}</Text> : null}
-            <Text style={[styles.sectionTitle, styles.registrationSectionTitle]}>Delivery details</Text>
-            <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>Vehicle type *</Text>
-            <View style={styles.choiceRow}>
-              {([['E-bike', 'E_BIKE'], ['Two-wheeler', 'TWO_WHEELER']] as const).map(([title, value]) => (
-                <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: registration.vehicleType === value }} style={registration.vehicleType === value ? styles.choiceActive : styles.choice} onPress={() => changeRegistration('vehicleType', value)}>
-                  <Text style={registration.vehicleType === value ? styles.choiceTextActive : styles.choiceText}>{title}</Text>
-                </Pressable>
-              ))}
-            </View>
-            {!registration.vehicleType ? <Text style={styles.hint}>{registrationErrors.vehicleType}</Text> : null}
-            <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>Driving-licence number *</Text>
-            <TextInput autoCapitalize="characters" accessibilityLabel="Driving licence number" placeholder="Enter your driving-licence number" value={registration.drivingLicenseRef} onChangeText={(value) => changeRegistration('drivingLicenseRef', value.toUpperCase())} style={[styles.input, styles.registrationInput]} />
-            {registration.drivingLicenseRef && registrationErrors.drivingLicenseRef ? <Text style={styles.fieldError}>{registrationErrors.drivingLicenseRef}</Text> : null}
-            <Text style={styles.hint}>Required for all delivery partners. An administrator will verify it before approval.</Text>
-            <RegistrationDocumentCard title="Driving licence photo *" helper="Take a photo or choose from your gallery · max 5 MB" selection={registrationDocuments.drivingLicense} error={registrationDocuments.drivingLicense ? '' : registrationErrors.drivingLicenseFile} onPress={() => chooseRegistrationDocument('drivingLicense')} />
-            <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>PAN number *</Text>
-            <TextInput autoCapitalize="characters" maxLength={10} accessibilityLabel="PAN number" placeholder="ABCDE1234F" value={registration.panNumber} onChangeText={(value) => changeRegistration('panNumber', value.toUpperCase())} style={[styles.input, styles.registrationInput]} />
-            {registration.panNumber && registrationErrors.panNumber ? <Text style={styles.fieldError}>{registrationErrors.panNumber}</Text> : null}
-            <RegistrationDocumentCard title="PAN card photo *" helper="Take a photo or choose from your gallery · max 5 MB" selection={registrationDocuments.pan} error={registrationDocuments.pan ? '' : registrationErrors.panDocumentFile} onPress={() => chooseRegistrationDocument('pan')} />
-            <Text style={[styles.sectionTitle, styles.registrationSectionTitle]}>Identity verification</Text>
-            <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>Identity document type *</Text>
-            <View style={styles.choiceRow}>
-              {([['Aadhaar', 'AADHAAR'], ['Voter ID', 'VOTER_ID'], ['Passport', 'PASSPORT']] as const).map(([title, value]) => (
-                <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: registration.identityDocumentType === value }} style={registration.identityDocumentType === value ? styles.choiceActive : styles.choice} onPress={() => {
-                  if (registration.identityDocumentType !== value) setRegistrationDocuments((current) => ({ ...current, identity: null }));
-                  changeRegistration('identityDocumentType', value);
-                }}>
-                  <Text style={registration.identityDocumentType === value ? styles.choiceTextActive : styles.choiceText}>{title}</Text>
-                </Pressable>
-              ))}
-            </View>
-            {!registration.identityDocumentType ? <Text style={styles.hint}>{registrationErrors.identityDocumentType}</Text> : null}
-            <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>Identity-document number *</Text>
-            <TextInput autoCapitalize="characters" maxLength={24} accessibilityLabel="Identity document number" placeholder="Enter document number" value={registration.identityDocumentRef} onChangeText={(value) => changeRegistration('identityDocumentRef', value.toUpperCase())} style={[styles.input, styles.registrationInput]} />
-            {registration.identityDocumentRef && registrationErrors.identityDocumentRef ? <Text style={styles.fieldError}>{registrationErrors.identityDocumentRef}</Text> : null}
-            <RegistrationDocumentCard
-              title={`${registration.identityDocumentType === 'AADHAAR' ? 'Aadhaar' : registration.identityDocumentType === 'VOTER_ID' ? 'Voter ID' : registration.identityDocumentType === 'PASSPORT' ? 'Passport' : 'Identity document'} photo *`}
-              helper="Take a clear photo or choose one from your gallery · max 5 MB"
-              selection={registrationDocuments.identity}
-              error={registrationDocuments.identity ? '' : registrationErrors.identityDocumentFile}
-              onPress={() => chooseRegistrationDocument('identity')}
-            />
-            <Text style={styles.hint}>Identity and tax details are encrypted and reviewed by authorized operations staff.</Text>
-            <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: registration.ageConfirmed }} onPress={() => changeRegistration('ageConfirmed', !registration.ageConfirmed)} style={styles.ageConfirmation}>
-              <View style={registration.ageConfirmed ? styles.checkboxChecked : styles.checkbox} />
-              <Text style={styles.body}>I confirm that I am at least 18 years old. *</Text>
-            </Pressable>
-            {!registration.ageConfirmed ? <Text style={styles.hint}>{registrationErrors.ageConfirmed}</Text> : null}
+      <View style={[styles.authContent, styles.registrationAuthContent]}>
+        <Image source={mascot} style={[styles.authLogo, styles.registrationAuthLogo]} resizeMode="contain" />
+        <Text style={[styles.eyebrow, styles.authEyebrow]}>DELIVERY PARTNER</Text>
+        <Text style={[styles.authTitle, styles.registrationAuthTitle]}>Complete your profile</Text>
+        <Text style={[styles.authSubtitle, styles.registrationAuthSubtitle]}>Signed in as {profile?.name || 'delivery partner'} · {profile?.phone || profile?.email}</Text>
+        <View style={styles.registrationForm}>
+          <Text style={[styles.sectionTitle, styles.registrationSectionTitle]}>Home address</Text>
+          <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>Address line *</Text>
+          <TextInput autoComplete="street-address" accessibilityLabel="Address line" placeholder="House / street / building" value={registration.addressLine1} onChangeText={(value) => changeRegistration('addressLine1', value)} style={[styles.input, styles.registrationInput]} />
+          {registration.addressLine1 && registrationErrors.addressLine1 ? <Text style={styles.fieldError}>{registrationErrors.addressLine1}</Text> : null}
+          <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>Area *</Text>
+          <TextInput accessibilityLabel="Area" placeholder="Your area" value={registration.area} onChangeText={(value) => changeRegistration('area', value)} style={[styles.input, styles.registrationInput]} />
+          {registration.area && registrationErrors.area ? <Text style={styles.fieldError}>{registrationErrors.area}</Text> : null}
+          <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>City *</Text>
+          <TextInput accessibilityLabel="City" placeholder="City" value={registration.city} onChangeText={(value) => changeRegistration('city', value)} style={[styles.input, styles.registrationInput]} />
+          {registration.city && registrationErrors.city ? <Text style={styles.fieldError}>{registrationErrors.city}</Text> : null}
+          <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>State *</Text>
+          <TextInput accessibilityLabel="State" placeholder="State" value={registration.state} onChangeText={(value) => changeRegistration('state', value)} style={[styles.input, styles.registrationInput]} />
+          {registration.state && registrationErrors.state ? <Text style={styles.fieldError}>{registrationErrors.state}</Text> : null}
+          <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>6-digit PIN code *</Text>
+          <TextInput keyboardType="number-pad" maxLength={6} accessibilityLabel="PIN code" placeholder="PIN code" value={registration.postalCode} onChangeText={(value) => changeRegistration('postalCode', value.replace(/\D/g, '').slice(0, 6))} style={[styles.input, styles.registrationInput]} />
+          {registration.postalCode && registrationErrors.postalCode ? <Text style={styles.fieldError}>{registrationErrors.postalCode}</Text> : null}
+          <Text style={[styles.sectionTitle, styles.registrationSectionTitle]}>Delivery details</Text>
+          <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>Vehicle type *</Text>
+          <View style={styles.choiceRow}>
+            {([['E-bike', 'E_BIKE'], ['Two-wheeler', 'TWO_WHEELER']] as const).map(([title, value]) => (
+              <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: registration.vehicleType === value }} style={registration.vehicleType === value ? styles.choiceActive : styles.choice} onPress={() => changeRegistration('vehicleType', value)}>
+                <Text style={registration.vehicleType === value ? styles.choiceTextActive : styles.choiceText}>{title}</Text>
+              </Pressable>
+            ))}
           </View>
-          {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-          {notice ? <Text style={styles.success} accessibilityLiveRegion="polite">{notice}</Text> : null}
-          <Primary title="Submit for review" busy={authBusy} disabled={!completionDetailsValid} onPress={() => void completeRegistration()} />
-          <Pressable style={styles.secondary} onPress={() => void signOut()}><Text style={styles.secondaryText}>Sign out</Text></Pressable>
+          {!registration.vehicleType ? <Text style={styles.hint}>{registrationErrors.vehicleType}</Text> : null}
+          <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>Driving-licence number *</Text>
+          <TextInput autoCapitalize="characters" accessibilityLabel="Driving licence number" placeholder="Enter your driving-licence number" value={registration.drivingLicenseRef} onChangeText={(value) => changeRegistration('drivingLicenseRef', value.toUpperCase())} style={[styles.input, styles.registrationInput]} />
+          {registration.drivingLicenseRef && registrationErrors.drivingLicenseRef ? <Text style={styles.fieldError}>{registrationErrors.drivingLicenseRef}</Text> : null}
+          <Text style={styles.hint}>Required for all delivery partners. An administrator will verify it before approval.</Text>
+          <RegistrationDocumentCard title="Driving licence photo *" helper="Take a photo or choose from your gallery · max 5 MB" selection={registrationDocuments.drivingLicense} error={registrationDocuments.drivingLicense ? '' : registrationErrors.drivingLicenseFile} onPress={() => chooseRegistrationDocument('drivingLicense')} />
+          <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>PAN number *</Text>
+          <TextInput autoCapitalize="characters" maxLength={10} accessibilityLabel="PAN number" placeholder="ABCDE1234F" value={registration.panNumber} onChangeText={(value) => changeRegistration('panNumber', value.toUpperCase())} style={[styles.input, styles.registrationInput]} />
+          {registration.panNumber && registrationErrors.panNumber ? <Text style={styles.fieldError}>{registrationErrors.panNumber}</Text> : null}
+          <RegistrationDocumentCard title="PAN card photo *" helper="Take a photo or choose from your gallery · max 5 MB" selection={registrationDocuments.pan} error={registrationDocuments.pan ? '' : registrationErrors.panDocumentFile} onPress={() => chooseRegistrationDocument('pan')} />
+          <Text style={[styles.sectionTitle, styles.registrationSectionTitle]}>Identity verification</Text>
+          <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>Identity document type *</Text>
+          <View style={styles.choiceRow}>
+            {([['Aadhaar', 'AADHAAR'], ['Voter ID', 'VOTER_ID'], ['Passport', 'PASSPORT']] as const).map(([title, value]) => (
+              <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: registration.identityDocumentType === value }} style={registration.identityDocumentType === value ? styles.choiceActive : styles.choice} onPress={() => {
+                if (registration.identityDocumentType !== value) setRegistrationDocuments((current) => ({ ...current, identity: null }));
+                changeRegistration('identityDocumentType', value);
+              }}>
+                <Text style={registration.identityDocumentType === value ? styles.choiceTextActive : styles.choiceText}>{title}</Text>
+              </Pressable>
+            ))}
+          </View>
+          {!registration.identityDocumentType ? <Text style={styles.hint}>{registrationErrors.identityDocumentType}</Text> : null}
+          <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>Identity-document number *</Text>
+          <TextInput autoCapitalize="characters" maxLength={24} accessibilityLabel="Identity document number" placeholder="Enter document number" value={registration.identityDocumentRef} onChangeText={(value) => changeRegistration('identityDocumentRef', value.toUpperCase())} style={[styles.input, styles.registrationInput]} />
+          {registration.identityDocumentRef && registrationErrors.identityDocumentRef ? <Text style={styles.fieldError}>{registrationErrors.identityDocumentRef}</Text> : null}
+          <RegistrationDocumentCard
+            title={`${registration.identityDocumentType === 'AADHAAR' ? 'Aadhaar' : registration.identityDocumentType === 'VOTER_ID' ? 'Voter ID' : registration.identityDocumentType === 'PASSPORT' ? 'Passport' : 'Identity document'} photo *`}
+            helper="Take a clear photo or choose one from your gallery · max 5 MB"
+            selection={registrationDocuments.identity}
+            error={registrationDocuments.identity ? '' : registrationErrors.identityDocumentFile}
+            onPress={() => chooseRegistrationDocument('identity')}
+          />
+          <Text style={styles.hint}>Identity and tax details are encrypted and reviewed by authorized operations staff.</Text>
+          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: registration.ageConfirmed }} onPress={() => changeRegistration('ageConfirmed', !registration.ageConfirmed)} style={styles.ageConfirmation}>
+            <View style={registration.ageConfirmed ? styles.checkboxChecked : styles.checkbox} />
+            <Text style={styles.body}>I confirm that I am at least 18 years old. *</Text>
+          </Pressable>
+          {!registration.ageConfirmed ? <Text style={styles.hint}>{registrationErrors.ageConfirmed}</Text> : null}
         </View>
+        {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+        {notice ? <Text style={styles.success} accessibilityLiveRegion="polite">{notice}</Text> : null}
+        <Primary title="Submit for review" busy={authBusy} disabled={!completionDetailsValid} onPress={() => void completeRegistration()} />
+        <Pressable style={styles.secondary} onPress={() => void signOut()}><Text style={styles.secondaryText}>Sign out</Text></Pressable>
+      </View>
     </View>
   ) : null;
 
@@ -790,7 +811,11 @@ function DeliveryApp() {
           <View><Text style={styles.brandSmallText}>MEDIGO</Text><Text style={styles.brandSmallSub}>DELIVERY PARTNER</Text></View>
         </View>
         <View style={styles.topActions}>
-          <Pressable style={[styles.notificationBell, (notificationMenuOpen || tab === 'notifications') && styles.notificationBellActive]} onPress={() => {
+          {networkConnected === false && <View style={styles.offlineBadge} accessibilityRole="text" accessibilityLabel="No internet connection">
+            <View style={styles.offlineDot} />
+            <Text style={styles.offlineBadgeText}>Offline</Text>
+          </View>}
+          <Pressable style={[styles.notificationBell, styles.headerActionAccessible, (notificationMenuOpen || tab === 'notifications') && styles.notificationBellActive]} onPress={() => {
             const open = !notificationMenuOpen;
             setNotificationMenuOpen(open);
             if (open) void notificationsQuery.refetch();
@@ -798,7 +823,7 @@ function DeliveryApp() {
             <Text style={[styles.bellIcon, (notificationMenuOpen || tab === 'notifications') && styles.bellIconActive]}>🔔</Text>
             {unreadCount > 0 && <View style={styles.notificationDot}><Text style={styles.notificationDotText}>{unreadCount > 99 ? '99+' : unreadCount}</Text></View>}
           </Pressable>
-          <Pressable style={[styles.avatar, tab === 'profile' && styles.avatarActive]} onPress={() => { setNotificationMenuOpen(false); setTab('profile'); setSelectedOrderId(''); }} accessibilityRole="button" accessibilityLabel="Profile">
+          <Pressable style={[styles.avatar, styles.headerActionAccessible, tab === 'profile' && styles.avatarActive]} onPress={() => { setNotificationMenuOpen(false); setTab('profile'); setSelectedOrderId(''); }} accessibilityRole="button" accessibilityLabel="Profile">
             {avatarSource && !profilePhotoLoadFailed ? <Image source={avatarSource} style={styles.avatarImage} resizeMode="cover" onError={() => setProfilePhotoLoadFailed(true)} /> : <Text style={[styles.avatarText, tab === 'profile' && styles.avatarTextActive]}>{initials(profile?.name)}</Text>}
           </Pressable>
         </View>
@@ -808,7 +833,10 @@ function DeliveryApp() {
           <Text style={styles.cardTitle}>Notifications</Text>
           <Text style={styles.muted}>{unreadCount} unread</Text>
         </View>
-        {notificationsQuery.data?.data.slice(0, 4).length ? notificationsQuery.data.data.slice(0, 4).map((item) => <View key={item.id} style={styles.notificationPreview}>
+        {notificationsQuery.isError && !notificationsQuery.data ? <View style={styles.notificationMenuEmpty}>
+          <Text style={styles.body}>Notifications couldn’t be loaded.</Text>
+          <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => void notificationsQuery.refetch()}><Text style={styles.secondaryText}>Try again</Text></Pressable>
+        </View> : notificationsQuery.data?.data.slice(0, 4).length ? notificationsQuery.data.data.slice(0, 4).map((item) => <View key={item.id} style={[styles.notificationPreview, !item.readAt && styles.notificationPreviewUnread]}>
           <Pressable accessibilityRole="button" style={styles.notificationPreviewContent} onPress={() => {
             setNotificationMenuOpen(false);
             if (item.resourceType === 'Order' && item.resourceId) {
@@ -828,6 +856,14 @@ function DeliveryApp() {
         </View>) : <View style={styles.notificationMenuEmpty}>
           {notificationsQuery.isFetching ? <ActivityIndicator color={C.green} /> : <Text style={styles.body}>You’re all caught up.</Text>}
         </View>}
+        {unreadCount > 0 && <Pressable
+          accessibilityRole="button"
+          style={[styles.notificationClear, markAllNotificationsReadMutation.isPending && styles.disabled]}
+          disabled={markAllNotificationsReadMutation.isPending}
+          onPress={() => markAllNotificationsReadMutation.mutate()}
+        >
+          <Text style={styles.link}>{markAllNotificationsReadMutation.isPending ? 'Clearing…' : 'Mark all as read'}</Text>
+        </Pressable>}
         <Pressable accessibilityRole="button" style={styles.notificationMore} onPress={() => {
           setNotificationMenuOpen(false);
           setTab('notifications');
@@ -835,516 +871,583 @@ function DeliveryApp() {
         }}><Text style={styles.secondaryText}>More · View all notifications</Text></Pressable>
       </View>}
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}>
-      {registrationSetup && tab !== 'profile' ? (
-        <View style={styles.lockedFeature} accessibilityRole="alert">
-          <Text style={styles.lockedFeatureIcon}>🔒</Text>
-          <Text style={styles.lockedFeatureTitle}>Feature locked</Text>
-          <Text style={styles.body}>Complete your profile and wait for verification to unlock delivery features.</Text>
-          <Pressable style={styles.primary} onPress={() => setTab('profile')}><Text style={styles.primaryText}>Go to profile</Text></Pressable>
-          <Text style={styles.lockWatermark} accessibilityElementsHidden>🔒</Text>
-        </View>
-      ) : (
-      <>
-      {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
-      {notice ? <Text style={styles.success} accessibilityLiveRegion="polite">{notice}</Text> : null}
-      {tab === 'home' && <>
-        <View style={styles.headingRow}><View><Text style={styles.eyebrow}>OVERVIEW</Text><Text style={styles.title}>Welcome, {profile?.name || 'Partner'}</Text></View><Pressable onPress={() => void ordersQuery.refetch()} style={styles.refresh}><Text style={styles.link}>↻</Text></Pressable></View>
-        <View style={styles.availability}><View style={styles.availabilityLeft}><View style={[styles.dot, profile?.available && styles.dotOnline]} /><View><Text style={styles.availabilityTitle}>{profile?.available ? 'You’re online' : 'You’re offline'}</Text><Text style={styles.availabilityText}>{profile?.available ? 'Ready for medicine delivery assignments' : 'Turn on to receive order assignments'}</Text></View></View><Switch value={!!profile?.available} disabled={availabilityMutation.isPending || !profile?.active} onValueChange={(val) => availabilityMutation.mutate(val)} thumbColor="#fff" trackColor={{ false: '#d7ded9', true: C.green }} /></View>
-        <View style={styles.statGrid}>
-          <View style={styles.stat}><Text style={styles.statValue}>{pickupCount}</Text><Text style={styles.statLabel}>Ready for pickup</Text></View>
-          <View style={styles.stat}><Text style={styles.statValue}>{activeCount}</Text><Text style={styles.statLabel}>Out for delivery</Text></View>
-          <View style={styles.stat}><Text style={styles.statValue}>{completedToday}</Text><Text style={styles.statLabel}>Completed today</Text></View>
-          <View style={styles.stat}><Text style={styles.statValue}>{issueCount}</Text><Text style={styles.statLabel}>Needs attention</Text></View>
-        </View>
-        <View style={styles.card}>
-          <View style={styles.sectionHead}><View><Text style={styles.eyebrow}>NEW OFFERS</Text><Text style={styles.sectionTitle}>Delivery offers to accept</Text></View><Text style={styles.link}>{availableOrders.length}</Text></View>
-          {!profile?.available && <Text style={styles.hint}>Go online to accept a delivery offer.</Text>}
-          {availableOrders.length ? availableOrders.slice(0, 3).map((order) => <OrderCard key={order.id} order={order} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending || !profile?.available} />) : <Text style={styles.body}>No new offers. Delivery offers will appear here and in your notifications.</Text>}
-        </View>
-        <View style={styles.sectionHead}><Text style={styles.sectionTitle}>Active assignments</Text><Pressable onPress={() => setTab('deliveries')}><Text style={styles.link}>See all ({assignedOrders.length})</Text></Pressable></View>
-        {ordersQuery.isLoading && !orders.length ? <View style={styles.empty}><ActivityIndicator color={C.green} /><Text style={styles.body}>Loading assignments…</Text></View> : activeOrders.length ? activeOrders.slice(0, 2).map((order) => <OrderCard key={order.id} order={order} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending} />) : <Empty title="No active deliveries" copy="New assignments will appear here when available." onRetry={() => void ordersQuery.refetch()} />}
-      </>}
-      {tab === 'deliveries' && <>
-        <View style={styles.headingRow}>
-          <View><Text style={styles.eyebrow}>ASSIGNMENTS</Text><Text style={styles.title}>My deliveries</Text><Text style={styles.subtitle}>Pickup, progress, and handoff details.</Text></View>
-          <Pressable onPress={() => void ordersQuery.refetch()} style={styles.refresh}><Text style={styles.link}>↻</Text></Pressable>
-        </View>
-        <View style={styles.card}>
-          <View style={styles.sectionHead}><Text style={styles.sectionTitle}>Available deliveries</Text><Text style={styles.link}>{availableOrders.length}</Text></View>
-          {ordersQuery.isLoading && !orders.length
-            ? <View style={styles.empty}><ActivityIndicator color={C.green} /><Text style={styles.body}>Loading available deliveries…</Text></View>
-            : availableOrders.length
-              ? <>
-                  {!profile?.available && <Text style={styles.hint}>Go online to accept an available delivery.</Text>}
-                  {availableOrders.map((order) => <OrderCard key={order.id} order={order} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending || !profile?.available} />)}
-                </>
-              : <Text style={styles.body}>Ready orders will appear here until another delivery partner accepts them.</Text>}
-        </View>
-        <View style={styles.filterRow}>{(['ALL', 'READY', 'IN_DELIVERY'] as Filter[]).map((item) => <Pressable key={item} style={filter === item ? styles.filterActive : styles.filter} onPress={() => setFilter(item)}><Text style={filter === item ? styles.filterTextActive : styles.filterText}>{item === 'ALL' ? 'All' : item === 'READY' ? 'Ready' : 'In progress'}</Text></Pressable>)}</View>
-        {currentFilterOrders.length
-          ? currentFilterOrders.map((order) => <OrderCard key={order.id} order={order} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending} />)
-          : <Empty title="No assignments in this view" copy="Orders you accept will appear here with their pickup and delivery details." onRetry={() => void ordersQuery.refetch()} />}
-      </>}
-      {tab === 'history' && <><Text style={styles.eyebrow}>PAST WORK</Text><Text style={styles.title}>Delivery history</Text><Text style={[styles.subtitle, styles.bottomGap]}>Completed and reported deliveries.</Text><TextInput value={historyQuery} onChangeText={setHistoryQuery} placeholder="Search delivery ID" style={styles.input} accessibilityLabel="Search by delivery ID" /><TextInput value={historyDate} onChangeText={setHistoryDate} placeholder="Date · YYYY-MM-DD" style={styles.input} accessibilityLabel="Filter history by date" /><View style={styles.filterRow}>{(['ALL', 'DELIVERED', 'FAILED_DELIVERY', 'CANCELLED'] as const).map((item) => <Pressable key={item} style={historyStatus === item ? styles.filterActive : styles.filter} onPress={() => setHistoryStatus(item)}><Text style={historyStatus === item ? styles.filterTextActive : styles.filterText}>{item === 'ALL' ? 'All' : item === 'FAILED_DELIVERY' ? 'Failed' : item === 'DELIVERED' ? 'Delivered' : 'Cancelled'}</Text></Pressable>)}</View>{currentFilterOrders.length ? currentFilterOrders.map((order) => <OrderCard key={order.id} order={order} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending} history />) : <Empty title="No deliveries match these filters" copy="Try another search, date, or status." onRetry={() => void ordersQuery.refetch()} />}</>}
-      {tab === 'earnings' && <>
-        <View style={styles.headingRow}>
-          <View style={styles.earningsHeading}>
-            <Text style={styles.eyebrow}>PAYMENTS & SETTLEMENTS</Text>
-            <Text style={styles.title}>Earnings & payouts</Text>
-            <Text style={styles.subtitle}>Delivery credits, payout records, and earnings dispute resolutions.</Text>
+        {networkConnected === false && !registrationSetup && <View style={styles.offlineNotice} accessibilityRole="alert">
+          <Text style={styles.offlineNoticeTitle}>You’re offline</Text>
+          <Text style={styles.offlineNoticeText}>Showing the latest information available. Reconnect to accept offers or update deliveries.</Text>
+        </View>}
+        {registrationSetup && tab !== 'profile' ? (
+          <View style={styles.lockedFeature} accessibilityRole="alert">
+            <Text style={styles.lockedFeatureIcon}>🔒</Text>
+            <Text style={styles.lockedFeatureTitle}>Feature locked</Text>
+            <Text style={styles.body}>Complete your profile and wait for verification to unlock delivery features.</Text>
+            <Pressable style={styles.primary} onPress={() => setTab('profile')}><Text style={styles.primaryText}>Go to profile</Text></Pressable>
+            <Text style={styles.lockWatermark} accessibilityElementsHidden>🔒</Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Refresh earnings" disabled={earningsQuery.isFetching} onPress={() => void earningsQuery.refetch()} style={styles.refresh}>
-            {earningsQuery.isFetching ? <ActivityIndicator color={C.green} size="small" /> : <Text style={styles.link}>↻</Text>}
-          </Pressable>
-        </View>
-        {earningsQuery.isLoading ? (
-          <View style={styles.earningsUnavailable}>
-            <ActivityIndicator color={C.green} />
-            <Text style={styles.body}>Loading earnings and payout information…</Text>
-          </View>
-        ) : earningsQuery.isError && !earningsQuery.data ? (
-          <View style={styles.earningsUnavailable}>
-            <Text style={styles.earningsEmptyIcon}>!</Text>
-            <Text style={styles.cardTitle}>Earnings couldn’t be loaded</Text>
-            <Text style={styles.body}>{earningsQuery.error instanceof Error ? earningsQuery.error.message : 'Check your connection and try again.'}</Text>
-            <Pressable style={styles.secondary} onPress={() => void earningsQuery.refetch()}><Text style={styles.secondaryText}>Try again</Text></Pressable>
-          </View>
-        ) : earningsQuery.data?.ledgerConfigured ? (
+        ) : (
           <>
-            <View style={styles.card}>
-              <Text style={styles.cardTitle}>Total settled · {earningsQuery.data.currency} {earningsQuery.data.totalSettled?.toFixed(2) || '0.00'}</Text>
-              <Text style={styles.body}>Pending settlement · {earningsQuery.data.currency} {earningsQuery.data.pendingSettlement?.toFixed(2) || '0.00'}</Text>
-              <Text style={styles.body}>In processing · {earningsQuery.data.currency} {earningsQuery.data.inProcessing?.toFixed(2) || '0.00'}</Text>
-              <Text style={styles.muted}>This month · {earningsQuery.data.currency} {earningsQuery.data.month?.toFixed(2) || '0.00'}</Text>
-            </View>
-            <Text style={styles.body}>{earningsQuery.data.message}</Text>
-
-            {earningsQuery.data.payouts?.length ? (
-              <View style={{ gap: 8 }}>
-                <Text style={styles.sectionTitle}>Confirmed payouts</Text>
-                {earningsQuery.data.payouts.map((payout) => (
-                  <View key={payout.id} style={styles.card}>
-                    <View style={styles.cardTop}>
-                      <Text style={styles.cardTitle}>{payout.payoutReference}</Text>
-                      <Text style={styles.status}>{label(payout.status)}</Text>
-                    </View>
-                    <Text style={styles.body}>{payout.currency} {payout.amount.toFixed(2)}{payout.settlementReference ? ` · Ref: ${payout.settlementReference}` : ''}</Text>
-                    <Text style={styles.muted}>{new Date(payout.createdAt).toLocaleDateString()}</Text>
-                    <Pressable
-                      style={styles.secondary}
-                      onPress={() => {
-                        setDisputeTarget({ payoutId: payout.id, reference: payout.payoutReference });
-                        setDisputeDescription('');
-                      }}
-                    >
-                      <Text style={styles.secondaryText}>Dispute payout</Text>
-                    </Pressable>
+            {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
+            {notice ? <Text style={styles.success} accessibilityLiveRegion="polite">{notice}</Text> : null}
+            {tab === 'home' && <>
+              <View style={styles.dashboardHero}>
+                <View style={styles.headingRow}>
+                  <View style={styles.dashboardWelcome}>
+                    <Text style={styles.eyebrow}>YOUR DELIVERY DASHBOARD</Text>
+                    <Text style={styles.title}>{dashboardGreeting}, {profile?.name || 'Partner'}</Text>
+                    <Text style={styles.subtitle}>Your daily overview and next delivery are here.</Text>
                   </View>
-                ))}
-              </View>
-            ) : null}
-
-            {earningsQuery.data.records.length ? (
-              <View style={{ gap: 8, marginTop: 8 }}>
-                <Text style={styles.sectionTitle}>Delivery credits</Text>
-                {earningsQuery.data.records.map((record) => (
-                  <View key={record.id} style={styles.card}>
-                    <View style={styles.cardTop}>
-                      <Text style={styles.cardTitle}>{record.orderReference}</Text>
-                      <Text style={styles.status}>{label(record.status)}</Text>
-                    </View>
-                    <Text style={styles.body}>{record.currency} {record.amount.toFixed(2)}{record.payoutReference ? ` · Payout: ${record.payoutReference}` : ''}</Text>
-                    <Text style={styles.muted}>{new Date(record.createdAt).toLocaleString()}</Text>
-                    {record.status !== 'DISPUTED' && (
-                      <Pressable
-                        style={styles.secondary}
-                        onPress={() => {
-                          setDisputeTarget({ earningId: record.id, reference: record.orderReference });
-                          setDisputeDescription('');
-                        }}
-                      >
-                        <Text style={styles.secondaryText}>Dispute credit</Text>
-                      </Pressable>
-                    )}
-                  </View>
-                ))}
-              </View>
-            ) : (
-              <Empty title="No delivery credits yet" copy="Completed deliveries will appear here after they are credited." onRetry={() => void earningsQuery.refetch()} />
-            )}
-
-            {earningsQuery.data.disputes?.length ? (
-              <View style={{ gap: 8, marginTop: 8 }}>
-                <Text style={styles.sectionTitle}>Disputes & resolutions</Text>
-                {earningsQuery.data.disputes.map((dispute) => (
-                  <View key={dispute.id} style={styles.card}>
-                    <View style={styles.cardTop}>
-                      <Text style={styles.cardTitle}>{dispute.reason.replaceAll('_', ' ')}</Text>
-                      <Text style={styles.status}>{dispute.status}</Text>
-                    </View>
-                    <Text style={styles.body}>{dispute.description}</Text>
-                    {dispute.resolutionNotes ? (
-                      <Text style={styles.warning}>Admin note: {dispute.resolutionNotes}</Text>
-                    ) : null}
-                    <Text style={styles.muted}>Submitted {new Date(dispute.createdAt).toLocaleString()}</Text>
-                  </View>
-                ))}
-              </View>
-            ) : null}
-
-            {/* Dispute Modal/Form */}
-            {disputeTarget ? (
-              <View style={[styles.card, { borderColor: C.green, borderWidth: 1.5 }]}>
-                <Text style={styles.eyebrow}>RAISE DISPUTE</Text>
-                <Text style={styles.cardTitle}>Inquiry for {disputeTarget.reference}</Text>
-                <Text style={styles.fieldLabel}>Dispute reason</Text>
-                {[
-                  ['Incorrect amount', 'INCORRECT_AMOUNT'],
-                  ['Missing payout', 'MISSING_PAYOUT'],
-                  ['Delayed settlement', 'DELAYED_SETTLEMENT'],
-                  ['Other inquiry', 'OTHER'],
-                ].map(([lbl, val]) => (
-                  <Pressable
-                    key={val}
-                    style={disputeReason === val ? styles.filterActive : styles.filter}
-                    onPress={() => setDisputeReason(val as any)}
-                  >
-                    <Text style={disputeReason === val ? styles.filterTextActive : styles.filterText}>{lbl}</Text>
+                  <Pressable accessibilityRole="button" accessibilityLabel={ordersQuery.isFetching ? 'Refreshing deliveries' : 'Refresh deliveries'} disabled={ordersQuery.isFetching} onPress={() => void ordersQuery.refetch()} style={[styles.refresh, styles.refreshAccessible]}>
+                    {ordersQuery.isFetching ? <ActivityIndicator color={C.green} size="small" /> : <Text style={styles.link}>↻</Text>}
                   </Pressable>
-                ))}
-                <Text style={styles.fieldLabel}>Details</Text>
-                <TextInput
-                  value={disputeDescription}
-                  onChangeText={setDisputeDescription}
-                  placeholder="Explain the discrepancy..."
-                  multiline
-                  style={[styles.input, { minHeight: 70, textAlignVertical: 'top' }]}
-                />
-                <Primary
-                  title="Submit dispute"
-                  busy={disputeMutation.isPending}
-                  onPress={() => {
-                    if (disputeDescription.trim().length < 5) {
-                      setError('Enter at least five characters describing the dispute.');
-                      return;
-                    }
-                    disputeMutation.mutate();
-                  }}
-                />
-                <Pressable style={styles.secondary} onPress={() => setDisputeTarget(null)}>
-                  <Text style={styles.secondaryText}>Cancel</Text>
+                </View>
+                <Text style={styles.dashboardDate}>{dashboardDate}</Text>
+              </View>
+              <View style={[styles.availability, profile?.available && styles.availabilityOnline]}>
+                <View style={styles.availabilityLeft}><View style={[styles.dot, profile?.available && styles.dotOnline]} /><View style={styles.availabilityCopy}><Text style={styles.availabilityTitle}>{profile?.available ? 'You’re online' : 'You’re offline'}</Text><Text style={styles.availabilityText}>{!profile?.active ? 'Your account is inactive. Contact support for help.' : profile?.available ? 'You’re visible and can receive new delivery offers.' : 'Go online when you’re ready to receive delivery offers.'}</Text></View></View><Switch accessibilityLabel={profile?.available ? 'Go offline' : 'Go online'} accessibilityState={{ checked: !!profile?.available, disabled: availabilityMutation.isPending || !profile?.active }} value={!!profile?.available} disabled={availabilityMutation.isPending || !profile?.active} onValueChange={(val) => availabilityMutation.mutate(val)} thumbColor="#fff" trackColor={{ false: '#d7ded9', true: C.green }} />
+              </View>
+              <View style={styles.statGrid}>
+                <View style={styles.stat}><Text style={styles.statValue}>{ordersQuery.isLoading && !orders.length ? '—' : pickupCount}</Text><Text style={styles.statLabel}>Ready for pickup</Text></View>
+                <View style={styles.stat}><Text style={styles.statValue}>{ordersQuery.isLoading && !orders.length ? '—' : activeCount}</Text><Text style={styles.statLabel}>Out for delivery</Text></View>
+                <View style={styles.stat}><Text style={styles.statValue}>{ordersQuery.isLoading && !orders.length ? '—' : completedToday}</Text><Text style={styles.statLabel}>Completed today</Text></View>
+                <View style={styles.stat}><Text style={styles.statValue}>{ordersQuery.isLoading && !orders.length ? '—' : issueCount}</Text><Text style={styles.statLabel}>Needs attention</Text></View>
+              </View>
+              <View style={styles.card}>
+                <View style={styles.sectionHead}><View><Text style={styles.eyebrow}>NEW OFFERS</Text><Text style={styles.sectionTitle}>Delivery offers to accept</Text></View><Text style={styles.offerCount}>{availableOrders.length} available</Text></View>
+                {!profile?.available && <Text style={styles.hint}>Go online to accept a delivery offer.</Text>}
+                {ordersQuery.isLoading && !orders.length ? <View style={styles.loadingInline}><ActivityIndicator color={C.green} /><Text style={styles.body}>Checking for delivery offers…</Text></View> : availableOrders.length ? availableOrders.slice(0, 3).map((order) => <OrderCard key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending || !profile?.available} />) : <View style={styles.offerEmpty}><Text style={styles.cardTitle}>No new offers right now</Text><Text style={styles.body}>We’ll show new delivery offers here as soon as they’re available.</Text></View>}
+              </View>
+              <View style={styles.sectionHead}><Text style={styles.sectionTitle}>Active assignments</Text><Pressable accessibilityRole="button" onPress={() => setTab('deliveries')}><Text style={styles.link}>See all ({assignedOrders.length})</Text></Pressable></View>
+              {ordersQuery.isLoading && !orders.length ? <View style={styles.empty}><ActivityIndicator color={C.green} /><Text style={styles.body}>Loading assignments…</Text></View> : activeOrders.length ? activeOrders.slice(0, 2).map((order) => <OrderCard key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending} />) : <Empty title="No active deliveries" copy="New assignments will appear here when available." onRetry={() => void ordersQuery.refetch()} />}
+            </>}
+            {tab === 'deliveries' && <>
+              <View style={styles.headingRow}>
+                <View><Text style={styles.eyebrow}>ASSIGNMENTS</Text><Text style={styles.title}>My deliveries</Text><Text style={styles.subtitle}>Pickup, progress, and handoff details.</Text></View>
+                <Pressable onPress={() => void ordersQuery.refetch()} style={styles.refresh}><Text style={styles.link}>↻</Text></Pressable>
+              </View>
+              <View style={styles.card}>
+                <View style={styles.sectionHead}><Text style={styles.sectionTitle}>Available deliveries</Text><Text style={styles.link}>{availableOrders.length}</Text></View>
+                {ordersQuery.isLoading && !orders.length
+                  ? <View style={styles.empty}><ActivityIndicator color={C.green} /><Text style={styles.body}>Loading available deliveries…</Text></View>
+                  : availableOrders.length
+                    ? <>
+                      {!profile?.available && <Text style={styles.hint}>Go online to accept an available delivery.</Text>}
+                      {availableOrders.map((order) => <OrderCard key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending || !profile?.available} />)}
+                    </>
+                    : <Text style={styles.body}>Ready orders will appear here until another delivery partner accepts them.</Text>}
+              </View>
+              <View style={styles.filterRow}>{(['ALL', 'READY', 'IN_DELIVERY'] as Filter[]).map((item) => <Pressable key={item} style={filter === item ? styles.filterActive : styles.filter} onPress={() => setFilter(item)}><Text style={filter === item ? styles.filterTextActive : styles.filterText}>{item === 'ALL' ? 'All' : item === 'READY' ? 'Ready' : 'In progress'}</Text></Pressable>)}</View>
+              {currentFilterOrders.length
+                ? currentFilterOrders.map((order) => <OrderCard key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending} />)
+                : <Empty title="No assignments in this view" copy="Orders you accept will appear here with their pickup and delivery details." onRetry={() => void ordersQuery.refetch()} />}
+            </>}
+            {tab === 'history' && <><Text style={styles.eyebrow}>PAST WORK</Text><Text style={styles.title}>Delivery history</Text><Text style={[styles.subtitle, styles.bottomGap]}>Completed and reported deliveries.</Text><TextInput value={historyQuery} onChangeText={setHistoryQuery} placeholder="Search delivery ID" style={styles.input} accessibilityLabel="Search by delivery ID" /><TextInput value={historyDate} onChangeText={setHistoryDate} placeholder="Date · YYYY-MM-DD" style={styles.input} accessibilityLabel="Filter history by date" /><View style={styles.filterRow}>{(['ALL', 'DELIVERED', 'FAILED_DELIVERY', 'CANCELLED'] as const).map((item) => <Pressable key={item} style={historyStatus === item ? styles.filterActive : styles.filter} onPress={() => setHistoryStatus(item)}><Text style={historyStatus === item ? styles.filterTextActive : styles.filterText}>{item === 'ALL' ? 'All' : item === 'FAILED_DELIVERY' ? 'Failed' : item === 'DELIVERED' ? 'Delivery completed' : 'Cancelled'}</Text></Pressable>)}</View>{currentFilterOrders.length ? currentFilterOrders.map((order) => <OrderCard key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending} history />) : <Empty title="No deliveries match these filters" copy="Try another search, date, or status." onRetry={() => void ordersQuery.refetch()} />}</>}
+            {tab === 'earnings' && <>
+              <View style={styles.headingRow}>
+                <View style={styles.earningsHeading}>
+                  <Text style={styles.eyebrow}>PAYMENTS & SETTLEMENTS</Text>
+                  <Text style={styles.title}>Earnings & payouts</Text>
+                  <Text style={styles.subtitle}>Delivery credits, payout records, and earnings dispute resolutions.</Text>
+                </View>
+                <Pressable accessibilityRole="button" accessibilityLabel="Refresh earnings" disabled={earningsQuery.isFetching} onPress={() => void earningsQuery.refetch()} style={styles.refresh}>
+                  {earningsQuery.isFetching ? <ActivityIndicator color={C.green} size="small" /> : <Text style={styles.link}>↻</Text>}
                 </Pressable>
               </View>
-            ) : null}
-          </>
-        ) : (
-          <View style={styles.earningsUnavailable}>
-            <Text style={styles.earningsEmptyIcon}>₹</Text>
-            <Text style={styles.cardTitle}>Earnings aren’t available yet</Text>
-            <Text style={styles.body}>MediGo has not enabled delivery earnings for this account. Your delivery and payout history will appear here once earnings are configured.</Text>
-            <Pressable style={styles.secondary} onPress={() => setTab('support')}><Text style={styles.secondaryText}>Contact support</Text></Pressable>
-          </View>
-        )}
-      </>}
-      {tab === 'support' && <>
-        <Text style={styles.eyebrow}>HELP</Text>
-        <Text style={styles.title}>Help & support</Text>
-        <Text style={styles.subtitle}>Report a delivery, package, vehicle, or operational issue.</Text>
-        <View style={styles.supportForm}>
-          <Text style={styles.fieldLabel}>Issue type</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Issue type: ${supportCategories.find((item) => item.value === supportCategory)?.label || 'Other'}`} style={styles.supportSelect} onPress={() => Alert.alert('Issue type', 'Choose the type of support you need.', [
-            ...supportCategories.map((item) => ({ text: item.label, onPress: () => setSupportCategory(item.value) })),
-            { text: 'Cancel', style: 'cancel' as const },
-          ])}>
-            <Text style={styles.supportSelectText}>{supportCategories.find((item) => item.value === supportCategory)?.label || 'Choose an issue type'}</Text>
-            <Text style={styles.supportSelectArrow}>⌄</Text>
-          </Pressable>
-          <Text style={styles.fieldLabel}>Details</Text>
-          <TextInput value={supportMessage} onChangeText={setSupportMessage} placeholder="Describe what happened and include an order reference if relevant." multiline maxLength={2000} style={[styles.input, styles.supportDetails]} accessibilityLabel="Support request details" />
-          <Primary title="Submit support request" busy={supportMutation.isPending} disabled={supportMessage.trim().length < 5} onPress={() => {
-            if (supportMessage.trim().length < 5) {
-              setError('Add at least five characters describing the issue.');
-              return;
-            }
-            supportMutation.mutate();
-          }} />
-        </View>
-        <Text style={styles.sectionTitle}>My support requests</Text>
-        {supportQuery.isLoading ? <View style={styles.empty}><ActivityIndicator color={C.green} /><Text style={styles.body}>Loading support requests…</Text></View> : supportQuery.data?.length ? supportQuery.data.map((ticket) => <View key={ticket.id} style={styles.supportTicket}>
-          <View style={styles.supportTicketHeader}>
-            <Text style={styles.cardTitle}>{label(ticket.category)}</Text>
-            <Text style={[styles.supportStatus, ticket.status !== 'OPEN' && styles.supportStatusResolved]}>{label(ticket.status)}</Text>
-          </View>
-          <Text style={styles.body}>{text(ticket.message, 'No details provided.')}</Text>
-          {ticket.response ? <View style={styles.supportResponse}><Text style={styles.supportResponseLabel}>Support response</Text><Text style={styles.body}>{ticket.response}</Text></View> : null}
-          <Text style={styles.muted}>{dateTime(ticket.createdAt)}</Text>
-        </View>) : <Empty title="No support requests yet" copy="Submit a request above and its status will appear here." onRetry={() => void supportQuery.refetch()} />}
-      </>}
-      {tab === 'notifications' && <><Text style={styles.eyebrow}>UPDATES</Text><Text style={styles.title}>Notifications</Text><Text style={styles.subtitle}>{notificationsQuery.data?.unreadCount || 0} unread · Refreshes while this screen is open.</Text>{notificationsQuery.isLoading ? <View style={styles.empty}><ActivityIndicator color={C.green} /><Text style={styles.body}>Loading notifications…</Text></View> : notificationsQuery.data?.data.length ? notificationsQuery.data.data.map((item) => <View key={item.id} style={styles.card}><Text style={styles.eyebrow}>{new Date(item.createdAt).toLocaleString()}</Text><Text style={styles.cardTitle}>{item.title}</Text><Text style={styles.body}>{item.message}</Text>{item.resourceType === 'Order' && item.resourceId && <Pressable style={styles.secondary} onPress={() => { setTab('deliveries'); setSelectedOrderId(item.resourceId!); void api(`/delivery/notifications/${item.id}/read`, token, { method: 'PATCH', body: '{}' }).then(() => cache.invalidateQueries({ queryKey: ['delivery-notifications', token] })); void ordersQuery.refetch(); }}><Text style={styles.secondaryText}>View delivery</Text></Pressable>}{!item.readAt && <Pressable style={styles.secondary} onPress={() => void api(`/delivery/notifications/${item.id}/read`, token, { method: 'PATCH', body: '{}' }).then(() => cache.invalidateQueries({ queryKey: ['delivery-notifications', token] })).catch((cause) => setError(cause instanceof Error ? cause.message : 'Could not mark as read'))}><Text style={styles.secondaryText}>Mark as read</Text></Pressable>}</View>) : <Empty title="You’re all caught up" copy="New assignments and delivery changes will appear here." onRetry={() => void notificationsQuery.refetch()} />}</>}
-      {tab === 'profile' && registrationSetup && (registrationSubmitted || profile?.registrationRequired === false) && <>
-        <Text style={styles.eyebrow}>APPLICATION STATUS</Text>
-        <Text style={styles.title}>{profile?.registrationStatus === 'APPROVED' ? 'Application approved' : profile?.registrationStatus === 'REJECTED' ? 'Application declined' : 'Application submitted'}</Text>
-        <View style={styles.card}>
-          {profile?.registrationStatus === 'APPROVED' ? <>
-            <Text style={styles.success}>✓ Your delivery partner verification is approved</Text>
-            <Text style={styles.body}>Sign out and sign in again to access delivery features.</Text>
-            <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => void signOut()}><Text style={styles.secondaryText}>Sign in to continue</Text></Pressable>
-          </> : profile?.registrationStatus === 'REJECTED' ? <>
-            <Text style={styles.error}>Your delivery partner verification was declined.</Text>
-            <Text style={styles.body}>Please contact MediGo support for assistance.</Text>
-          </> : <>
-            <Text style={styles.success}>✓ Your profile is under review</Text>
-            <Text style={styles.body}>Your details and documents are with our team for verification. We’ll notify you here when your application has been reviewed.</Text>
-          </>}
-        </View>
-      </>}
-      {tab === 'profile' && registrationSetup && !registrationSubmitted && profile?.registrationRequired !== false && <>
-        <Text style={styles.eyebrow}>YOUR ACCOUNT</Text>
-        <Text style={styles.title}>Complete your profile</Text>
-        <Text style={styles.subtitle}>Submit the required details for verification. Other features unlock after approval.</Text>
-        {registrationSetupForm}
-      </>}
-      {tab === 'profile' && !registrationSetup && !profile && <View style={styles.empty}>
-        {profileQuery.isLoading ? <ActivityIndicator color={C.green} /> : <Text style={styles.cardTitle}>Profile unavailable</Text>}
-        <Text style={styles.body}>{profileQuery.isLoading ? 'Loading your account details…' : 'We could not load your account details. Try again.'}</Text>
-        {!profileQuery.isLoading ? <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => void profileQuery.refetch()}><Text style={styles.secondaryText}>Retry</Text></Pressable> : null}
-      </View>}
-      {tab === 'profile' && !registrationSetup && profile && <>
-        <Text style={styles.eyebrow}>YOUR ACCOUNT</Text>
-        <Text style={styles.title}>Profile</Text>
-        <Text style={styles.subtitle}>Manage your profile, contact details, and account settings.</Text>
-        <View style={styles.card}>
-          <View style={styles.profileHead}>
-            <View style={[styles.avatar, styles.avatarLarge]}>
-              {avatarSource && !profilePhotoLoadFailed ? <Image source={avatarSource} style={styles.avatarImage} resizeMode="cover" onError={() => setProfilePhotoLoadFailed(true)} /> : <Text style={styles.avatarText}>{initials(profile?.name)}</Text>}
-            </View>
-            <View style={styles.profileHeadingText}>
-              <Text style={styles.cardTitle}>{profile?.name || 'Delivery partner'}</Text>
-              <Text style={styles.body}>{profile?.active ? 'Active account' : 'Account unavailable'} · {profile?.available ? 'Online' : 'Offline'}</Text>
-              <Text style={styles.muted}>Partner ID · {profile?.id || '—'}</Text>
-            </View>
-          </View>
-          <View style={styles.buttonRow}>
-            <Pressable accessibilityRole="button" style={styles.secondary} disabled={profilePhotoBusy} onPress={() => void chooseProfilePhoto()}><Text style={styles.secondaryText}>{avatarSource ? 'Replace photo' : 'Choose photo'}</Text></Pressable>
-            {selectedProfilePhoto ? <Primary title="Save photo" busy={profilePhotoBusy} onPress={() => void saveProfilePhoto()} /> : null}
-            {selectedProfilePhoto || profile?.profilePhotoUrl ? <Pressable accessibilityRole="button" style={styles.secondary} disabled={profilePhotoBusy} onPress={() => void removeProfilePhoto()}><Text style={styles.secondaryText}>Remove photo</Text></Pressable> : null}
-          </View>
-          <Text style={styles.hint}>JPG, PNG, or WebP · maximum 5 MB. Your photo is private to your account.</Text>
-        </View>
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Personal information</Text>
-          <Text style={styles.fieldLabel}>Full name *</Text>
-          <TextInput accessibilityLabel="Full name" autoCapitalize="words" maxLength={120} value={profileDraft.name} onChangeText={(value) => setProfileDraft((draft) => ({ ...draft, name: value }))} style={styles.input} />
-          {profileDraft.name && profileErrors.name ? <Text style={styles.fieldError}>{profileErrors.name}</Text> : null}
-          <Text style={styles.fieldLabel}>Phone number *</Text>
-          <TextInput accessibilityLabel="Phone number" keyboardType="phone-pad" value={profileDraft.phone} onChangeText={(value) => setProfileDraft((draft) => ({ ...draft, phone: value }))} style={styles.input} />
-          {profileDraft.phone && profileErrors.phone ? <Text style={styles.fieldError}>{profileErrors.phone}</Text> : null}
-          <Text style={styles.fieldLabel}>Email address</Text>
-          <TextInput accessibilityLabel="Email address (read-only)" value={profile?.email || ''} editable={false} style={[styles.input, styles.readOnlyInput]} />
-          <Text style={styles.hint}>Email is read-only. Contact support if it needs to be changed.</Text>
-        </View>
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Address</Text>
-          <Text style={styles.fieldLabel}>Address line *</Text>
-          <TextInput accessibilityLabel="Address line" autoCapitalize="words" value={profileDraft.addressLine1} onChangeText={(value) => setProfileDraft((draft) => ({ ...draft, addressLine1: value }))} style={styles.input} />
-          {profileDraft.addressLine1 && profileErrors.addressLine1 ? <Text style={styles.fieldError}>{profileErrors.addressLine1}</Text> : null}
-          <Text style={styles.fieldLabel}>Area *</Text>
-          <TextInput accessibilityLabel="Area" autoCapitalize="words" value={profileDraft.area} onChangeText={(value) => setProfileDraft((draft) => ({ ...draft, area: value }))} style={styles.input} />
-          {profileDraft.area && profileErrors.area ? <Text style={styles.fieldError}>{profileErrors.area}</Text> : null}
-          <Text style={styles.fieldLabel}>City *</Text>
-          <TextInput accessibilityLabel="City" autoCapitalize="words" value={profileDraft.city} onChangeText={(value) => setProfileDraft((draft) => ({ ...draft, city: value }))} style={styles.input} />
-          {profileDraft.city && profileErrors.city ? <Text style={styles.fieldError}>{profileErrors.city}</Text> : null}
-          <Text style={styles.fieldLabel}>State *</Text>
-          <TextInput accessibilityLabel="State" autoCapitalize="words" value={profileDraft.state} onChangeText={(value) => setProfileDraft((draft) => ({ ...draft, state: value }))} style={styles.input} />
-          {profileDraft.state && profileErrors.state ? <Text style={styles.fieldError}>{profileErrors.state}</Text> : null}
-          <Text style={styles.fieldLabel}>6-digit PIN code *</Text>
-          <TextInput accessibilityLabel="PIN code" keyboardType="number-pad" maxLength={6} value={profileDraft.postalCode} onChangeText={(value) => setProfileDraft((draft) => ({ ...draft, postalCode: value.replace(/\D/g, '').slice(0, 6) }))} style={styles.input} />
-          {profileDraft.postalCode && profileErrors.postalCode ? <Text style={styles.fieldError}>{profileErrors.postalCode}</Text> : null}
-        </View>
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Delivery details</Text>
-          <Text style={styles.fieldLabel}>Vehicle type *</Text>
-          <View style={styles.choiceRow}>
-            {profileDraft.vehicleType === 'CYCLE' ? <Text style={styles.hint}>This account has a legacy cycle vehicle. Choose an available vehicle to replace it.</Text> : null}
-            {([['E-bike', 'E_BIKE'], ['Two-wheeler', 'TWO_WHEELER']] as const).map(([title, value]) => (
-              <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: profileDraft.vehicleType === value }} style={profileDraft.vehicleType === value ? styles.choiceActive : styles.choice} onPress={() => setProfileDraft((draft) => ({ ...draft, vehicleType: value }))}>
-                <Text style={profileDraft.vehicleType === value ? styles.choiceTextActive : styles.choiceText}>{title}</Text>
-              </Pressable>
-            ))}
-          </View>
-          <Info label="Availability" value={profile?.available ? 'Online' : 'Offline'} />
-          <Info label="GPS permission" value={locationStatus} />
-          <Pressable style={styles.secondary} onPress={() => void Linking.openSettings()}><Text style={styles.secondaryText}>Location settings</Text></Pressable>
-          <Text style={styles.body}>Location is shared only during an active delivery after you enable tracking.</Text>
-        </View>
-        {!profileValid ? <Text style={styles.hint}>Complete all required profile fields before saving.</Text> : null}
-        <Primary title="Save profile changes" busy={profileUpdateMutation.isPending} disabled={!profileValid} onPress={() => profileUpdateMutation.mutate()} />
-        <Pressable style={styles.secondary} onPress={() => void signOut()}><Text style={styles.secondaryText}>Sign out</Text></Pressable>
-      </>}
-
-      {/* Selected Order Details */}
-      {selected && (
-        <View style={styles.card}>
-          <View style={styles.sectionHead}>
-            <View>
-              <Text style={styles.eyebrow}>DELIVERY DETAILS</Text>
-              <Text style={styles.sectionTitle}>{selected.publicId}</Text>
-            </View>
-            <Pressable onPress={() => { setSelectedOrderId(''); setFailureReasonOrderId(''); setVerificationOrderId(''); setHandoverOrderId(''); }}>
-              <Text style={styles.link}>Close</Text>
-            </Pressable>
-          </View>
-          <OrderInfo order={selected} onMaps={openMaps} detailed />
-
-          {['APPROVED', 'PREPARING', 'READY'].includes(selected.status) && selected.deliveryAssignments?.[0]?.status === 'ASSIGNED' && (
-            <>
-              <Primary title="Accept delivery" busy={assignmentMutation.isPending} onPress={() => decideAssignment(selected, 'accept')} />
-              <Pressable style={styles.secondary} onPress={() => decideAssignment(selected, 'reject')}>
-                <Text style={styles.secondaryText}>Decline assignment</Text>
-              </Pressable>
-            </>
-          )}
-          {['APPROVED', 'PREPARING'].includes(selected.status) && selected.deliveryAssignments?.[0]?.status === 'ACCEPTED' && (
-            <Text style={styles.hint}>You accepted this delivery. The pharmacy is preparing the order; pickup actions will be available when it is ready.</Text>
-          )}
-          {selected.status === 'READY' && selected.deliveryAssignments?.[0]?.status === 'ACCEPTED' && (
-            <Primary title="Confirm arrival at pharmacy" busy={arrivalMutation.isPending} onPress={() => arrivalMutation.mutate(selected)} />
-          )}
-
-          {selected.status === 'READY' && selected.deliveryAssignments?.[0]?.status === 'ARRIVED_AT_PHARMACY' && (
-            <Primary
-              title="Inspect & confirm package handover"
-              busy={pickupMutation.isPending}
-              onPress={() => {
-                setHandoverOrderId(selected.id);
-                setHandoverIntegrityChecked(false);
-                setHandoverTempInput('');
-              }}
-            />
-          )}
-
-          {/* Handover Inspection Box */}
-          {handoverOrderId === selected.id && (
-            <View style={[styles.card, { borderColor: C.green, borderWidth: 1.5 }]}>
-              <Text style={styles.eyebrow}>HANDOVER INSPECTION</Text>
-              <Text style={styles.cardTitle}>Verify package before pickup</Text>
-
-              {selected.handlingInstructions ? (
-                <Text style={styles.warning}>Special handling: {selected.handlingInstructions}</Text>
-              ) : null}
-
-              {selected.requiresTemperatureControl ? (
-                <Text style={[styles.body, { color: '#0277bd', fontWeight: '700' }]}>❄ Cold Chain Item · Temperature monitored</Text>
-              ) : null}
-
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 6 }}>
-                <Switch
-                  value={handoverIntegrityChecked}
-                  onValueChange={setHandoverIntegrityChecked}
-                  trackColor={{ false: '#d7ded9', true: C.green }}
-                />
-                <Text style={[styles.body, { flex: 1, fontWeight: '700' }]}>
-                  Package seal is intact and undamaged
-                </Text>
-              </View>
-
-              {selected.requiresTemperatureControl ? (
-                <View style={{ gap: 4 }}>
-                  <Text style={styles.fieldLabel}>Handover Temperature (°C)</Text>
-                  <TextInput
-                    value={handoverTempInput}
-                    onChangeText={setHandoverTempInput}
-                    keyboardType="numeric"
-                    placeholder="e.g. 4.0"
-                    style={styles.input}
-                  />
+              {earningsQuery.isLoading ? (
+                <View style={styles.earningsUnavailable}>
+                  <ActivityIndicator color={C.green} />
+                  <Text style={styles.body}>Loading earnings and payout information…</Text>
                 </View>
-              ) : null}
+              ) : earningsQuery.isError && !earningsQuery.data ? (
+                <View style={styles.earningsUnavailable}>
+                  <Text style={styles.earningsEmptyIcon}>!</Text>
+                  <Text style={styles.cardTitle}>Earnings couldn’t be loaded</Text>
+                  <Text style={styles.body}>{earningsQuery.error instanceof Error ? earningsQuery.error.message : 'Check your connection and try again.'}</Text>
+                  <Pressable style={styles.secondary} onPress={() => void earningsQuery.refetch()}><Text style={styles.secondaryText}>Try again</Text></Pressable>
+                </View>
+              ) : earningsQuery.data?.ledgerConfigured ? (
+                <>
+                  <View style={styles.card}>
+                    <Text style={styles.cardTitle}>Total settled · {earningsQuery.data.currency} {earningsQuery.data.totalSettled?.toFixed(2) || '0.00'}</Text>
+                    <Text style={styles.body}>Pending settlement · {earningsQuery.data.currency} {earningsQuery.data.pendingSettlement?.toFixed(2) || '0.00'}</Text>
+                    <Text style={styles.body}>In processing · {earningsQuery.data.currency} {earningsQuery.data.inProcessing?.toFixed(2) || '0.00'}</Text>
+                    <Text style={styles.muted}>This month · {earningsQuery.data.currency} {earningsQuery.data.month?.toFixed(2) || '0.00'}</Text>
+                  </View>
+                  <Text style={styles.body}>{earningsQuery.data.message}</Text>
 
-              <Primary
-                title="Confirm handover & start delivery"
-                busy={pickupMutation.isPending}
-                onPress={() => {
-                  if (!handoverIntegrityChecked) {
-                    setError('You must confirm package integrity before accepting handover.');
+                  {earningsQuery.data.payouts?.length ? (
+                    <View style={{ gap: 8 }}>
+                      <Text style={styles.sectionTitle}>Confirmed payouts</Text>
+                      {earningsQuery.data.payouts.map((payout) => (
+                        <View key={payout.id} style={styles.card}>
+                          <View style={styles.cardTop}>
+                            <Text style={styles.cardTitle}>{payout.payoutReference}</Text>
+                            <Text style={styles.status}>{label(payout.status)}</Text>
+                          </View>
+                          <Text style={styles.body}>{payout.currency} {payout.amount.toFixed(2)}{payout.settlementReference ? ` · Ref: ${payout.settlementReference}` : ''}</Text>
+                          <Text style={styles.muted}>{new Date(payout.createdAt).toLocaleDateString()}</Text>
+                          <Pressable
+                            style={styles.secondary}
+                            onPress={() => {
+                              setDisputeTarget({ payoutId: payout.id, reference: payout.payoutReference });
+                              setDisputeDescription('');
+                            }}
+                          >
+                            <Text style={styles.secondaryText}>Dispute payout</Text>
+                          </Pressable>
+                        </View>
+                      ))}
+                    </View>
+                  ) : null}
+
+                  {earningsQuery.data.records.length ? (
+                    <View style={{ gap: 8, marginTop: 8 }}>
+                      <Text style={styles.sectionTitle}>Delivery credits</Text>
+                      {earningsQuery.data.records.map((record) => (
+                        <View key={record.id} style={styles.card}>
+                          <View style={styles.cardTop}>
+                            <Text style={styles.cardTitle}>{record.orderReference}</Text>
+                            <Text style={styles.status}>{label(record.status)}</Text>
+                          </View>
+                          <Text style={styles.body}>{record.currency} {record.amount.toFixed(2)}{record.payoutReference ? ` · Payout: ${record.payoutReference}` : ''}</Text>
+                          <Text style={styles.muted}>{new Date(record.createdAt).toLocaleString()}</Text>
+                          {record.status !== 'DISPUTED' && (
+                            <Pressable
+                              style={styles.secondary}
+                              onPress={() => {
+                                setDisputeTarget({ earningId: record.id, reference: record.orderReference });
+                                setDisputeDescription('');
+                              }}
+                            >
+                              <Text style={styles.secondaryText}>Dispute credit</Text>
+                            </Pressable>
+                          )}
+                        </View>
+                      ))}
+                    </View>
+                  ) : (
+                    <Empty title="No delivery credits yet" copy="Completed deliveries will appear here after they are credited." onRetry={() => void earningsQuery.refetch()} />
+                  )}
+
+                  {earningsQuery.data.disputes?.length ? (
+                    <View style={{ gap: 8, marginTop: 8 }}>
+                      <Text style={styles.sectionTitle}>Disputes & resolutions</Text>
+                      {earningsQuery.data.disputes.map((dispute) => (
+                        <View key={dispute.id} style={styles.card}>
+                          <View style={styles.cardTop}>
+                            <Text style={styles.cardTitle}>{dispute.reason.replaceAll('_', ' ')}</Text>
+                            <Text style={styles.status}>{dispute.status}</Text>
+                          </View>
+                          <Text style={styles.body}>{dispute.description}</Text>
+                          {dispute.resolutionNotes ? (
+                            <Text style={styles.warning}>Admin note: {dispute.resolutionNotes}</Text>
+                          ) : null}
+                          <Text style={styles.muted}>Submitted {new Date(dispute.createdAt).toLocaleString()}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  ) : null}
+
+                  {/* Dispute Modal/Form */}
+                  {disputeTarget ? (
+                    <View style={[styles.card, { borderColor: C.green, borderWidth: 1.5 }]}>
+                      <Text style={styles.eyebrow}>RAISE DISPUTE</Text>
+                      <Text style={styles.cardTitle}>Inquiry for {disputeTarget.reference}</Text>
+                      <Text style={styles.fieldLabel}>Dispute reason</Text>
+                      {[
+                        ['Incorrect amount', 'INCORRECT_AMOUNT'],
+                        ['Missing payout', 'MISSING_PAYOUT'],
+                        ['Delayed settlement', 'DELAYED_SETTLEMENT'],
+                        ['Other inquiry', 'OTHER'],
+                      ].map(([lbl, val]) => (
+                        <Pressable
+                          key={val}
+                          style={disputeReason === val ? styles.filterActive : styles.filter}
+                          onPress={() => setDisputeReason(val as any)}
+                        >
+                          <Text style={disputeReason === val ? styles.filterTextActive : styles.filterText}>{lbl}</Text>
+                        </Pressable>
+                      ))}
+                      <Text style={styles.fieldLabel}>Details</Text>
+                      <TextInput
+                        value={disputeDescription}
+                        onChangeText={setDisputeDescription}
+                        placeholder="Explain the discrepancy..."
+                        multiline
+                        style={[styles.input, { minHeight: 70, textAlignVertical: 'top' }]}
+                      />
+                      <Primary
+                        title="Submit dispute"
+                        busy={disputeMutation.isPending}
+                        onPress={() => {
+                          if (disputeDescription.trim().length < 5) {
+                            setError('Enter at least five characters describing the dispute.');
+                            return;
+                          }
+                          disputeMutation.mutate();
+                        }}
+                      />
+                      <Pressable style={styles.secondary} onPress={() => setDisputeTarget(null)}>
+                        <Text style={styles.secondaryText}>Cancel</Text>
+                      </Pressable>
+                    </View>
+                  ) : null}
+                </>
+              ) : (
+                <View style={styles.earningsNotEnabled}>
+                  <Text style={styles.earningsEmptyIcon}>₹</Text>
+                  <View style={styles.earningsNotEnabledCopy}>
+                    <Text style={styles.eyebrow}>EARNINGS STATUS</Text>
+                    <Text style={styles.cardTitle}>Earnings tracking isn’t enabled yet</Text>
+                    <Text style={styles.body}>MediGo hasn’t enabled earnings tracking yet. You can continue accepting and completing deliveries. Your delivery and payout history will appear here once it’s available.</Text>
+                    <Pressable style={styles.secondary} onPress={() => { setSupportCategory('EARNINGS_DISCREPANCY'); setTab('support'); }}><Text style={styles.secondaryText}>Ask about earnings</Text></Pressable>
+                  </View>
+                </View>
+              )}
+            </>}
+            {tab === 'support' && <>
+              <Text style={styles.eyebrow}>HELP</Text>
+              <Text style={styles.title}>Help & support</Text>
+              <Text style={styles.subtitle}>Report a delivery, package, vehicle, or operational issue.</Text>
+              <View style={styles.supportForm}>
+                <Text style={styles.fieldLabel}>Issue type</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Issue type: ${supportCategories.find((item) => item.value === supportCategory)?.label || 'Other'}`} style={styles.supportSelect} onPress={() => Alert.alert('Issue type', 'Choose the type of support you need.', [
+                  ...supportCategories.map((item) => ({ text: item.label, onPress: () => setSupportCategory(item.value) })),
+                  { text: 'Cancel', style: 'cancel' as const },
+                ])}>
+                  <Text style={styles.supportSelectText}>{supportCategories.find((item) => item.value === supportCategory)?.label || 'Choose an issue type'}</Text>
+                  <Text style={styles.supportSelectArrow}>⌄</Text>
+                </Pressable>
+                <Text style={styles.fieldLabel}>Details</Text>
+                <TextInput value={supportMessage} onChangeText={setSupportMessage} placeholder="Describe what happened and include an order reference if relevant." multiline maxLength={2000} style={[styles.input, styles.supportDetails]} accessibilityLabel="Support request details" />
+                <Primary title="Submit support request" busy={supportMutation.isPending} disabled={supportMessage.trim().length < 5} onPress={() => {
+                  if (supportMessage.trim().length < 5) {
+                    setError('Add at least five characters describing the issue.');
                     return;
                   }
-                  let temp: number | undefined;
-                  if (handoverTempInput.trim()) {
-                    const parsed = parseFloat(handoverTempInput);
-                    if (isNaN(parsed) || parsed < -50 || parsed > 50) {
-                      setError('Enter a valid temperature between -50°C and 50°C.');
-                      return;
-                    }
-                    temp = parsed;
-                  }
-                  pickupMutation.mutate({ order: selected, temperature: temp });
-                }}
-              />
-              <Pressable style={styles.secondary} onPress={() => setHandoverOrderId('')}>
-                <Text style={styles.secondaryText}>Cancel</Text>
-              </Pressable>
-            </View>
-          )}
-
-          {selected.status === 'IN_DELIVERY' && (
-            <>
-              <Pressable style={styles.secondary} onPress={() => startTracking(selected)}>
-                <Text style={styles.secondaryText}>Share location for this delivery</Text>
-              </Pressable>
-              <Primary title="Confirm delivery" busy={statusMutation.isPending} onPress={() => updateStatus(selected, 'DELIVERED')} />
-              <Pressable style={styles.secondary} onPress={() => updateStatus(selected, 'FAILED_DELIVERY')}>
-                <Text style={styles.secondaryText}>Report delivery issue</Text>
-              </Pressable>
-
-              {verificationOrderId === selected.id && (
-                <View>
-                  <Text style={styles.fieldLabel}>Enter the customer’s six-digit delivery code</Text>
-                  <TextInput value={verificationCodeInput} onChangeText={setVerificationCodeInput} keyboardType="number-pad" maxLength={6} accessibilityLabel="Customer delivery code" style={styles.input} />
-                  <Primary title="Verify code and complete" busy={statusMutation.isPending} onPress={() => { if (!/^\d{6}$/.test(verificationCodeInput)) { setError('Enter the six-digit customer delivery code.'); return; } statusMutation.mutate({ order: selected, status: 'DELIVERED', verificationCode: verificationCodeInput }); }} />
-                  <Pressable style={styles.secondary} onPress={() => setVerificationOrderId('')}><Text style={styles.secondaryText}>Cancel</Text></Pressable>
+                  supportMutation.mutate();
+                }} />
+              </View>
+              <Text style={styles.sectionTitle}>My support requests</Text>
+              {supportQuery.isLoading ? <View style={styles.empty}><ActivityIndicator color={C.green} /><Text style={styles.body}>Loading support requests…</Text></View> : supportQuery.data?.length ? supportQuery.data.map((ticket) => <View key={ticket.id} style={styles.supportTicket}>
+                <View style={styles.supportTicketHeader}>
+                  <Text style={styles.cardTitle}>{label(ticket.category)}</Text>
+                  <Text style={[styles.supportStatus, ticket.status !== 'OPEN' && styles.supportStatusResolved]}>{label(ticket.status)}</Text>
                 </View>
-              )}
-
-              {failureReasonOrderId === selected.id && (
-                <View>
-                  <Text style={styles.fieldLabel}>Select failure reason</Text>
-                  {[
-                    ['Customer unavailable', 'CUSTOMER_UNAVAILABLE'],
-                    ['Incorrect address', 'INCORRECT_ADDRESS'],
-                    ['Customer refused', 'CUSTOMER_REFUSED'],
-                    ['OTP verification failed', 'OTP_FAILURE'],
-                    ['Package damaged', 'PACKAGE_DAMAGED'],
-                    ['Package missing', 'PACKAGE_MISSING'],
-                    ['Other', 'OTHER'],
-                  ].map(([lbl, reason]) => (
-                    <Pressable key={reason} style={styles.secondary} disabled={statusMutation.isPending} onPress={() => { setFailureReasonOrderId(''); statusMutation.mutate({ order: selected, status: 'FAILED_DELIVERY', failureReason: reason }); }}>
-                      <Text style={styles.secondaryText}>{lbl}</Text>
+                <Text style={styles.body}>{text(ticket.message, 'No details provided.')}</Text>
+                {ticket.response ? <View style={styles.supportResponse}><Text style={styles.supportResponseLabel}>Support response</Text><Text style={styles.body}>{ticket.response}</Text></View> : null}
+                <Text style={styles.muted}>{dateTime(ticket.createdAt)}</Text>
+              </View>) : <Empty title="No support requests yet" copy="Submit a request above and its status will appear here." onRetry={() => void supportQuery.refetch()} />}
+            </>}
+            {tab === 'notifications' && <>
+              <Text style={styles.eyebrow}>UPDATES</Text>
+              <Text style={styles.title}>Notifications</Text>
+              <View style={styles.notificationPageHeading}>
+                <Text style={styles.subtitle}>{unreadCount} unread · New updates appear automatically.</Text>
+                <View style={styles.notificationPageActions}>
+                  {unreadCount > 0 && <Pressable
+                    accessibilityRole="button"
+                    disabled={markAllNotificationsReadMutation.isPending}
+                    style={[styles.notificationClear, markAllNotificationsReadMutation.isPending && styles.disabled]}
+                    onPress={() => markAllNotificationsReadMutation.mutate()}
+                  >
+                    <Text style={styles.link}>{markAllNotificationsReadMutation.isPending ? 'Clearing…' : 'Mark all as read'}</Text>
+                  </Pressable>}
+                  <Pressable accessibilityRole="button" accessibilityLabel="Refresh notifications" disabled={notificationsQuery.isFetching} onPress={() => void notificationsQuery.refetch()} style={styles.refresh}>
+                    {notificationsQuery.isFetching ? <ActivityIndicator color={C.green} size="small" /> : <Text style={styles.link}>↻</Text>}
+                  </Pressable>
+                </View>
+              </View>
+              {notificationsQuery.isError && !notificationsQuery.data ? (
+                <View style={styles.empty}>
+                  <Text style={styles.cardTitle}>Notifications couldn’t be loaded</Text>
+                  <Text style={styles.body}>{notificationsQuery.error instanceof Error ? notificationsQuery.error.message : 'Check your connection and try again.'}</Text>
+                  <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => void notificationsQuery.refetch()}><Text style={styles.secondaryText}>Try again</Text></Pressable>
+                </View>
+              ) : notificationsQuery.isLoading ? (
+                <View style={styles.empty}><ActivityIndicator color={C.green} /><Text style={styles.body}>Loading notifications…</Text></View>
+              ) : notificationsQuery.data?.data.length ? notificationsQuery.data.data.map((item) => <View key={item.id} style={[styles.card, !item.readAt && styles.notificationUnread]}>
+                <View style={styles.notificationCardHeader}>
+                  <Text style={styles.eyebrow}>{dateTime(item.createdAt)}</Text>
+                  <Text style={[styles.notificationReadState, !item.readAt && styles.notificationUnreadState]}>{item.readAt ? 'Read' : 'Unread'}</Text>
+                </View>
+                <Text style={styles.cardTitle}>{item.title}</Text>
+                <Text style={styles.body}>{item.message}</Text>
+                {item.resourceType === 'Order' && item.resourceId && <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => {
+                  setTab('deliveries');
+                  setSelectedOrderId(item.resourceId!);
+                  void markDeliveryNotificationRead(item);
+                  void ordersQuery.refetch();
+                }}><Text style={styles.secondaryText}>View delivery</Text></Pressable>}
+                {!item.readAt && <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => void markDeliveryNotificationRead(item)}><Text style={styles.secondaryText}>Mark as read</Text></Pressable>}
+              </View>) : <Empty title="You’re all caught up" copy="New assignments and delivery changes will appear here." onRetry={() => void notificationsQuery.refetch()} />}
+            </>}
+            {tab === 'profile' && registrationSetup && (registrationSubmitted || profile?.registrationRequired === false) && <>
+              <Text style={styles.eyebrow}>APPLICATION STATUS</Text>
+              <Text style={styles.title}>{profile?.registrationStatus === 'APPROVED' ? 'Application approved' : profile?.registrationStatus === 'REJECTED' ? 'Application declined' : 'Application submitted'}</Text>
+              <View style={styles.card}>
+                {profile?.registrationStatus === 'APPROVED' ? <>
+                  <Text style={styles.success}>✓ Your delivery partner verification is approved</Text>
+                  <Text style={styles.body}>Sign out and sign in again to access delivery features.</Text>
+                  <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => void signOut()}><Text style={styles.secondaryText}>Sign in to continue</Text></Pressable>
+                </> : profile?.registrationStatus === 'REJECTED' ? <>
+                  <Text style={styles.error}>Your delivery partner verification was declined.</Text>
+                  <Text style={styles.body}>Please contact MediGo support for assistance.</Text>
+                </> : <>
+                  <Text style={styles.success}>✓ Your profile is under review</Text>
+                  <Text style={styles.body}>Your details and documents are with our team for verification. We’ll notify you here when your application has been reviewed.</Text>
+                </>}
+              </View>
+            </>}
+            {tab === 'profile' && registrationSetup && !registrationSubmitted && profile?.registrationRequired !== false && <>
+              <Text style={styles.eyebrow}>YOUR ACCOUNT</Text>
+              <Text style={styles.title}>Complete your profile</Text>
+              <Text style={styles.subtitle}>Submit the required details for verification. Other features unlock after approval.</Text>
+              {registrationSetupForm}
+            </>}
+            {tab === 'profile' && !registrationSetup && !profile && <View style={styles.empty}>
+              {profileQuery.isLoading ? <ActivityIndicator color={C.green} /> : <Text style={styles.cardTitle}>Profile unavailable</Text>}
+              <Text style={styles.body}>{profileQuery.isLoading ? 'Loading your account details…' : 'We could not load your account details. Try again.'}</Text>
+              {!profileQuery.isLoading ? <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => void profileQuery.refetch()}><Text style={styles.secondaryText}>Retry</Text></Pressable> : null}
+            </View>}
+            {tab === 'profile' && !registrationSetup && profile && <>
+              <Text style={styles.eyebrow}>YOUR ACCOUNT</Text>
+              <Text style={styles.title}>Profile</Text>
+              <Text style={styles.subtitle}>Manage your profile, contact details, and account settings.</Text>
+              <View style={styles.card}>
+                <View style={styles.profileHead}>
+                  <View style={[styles.avatar, styles.avatarLarge]}>
+                    {avatarSource && !profilePhotoLoadFailed ? <Image source={avatarSource} style={styles.avatarImage} resizeMode="cover" onError={() => setProfilePhotoLoadFailed(true)} /> : <Text style={styles.avatarText}>{initials(profile?.name)}</Text>}
+                  </View>
+                  <View style={styles.profileHeadingText}>
+                    <Text style={styles.cardTitle}>{profile?.name || 'Delivery partner'}</Text>
+                    <Text style={styles.body}>{profile?.active ? 'Active account' : 'Account unavailable'} · {profile?.available ? 'Online' : 'Offline'}</Text>
+                    <Text style={styles.muted}>Partner ID · {profile?.id || '—'}</Text>
+                  </View>
+                </View>
+                <View style={styles.buttonRow}>
+                  <Pressable accessibilityRole="button" style={styles.secondary} disabled={profilePhotoBusy} onPress={() => void chooseProfilePhoto()}><Text style={styles.secondaryText}>{avatarSource ? 'Replace photo' : 'Choose photo'}</Text></Pressable>
+                  {selectedProfilePhoto ? <Primary title="Save photo" busy={profilePhotoBusy} onPress={() => void saveProfilePhoto()} /> : null}
+                  {selectedProfilePhoto || profile?.profilePhotoUrl ? <Pressable accessibilityRole="button" style={styles.secondary} disabled={profilePhotoBusy} onPress={() => void removeProfilePhoto()}><Text style={styles.secondaryText}>Remove photo</Text></Pressable> : null}
+                </View>
+                <Text style={styles.hint}>JPG, PNG, or WebP · maximum 5 MB. Your photo is private to your account.</Text>
+              </View>
+              <View style={styles.card}>
+                <Text style={styles.sectionTitle}>Personal information</Text>
+                <Text style={styles.fieldLabel}>Full name *</Text>
+                <TextInput accessibilityLabel="Full name" autoCapitalize="words" maxLength={120} value={profileDraft.name} onChangeText={(value) => setProfileDraft((draft) => ({ ...draft, name: value }))} style={styles.input} />
+                {profileDraft.name && profileErrors.name ? <Text style={styles.fieldError}>{profileErrors.name}</Text> : null}
+                <Text style={styles.fieldLabel}>Phone number *</Text>
+                <TextInput accessibilityLabel="Phone number" keyboardType="phone-pad" value={profileDraft.phone} onChangeText={(value) => setProfileDraft((draft) => ({ ...draft, phone: value }))} style={styles.input} />
+                {profileDraft.phone && profileErrors.phone ? <Text style={styles.fieldError}>{profileErrors.phone}</Text> : null}
+                <Text style={styles.fieldLabel}>Email address</Text>
+                <TextInput accessibilityLabel="Email address (read-only)" value={profile?.email || ''} editable={false} style={[styles.input, styles.readOnlyInput]} />
+                <Text style={styles.hint}>Email is read-only. Contact support if it needs to be changed.</Text>
+              </View>
+              <View style={styles.card}>
+                <Text style={styles.sectionTitle}>Address</Text>
+                <Text style={styles.fieldLabel}>Address line *</Text>
+                <TextInput accessibilityLabel="Address line" autoCapitalize="words" value={profileDraft.addressLine1} onChangeText={(value) => setProfileDraft((draft) => ({ ...draft, addressLine1: value }))} style={styles.input} />
+                {profileDraft.addressLine1 && profileErrors.addressLine1 ? <Text style={styles.fieldError}>{profileErrors.addressLine1}</Text> : null}
+                <Text style={styles.fieldLabel}>Area *</Text>
+                <TextInput accessibilityLabel="Area" autoCapitalize="words" value={profileDraft.area} onChangeText={(value) => setProfileDraft((draft) => ({ ...draft, area: value }))} style={styles.input} />
+                {profileDraft.area && profileErrors.area ? <Text style={styles.fieldError}>{profileErrors.area}</Text> : null}
+                <Text style={styles.fieldLabel}>City *</Text>
+                <TextInput accessibilityLabel="City" autoCapitalize="words" value={profileDraft.city} onChangeText={(value) => setProfileDraft((draft) => ({ ...draft, city: value }))} style={styles.input} />
+                {profileDraft.city && profileErrors.city ? <Text style={styles.fieldError}>{profileErrors.city}</Text> : null}
+                <Text style={styles.fieldLabel}>State *</Text>
+                <TextInput accessibilityLabel="State" autoCapitalize="words" value={profileDraft.state} onChangeText={(value) => setProfileDraft((draft) => ({ ...draft, state: value }))} style={styles.input} />
+                {profileDraft.state && profileErrors.state ? <Text style={styles.fieldError}>{profileErrors.state}</Text> : null}
+                <Text style={styles.fieldLabel}>6-digit PIN code *</Text>
+                <TextInput accessibilityLabel="PIN code" keyboardType="number-pad" maxLength={6} value={profileDraft.postalCode} onChangeText={(value) => setProfileDraft((draft) => ({ ...draft, postalCode: value.replace(/\D/g, '').slice(0, 6) }))} style={styles.input} />
+                {profileDraft.postalCode && profileErrors.postalCode ? <Text style={styles.fieldError}>{profileErrors.postalCode}</Text> : null}
+              </View>
+              <View style={styles.card}>
+                <Text style={styles.sectionTitle}>Delivery details</Text>
+                <Text style={styles.fieldLabel}>Vehicle type *</Text>
+                <View style={styles.choiceRow}>
+                  {profileDraft.vehicleType === 'CYCLE' ? <Text style={styles.hint}>This account has a legacy cycle vehicle. Choose an available vehicle to replace it.</Text> : null}
+                  {([['E-bike', 'E_BIKE'], ['Two-wheeler', 'TWO_WHEELER']] as const).map(([title, value]) => (
+                    <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: profileDraft.vehicleType === value }} style={profileDraft.vehicleType === value ? styles.choiceActive : styles.choice} onPress={() => setProfileDraft((draft) => ({ ...draft, vehicleType: value }))}>
+                      <Text style={profileDraft.vehicleType === value ? styles.choiceTextActive : styles.choiceText}>{title}</Text>
                     </Pressable>
                   ))}
-                  <Pressable style={styles.secondary} onPress={() => setFailureReasonOrderId('')}><Text style={styles.secondaryText}>Cancel</Text></Pressable>
                 </View>
-              )}
-            </>
-          )}
+                <Info label="Availability" value={profile?.available ? 'Online' : 'Offline'} />
+                <Info label="GPS permission" value={locationStatus} />
+                <Pressable style={styles.secondary} onPress={() => void Linking.openSettings()}><Text style={styles.secondaryText}>Location settings</Text></Pressable>
+                <Text style={styles.body}>Location is shared only during an active delivery after you enable tracking.</Text>
+              </View>
+              {!profileValid ? <Text style={styles.hint}>Complete all required profile fields before saving.</Text> : null}
+              <Primary title="Save profile changes" busy={profileUpdateMutation.isPending} disabled={!profileValid} onPress={() => profileUpdateMutation.mutate()} />
+              <Pressable style={styles.secondary} onPress={() => void signOut()}><Text style={styles.secondaryText}>Sign out</Text></Pressable>
+            </>}
 
-          {selected.status === 'FAILED_DELIVERY' && ['PACKAGE_DAMAGED', 'PACKAGE_MISSING'].includes(selected.deliveryAttempts?.[0]?.reason || '') && (
-            <Primary title="Confirm return to pharmacy" busy={statusMutation.isPending} onPress={() => returnDamagedPackage(selected)} />
-          )}
-        </View>
-      )}
-      </>
-      )}
-    </ScrollView>
-    <View style={styles.bottomNav}>
-      {(['home', 'deliveries', 'history', 'earnings', 'support', 'profile'] as const).map((item) => (
-        <Pressable key={item} style={styles.navButton} accessibilityRole="button" accessibilityLabel={`${item === 'earnings' ? 'Earnings' : item === 'support' ? 'Help and support' : item[0].toUpperCase() + item.slice(1)} tab${registrationSetup && item !== 'profile' ? ', locked' : ''}`} accessibilityState={{ selected: tab === item, disabled: registrationSetup && item !== 'profile' }} onPress={() => { setTab(item); setSelectedOrderId(''); }}>
-          <Text style={[styles.navIcon, tab === item && styles.navActive]}>{({ home: '⌂', deliveries: '▣', history: '◷', earnings: '₹', support: '?', profile: '●' })[item]}</Text>
-          <Text style={[styles.navLabel, tab === item && styles.navActive]}>{({ home: 'Home', deliveries: 'Deliveries', history: 'History', earnings: 'Earn', support: 'Help', profile: 'Profile' })[item]}{registrationSetup && item !== 'profile' ? ' 🔒' : ''}</Text>
-        </Pressable>
-      ))}
-    </View>
-  </KeyboardAvoidingView></SafeAreaView>;
+            {/* Selected Order Details */}
+            {selected && (
+              <View style={styles.card}>
+                <View style={styles.sectionHead}>
+                  <View>
+                    <Text style={styles.eyebrow}>DELIVERY DETAILS</Text>
+                    <Text style={styles.sectionTitle}>{selected.publicId}</Text>
+                  </View>
+                  <Pressable onPress={() => { setSelectedOrderId(''); setFailureReasonOrderId(''); setVerificationOrderId(''); setHandoverOrderId(''); }}>
+                    <Text style={styles.link}>Close</Text>
+                  </Pressable>
+                </View>
+                <OrderInfo order={selected} onMaps={openMaps} detailed />
+                {trackingOrderId === selected.id && <View style={styles.trackingActiveNotice} accessibilityRole="text">
+                  <View style={styles.trackingActiveDot} />
+                  <Text style={styles.trackingActiveText}>Location sharing is active for this delivery.</Text>
+                </View>}
+
+                {['APPROVED', 'PREPARING', 'READY'].includes(selected.status) && selected.deliveryAssignments?.[0]?.status === 'ASSIGNED' && (
+                  <>
+                    <Primary title="Accept delivery" busy={assignmentMutation.isPending} onPress={() => decideAssignment(selected, 'accept')} />
+                    <Pressable style={styles.secondary} onPress={() => decideAssignment(selected, 'reject')}>
+                      <Text style={styles.secondaryText}>Decline assignment</Text>
+                    </Pressable>
+                  </>
+                )}
+                {['APPROVED', 'PREPARING'].includes(selected.status) && selected.deliveryAssignments?.[0]?.status === 'ACCEPTED' && (
+                  <Text style={styles.hint}>You accepted this delivery. The pharmacy is preparing the order; pickup actions will be available when it is ready.</Text>
+                )}
+                {selected.status === 'READY' && selected.deliveryAssignments?.[0]?.status === 'ACCEPTED' && (
+                  <Primary title="Confirm arrival at pharmacy" busy={arrivalMutation.isPending} onPress={() => arrivalMutation.mutate(selected)} />
+                )}
+
+                {selected.status === 'READY' && selected.deliveryAssignments?.[0]?.status === 'ARRIVED_AT_PHARMACY' && (
+                  <Primary
+                    title="Inspect & confirm package handover"
+                    busy={pickupMutation.isPending}
+                    onPress={() => {
+                      setHandoverOrderId(selected.id);
+                      setHandoverIntegrityChecked(false);
+                      setHandoverTempInput('');
+                    }}
+                  />
+                )}
+
+                {/* Handover Inspection Box */}
+                {handoverOrderId === selected.id && (
+                  <View style={[styles.card, { borderColor: C.green, borderWidth: 1.5 }]}>
+                    <Text style={styles.eyebrow}>HANDOVER INSPECTION</Text>
+                    <Text style={styles.cardTitle}>Verify package before pickup</Text>
+
+                    {selected.handlingInstructions ? (
+                      <Text style={styles.warning}>Special handling: {selected.handlingInstructions}</Text>
+                    ) : null}
+
+                    {selected.requiresTemperatureControl ? (
+                      <Text style={[styles.body, { color: '#0277bd', fontWeight: '700' }]}>❄ Cold Chain Item · Temperature monitored</Text>
+                    ) : null}
+
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 6 }}>
+                      <Switch
+                        value={handoverIntegrityChecked}
+                        onValueChange={setHandoverIntegrityChecked}
+                        trackColor={{ false: '#d7ded9', true: C.green }}
+                      />
+                      <Text style={[styles.body, { flex: 1, fontWeight: '700' }]}>
+                        Package seal is intact and undamaged
+                      </Text>
+                    </View>
+
+                    {selected.requiresTemperatureControl ? (
+                      <View style={{ gap: 4 }}>
+                        <Text style={styles.fieldLabel}>Handover Temperature (°C)</Text>
+                        <TextInput
+                          value={handoverTempInput}
+                          onChangeText={setHandoverTempInput}
+                          keyboardType="numeric"
+                          placeholder="e.g. 4.0"
+                          style={styles.input}
+                        />
+                      </View>
+                    ) : null}
+
+                    <Primary
+                      title="Confirm handover & start delivery"
+                      busy={pickupMutation.isPending}
+                      onPress={() => {
+                        if (!handoverIntegrityChecked) {
+                          setError('You must confirm package integrity before accepting handover.');
+                          return;
+                        }
+                        let temp: number | undefined;
+                        if (handoverTempInput.trim()) {
+                          const parsed = parseFloat(handoverTempInput);
+                          if (isNaN(parsed) || parsed < -50 || parsed > 50) {
+                            setError('Enter a valid temperature between -50°C and 50°C.');
+                            return;
+                          }
+                          temp = parsed;
+                        }
+                        pickupMutation.mutate({ order: selected, temperature: temp });
+                      }}
+                    />
+                    <Pressable style={styles.secondary} onPress={() => setHandoverOrderId('')}>
+                      <Text style={styles.secondaryText}>Cancel</Text>
+                    </Pressable>
+                  </View>
+                )}
+
+                {selected.status === 'IN_DELIVERY' && (
+                  <>
+                    <Pressable style={[styles.secondary, trackingOrderId === selected.id && styles.trackingActiveButton]} disabled={trackingOrderId === selected.id} onPress={() => startTracking(selected)}>
+                      <Text style={[styles.secondaryText, trackingOrderId === selected.id && styles.trackingActiveText]}>{trackingOrderId === selected.id ? 'Location sharing active' : 'Share location for this delivery'}</Text>
+                    </Pressable>
+                    <Primary title="Enter delivery code" busy={statusMutation.isPending} onPress={() => updateStatus(selected, 'DELIVERED')} />
+                    <Pressable style={styles.secondary} onPress={() => updateStatus(selected, 'FAILED_DELIVERY')}>
+                      <Text style={styles.secondaryText}>Report delivery issue</Text>
+                    </Pressable>
+
+                    {verificationOrderId === selected.id && (
+                      <View>
+                        <Text style={styles.fieldLabel}>Ask the customer for their six-digit delivery code</Text>
+                        <TextInput value={verificationCodeInput} onChangeText={setVerificationCodeInput} keyboardType="number-pad" maxLength={6} accessibilityLabel="Customer delivery code" placeholder="6-digit code" style={styles.input} />
+                        <Primary title="Verify code and complete" busy={statusMutation.isPending} onPress={() => { if (!/^\d{6}$/.test(verificationCodeInput)) { setError('Enter the six-digit customer delivery code.'); return; } statusMutation.mutate({ order: selected, status: 'DELIVERED', verificationCode: verificationCodeInput }); }} />
+                        <Pressable style={styles.secondary} onPress={() => setVerificationOrderId('')}><Text style={styles.secondaryText}>Cancel</Text></Pressable>
+                      </View>
+                    )}
+
+                    {failureReasonOrderId === selected.id && (
+                      <View>
+                        <Text style={styles.fieldLabel}>Select failure reason</Text>
+                        {[
+                          ['Customer unavailable', 'CUSTOMER_UNAVAILABLE'],
+                          ['Incorrect address', 'INCORRECT_ADDRESS'],
+                          ['Customer refused', 'CUSTOMER_REFUSED'],
+                          ['OTP verification failed', 'OTP_FAILURE'],
+                          ['Package damaged', 'PACKAGE_DAMAGED'],
+                          ['Package missing', 'PACKAGE_MISSING'],
+                          ['Other', 'OTHER'],
+                        ].map(([lbl, reason]) => (
+                          <Pressable key={reason} style={styles.secondary} disabled={statusMutation.isPending} onPress={() => { setFailureReasonOrderId(''); statusMutation.mutate({ order: selected, status: 'FAILED_DELIVERY', failureReason: reason }); }}>
+                            <Text style={styles.secondaryText}>{lbl}</Text>
+                          </Pressable>
+                        ))}
+                        <Pressable style={styles.secondary} onPress={() => setFailureReasonOrderId('')}><Text style={styles.secondaryText}>Cancel</Text></Pressable>
+                      </View>
+                    )}
+                  </>
+                )}
+
+                {selected.status === 'FAILED_DELIVERY' && ['PACKAGE_DAMAGED', 'PACKAGE_MISSING'].includes(selected.deliveryAttempts?.[0]?.reason || '') && (
+                  <Primary title="Confirm return to pharmacy" busy={statusMutation.isPending} onPress={() => returnDamagedPackage(selected)} />
+                )}
+              </View>
+            )}
+          </>
+        )}
+      </ScrollView>
+      <View style={[styles.bottomNav, styles.bottomNavAccessible]}>
+        {(['home', 'deliveries', 'history', 'earnings', 'support', 'profile'] as const).map((item) => (
+          <Pressable key={item} style={[styles.navButton, styles.navButtonAccessible]} accessibilityRole="button" accessibilityLabel={`${item === 'earnings' ? 'Earnings' : item === 'support' ? 'Help and support' : item[0].toUpperCase() + item.slice(1)} tab${registrationSetup && item !== 'profile' ? ', locked' : ''}`} accessibilityState={{ selected: tab === item, disabled: registrationSetup && item !== 'profile' }} onPress={() => { setTab(item); setSelectedOrderId(''); }}>
+            <Text style={[styles.navIcon, styles.navIconAccessible, tab === item && styles.navActive]}>{({ home: '⌂', deliveries: '▣', history: '◷', earnings: '₹', support: '?', profile: '●' })[item]}</Text>
+            <Text style={[styles.navLabel, styles.navLabelAccessible, tab === item && styles.navActive]}>{({ home: 'Home', deliveries: 'Deliveries', history: 'History', earnings: 'Earn', support: 'Help', profile: 'Profile' })[item]}{registrationSetup && item !== 'profile' ? ' 🔒' : ''}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </KeyboardAvoidingView></SafeAreaView>;
 }
 
 const C = { green: '#176447', dark: '#0f4430', soft: '#e8f5ed', ink: '#182c28', muted: '#78877f', border: '#e5ece7', bg: '#f5f8f5' };
@@ -1373,7 +1476,7 @@ function OrderInfo({ order, onMaps, detailed = false }: { order: Order; onMaps: 
   </>;
 }
 
-function OrderCard({ order, onMaps, onStatus, onPickup, onDecision, onTrack, onDetails, busy, history = false }: { order: Order; onMaps: (address: string) => void; onStatus: (order: Order, status: 'IN_DELIVERY' | 'DELIVERED' | 'FAILED_DELIVERY') => void; onPickup: (order: Order) => void; onDecision: (order: Order, decision: 'accept' | 'reject') => void; onTrack: (order: Order) => void; onDetails: () => void; busy: boolean; history?: boolean }) {
+function OrderCard({ order, onMaps, onStatus, onPickup, onDecision, onTrack, onDetails, busy, history = false, tracking = false }: { order: Order; onMaps: (address: string) => void; onStatus: (order: Order, status: 'IN_DELIVERY' | 'DELIVERED' | 'FAILED_DELIVERY') => void; onPickup: (order: Order) => void; onDecision: (order: Order, decision: 'accept' | 'reject') => void; onTrack: (order: Order) => void; onDetails: () => void; busy: boolean; history?: boolean; tracking?: boolean }) {
   const pickup = order.pharmacyAssignments?.[0]?.pharmacy;
   const dropoff = [order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ');
   const pickupAddress = [pickup?.name, pickup?.addressLine1, pickup?.area, pickup?.city, pickup?.state, pickup?.postalCode].filter(Boolean).join(', ');
@@ -1415,10 +1518,10 @@ function OrderCard({ order, onMaps, onStatus, onPickup, onDecision, onTrack, onD
       )}
       {!history && order.status === 'IN_DELIVERY' && (
         <>
-          <Pressable style={styles.secondary} onPress={() => onTrack(order)}>
-            <Text style={styles.secondaryText}>Share location</Text>
+          <Pressable style={[styles.secondary, tracking && styles.trackingActiveButton]} disabled={tracking} onPress={() => onTrack(order)}>
+            <Text style={[styles.secondaryText, tracking && styles.trackingActiveText]}>{tracking ? 'Location sharing active' : 'Share location'}</Text>
           </Pressable>
-          <Primary title="Confirm delivery" busy={busy} onPress={() => onStatus(order, 'DELIVERED')} />
+          <Primary title="Enter delivery code" busy={busy} onPress={() => onStatus(order, 'DELIVERED')} />
         </>
       )}
     </View>
@@ -1429,13 +1532,33 @@ const styles = StyleSheet.create({
   safe: { flex: 1, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0, backgroundColor: '#fff' }, app: { flex: 1, backgroundColor: C.bg }, splash: { flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center', padding: 24 }, splashImage: { width: 190, height: 150 }, splashLoader: { position: 'absolute', bottom: 48, alignItems: 'center', gap: 8 }, brand: { marginTop: 11, color: C.green, fontSize: 31, fontWeight: '900', letterSpacing: 3 }, tagline: { marginTop: 4, color: '#5e7569', fontSize: 13, fontWeight: '600' },
   auth: { flex: 1, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0, backgroundColor: C.bg }, keyboardContainer: { flex: 1 }, authContent: { width: '100%', maxWidth: 480, alignSelf: 'center', flexGrow: 1, justifyContent: 'flex-start', paddingHorizontal: 24, paddingTop: 30, paddingBottom: 36, gap: 12 }, authLogo: { alignSelf: 'center', width: 92, height: 82, marginBottom: 5 }, eyebrow: { color: C.green, fontSize: 9, fontWeight: '800', letterSpacing: 1.35 }, authEyebrow: { alignSelf: 'stretch', textAlign: 'center' }, authTitle: { color: C.ink, textAlign: 'center', fontSize: 26, fontWeight: '800' }, authSubtitle: { marginTop: -7, marginBottom: 10, color: C.muted, textAlign: 'center', fontSize: 12 }, fieldLabel: { color: '#52675b', fontSize: 11, fontWeight: '700' }, input: { minHeight: 46, paddingHorizontal: 12, borderWidth: 1, borderColor: '#dce6df', borderRadius: 8, backgroundColor: '#fff', color: C.ink }, authFoot: { marginTop: 4, color: '#8b978f', textAlign: 'center', fontSize: 10 }, authSwitch: { alignItems: 'center', gap: 7, marginTop: 4 }, authSwitchPrompt: { color: C.muted, fontSize: 10 }, authSwitchButton: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 18, borderWidth: 1, borderColor: C.green, borderRadius: 8, backgroundColor: C.soft }, authSwitchAction: { color: C.green, fontSize: 11, fontWeight: '800' },
   topbar: { height: 58, paddingHorizontal: 17, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#fff', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: C.border }, brandSmall: { flexDirection: 'row', alignItems: 'center', gap: 9 }, logoTile: { width: 39, height: 39, borderRadius: 10, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' }, topLogo: { width: 40, height: 40 }, brandSmallText: { color: C.ink, fontSize: 16, fontWeight: '900', letterSpacing: .1 }, brandSmallSub: { marginTop: 2, color: '#829188', fontSize: 7, fontWeight: '800', letterSpacing: 1.15 }, topActions: { flexDirection: 'row', alignItems: 'center', gap: 10 }, notificationBell: { position: 'relative', width: 36, height: 36, borderRadius: 18, backgroundColor: '#fff', borderWidth: 1, borderColor: '#dce6df', alignItems: 'center', justifyContent: 'center' }, notificationBellActive: { backgroundColor: C.soft, borderColor: C.green }, bellIcon: { fontSize: 16, color: '#607168' }, bellIconActive: { color: C.green }, notificationDot: { position: 'absolute', top: -3, right: -3, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: '#e74c3c', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 }, notificationDotText: { color: '#fff', fontSize: 8, fontWeight: '800', lineHeight: 10 }, avatar: { width: 36, height: 36, borderRadius: 20, backgroundColor: C.soft, borderWidth: 1, borderColor: '#d9ebdf', alignItems: 'center', justifyContent: 'center' }, avatarActive: { backgroundColor: C.green, borderColor: C.green }, avatarText: { color: C.green, fontWeight: '800', fontSize: 13 }, avatarTextActive: { color: '#fff' }, content: { paddingHorizontal: 16, paddingTop: 13, paddingBottom: 25, gap: 13 }, headingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, earningsHeading: { flex: 1, gap: 2 }, title: { marginTop: 4, color: C.ink, fontSize: 24, fontWeight: '800' }, subtitle: { marginTop: 4, color: C.muted, fontSize: 11, lineHeight: 17 }, refresh: { width: 38, height: 38, borderRadius: 9, backgroundColor: '#fff', borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center' }, link: { color: C.green, fontSize: 11, fontWeight: '700' },
+  offlineBadge: { minHeight: 30, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, borderRadius: 15, backgroundColor: '#fbefee' },
+  offlineDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#c16b5b' },
+  offlineBadgeText: { color: '#9c4944', fontSize: 10, fontWeight: '700' },
+  offlineNotice: { gap: 4, padding: 12, borderWidth: 1, borderColor: '#f0d7a4', borderRadius: 9, backgroundColor: '#fff8e6' },
+  offlineNoticeTitle: { color: '#72591d', fontSize: 12, fontWeight: '800' },
+  offlineNoticeText: { color: '#72591d', fontSize: 11, lineHeight: 16 },
+  trackingActiveNotice: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 11, borderRadius: 8, backgroundColor: C.soft },
+  trackingActiveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#70b94b' },
+  trackingActiveButton: { backgroundColor: C.soft, borderColor: '#cde3d5' },
+  trackingActiveText: { color: C.green, fontSize: 11, fontWeight: '700' },
+  earningsNotEnabled: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 16, borderWidth: 1, borderColor: C.border, borderRadius: 12, backgroundColor: '#fff' },
+  earningsNotEnabledCopy: { flex: 1, alignItems: 'flex-start', gap: 8 },
   notificationMenu: { marginHorizontal: 10, paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.border, backgroundColor: '#fff', elevation: 4 },
   notificationMenuHeader: { paddingBottom: 8, borderBottomWidth: 1, borderColor: C.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   notificationPreview: { paddingVertical: 9, borderBottomWidth: 1, borderColor: '#edf1ee', flexDirection: 'row', alignItems: 'center', gap: 8 },
   notificationPreviewContent: { flex: 1, gap: 4 },
   notificationReadButton: { minHeight: 36, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
+  notificationPreviewUnread: { paddingLeft: 8, borderLeftWidth: 3, borderLeftColor: C.green, backgroundColor: '#f7fbf8' },
   notificationMenuEmpty: { minHeight: 65, alignItems: 'center', justifyContent: 'center' },
   notificationMore: { minHeight: 40, marginTop: 8, borderWidth: 1, borderColor: C.border, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  notificationClear: { minHeight: 44, marginTop: 8, paddingHorizontal: 10, borderWidth: 1, borderColor: C.border, borderRadius: 8, backgroundColor: '#f7faf8', alignItems: 'center', justifyContent: 'center' },
+  notificationPageHeading: { flexDirection: 'column', alignItems: 'stretch', gap: 8 },
+  notificationPageActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 },
+  notificationCardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  notificationUnread: { borderLeftWidth: 4, borderLeftColor: C.green, backgroundColor: '#fbfdfb' },
+  notificationReadState: { color: C.muted, fontSize: 9, fontWeight: '700' },
+  notificationUnreadState: { color: C.green },
   supportForm: { gap: 10, padding: 14, borderWidth: 1, borderColor: C.border, borderRadius: 10, backgroundColor: '#fff' },
   supportSelect: { minHeight: 44, paddingHorizontal: 12, borderWidth: 1, borderColor: '#dce6df', borderRadius: 8, backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   supportSelectText: { color: '#34493d', fontSize: 11 },
@@ -1449,8 +1572,22 @@ const styles = StyleSheet.create({
   supportResponseLabel: { color: C.green, fontSize: 10, fontWeight: '700' },
   earningsUnavailable: { minHeight: 180, padding: 22, borderWidth: 1, borderColor: C.border, borderRadius: 10, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', gap: 10 },
   earningsEmptyIcon: { width: 38, height: 38, borderRadius: 19, overflow: 'hidden', backgroundColor: C.soft, color: C.green, textAlign: 'center', textAlignVertical: 'center', fontSize: 18, fontWeight: '700' },
-  availability: { minHeight: 63, paddingHorizontal: 13, paddingVertical: 10, borderWidth: 1, borderColor: C.border, borderRadius: 10, backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, availabilityLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 }, dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#bdc7c0' }, dotOnline: { backgroundColor: '#70b94b' }, availabilityTitle: { color: C.ink, fontSize: 12, fontWeight: '700' }, availabilityText: { marginTop: 3, color: C.muted, fontSize: 9 }, statGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, stat: { width: '48%', minHeight: 81, padding: 11, borderWidth: 1, borderColor: C.border, borderRadius: 9, backgroundColor: '#fff' }, statValue: { color: C.ink, fontSize: 21, fontWeight: '800' }, statLabel: { marginTop: 4, color: C.muted, fontSize: 9 }, sectionHead: { marginTop: 6, marginBottom: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, sectionTitle: { marginTop: 4, color: C.ink, fontSize: 16, fontWeight: '700' },
-  card: { gap: 10, padding: 14, borderWidth: 1, borderColor: C.border, borderRadius: 11, backgroundColor: '#fff' }, cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }, cardTitle: { color: C.ink, fontSize: 13, fontWeight: '700' }, body: { color: '#687a70', fontSize: 10, lineHeight: 16 }, status: { paddingHorizontal: 9, paddingVertical: 5, borderRadius: 15, backgroundColor: C.soft, color: C.green, fontSize: 9, fontWeight: '700' }, route: { flexDirection: 'row', gap: 10, paddingTop: 5 }, routeDot: { width: 21, height: 21, borderRadius: 11, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' }, routeNumber: { color: C.green, fontSize: 9, fontWeight: '800' }, routeInfo: { flex: 1, gap: 4 }, routeLabel: { color: '#94a199', fontSize: 8, fontWeight: '800', letterSpacing: 1 }, buttonRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, primary: { minHeight: 42, paddingHorizontal: 13, paddingVertical: 11, borderRadius: 8, backgroundColor: C.green, alignItems: 'center', justifyContent: 'center' }, primaryText: { color: '#fff', fontSize: 10, fontWeight: '700', textAlign: 'center' }, disabled: { opacity: .55 }, secondary: { minHeight: 38, paddingHorizontal: 11, paddingVertical: 9, borderWidth: 1, borderColor: '#dce6df', borderRadius: 8, alignItems: 'center', justifyContent: 'center' }, secondaryText: { color: '#365548', fontSize: 10, fontWeight: '700' },
+  dashboardHero: { gap: 8, padding: 15, borderWidth: 1, borderColor: '#dcebe1', borderRadius: 13, backgroundColor: '#f4faf5' },
+  headerActionAccessible: { width: 44, height: 44 },
+  refreshAccessible: { width: 44, height: 44 },
+  bottomNavAccessible: { minHeight: 64, paddingTop: 7, paddingBottom: 6 },
+  navButtonAccessible: { minHeight: 48, justifyContent: 'center', gap: 3 },
+  navIconAccessible: { fontSize: 20 },
+  navLabelAccessible: { fontSize: 9 },
+  dashboardWelcome: { flex: 1, minWidth: 0 },
+  dashboardDate: { color: '#5e7569', fontSize: 11, fontWeight: '700' },
+  availabilityOnline: { borderColor: '#d6e8dc', backgroundColor: '#f7fbf8' },
+  availabilityCopy: { flex: 1, minWidth: 0 },
+  offerCount: { paddingHorizontal: 9, paddingVertical: 6, borderRadius: 15, backgroundColor: C.soft, color: C.green, fontSize: 10, fontWeight: '700' },
+  loadingInline: { minHeight: 72, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 },
+  offerEmpty: { minHeight: 86, justifyContent: 'center', gap: 5 },
+  availability: { minHeight: 68, paddingHorizontal: 13, paddingVertical: 12, borderWidth: 1, borderColor: C.border, borderRadius: 10, backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, availabilityLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingRight: 8 }, dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#bdc7c0' }, dotOnline: { backgroundColor: '#70b94b' }, availabilityTitle: { color: C.ink, fontSize: 13, fontWeight: '700' }, availabilityText: { marginTop: 3, color: C.muted, fontSize: 11, lineHeight: 16 }, statGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, stat: { width: '48%', minHeight: 88, padding: 12, borderWidth: 1, borderColor: C.border, borderRadius: 10, backgroundColor: '#fff' }, statValue: { color: C.ink, fontSize: 23, fontWeight: '800' }, statLabel: { marginTop: 4, color: C.muted, fontSize: 10, lineHeight: 15 }, sectionHead: { marginTop: 6, marginBottom: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, sectionTitle: { marginTop: 4, color: C.ink, fontSize: 16, fontWeight: '700' },
+  card: { gap: 10, padding: 14, borderWidth: 1, borderColor: C.border, borderRadius: 11, backgroundColor: '#fff' }, cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }, cardTitle: { color: C.ink, fontSize: 14, fontWeight: '700' }, body: { color: '#687a70', fontSize: 11, lineHeight: 17 }, status: { paddingHorizontal: 9, paddingVertical: 5, borderRadius: 15, backgroundColor: C.soft, color: C.green, fontSize: 10, fontWeight: '700' }, route: { flexDirection: 'row', gap: 10, paddingTop: 5 }, routeDot: { width: 21, height: 21, borderRadius: 11, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' }, routeNumber: { color: C.green, fontSize: 9, fontWeight: '800' }, routeInfo: { flex: 1, gap: 4 }, routeLabel: { color: '#94a199', fontSize: 8, fontWeight: '800', letterSpacing: 1 }, buttonRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, primary: { minHeight: 44, paddingHorizontal: 13, paddingVertical: 11, borderRadius: 8, backgroundColor: C.green, alignItems: 'center', justifyContent: 'center' }, primaryText: { color: '#fff', fontSize: 11, fontWeight: '700', textAlign: 'center' }, disabled: { opacity: .55 }, secondary: { minHeight: 44, paddingHorizontal: 11, paddingVertical: 9, borderWidth: 1, borderColor: '#dce6df', borderRadius: 8, alignItems: 'center', justifyContent: 'center' }, secondaryText: { color: '#365548', fontSize: 11, fontWeight: '700' },
   filterRow: { flexDirection: 'row', gap: 7 }, filter: { paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderColor: '#dce6df', borderRadius: 20, backgroundColor: '#fff' }, filterActive: { paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderColor: C.green, borderRadius: 20, backgroundColor: C.green }, filterText: { color: '#617269', fontSize: 9, fontWeight: '600' }, filterTextActive: { color: '#fff', fontSize: 9, fontWeight: '700' }, empty: { minHeight: 170, padding: 19, borderWidth: 1, borderColor: C.border, borderRadius: 10, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', gap: 9 }, emptyIcon: { color: C.green, fontSize: 21 }, bottomGap: { marginBottom: 5 },
   profileHead: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 13, borderBottomWidth: 1, borderColor: '#edf1ee' }, avatarLarge: { width: 52, height: 52, borderRadius: 26 }, info: { paddingVertical: 10, borderBottomWidth: 1, borderColor: '#f0f3f1', flexDirection: 'row', justifyContent: 'space-between', gap: 8 }, infoLabel: { color: '#859189', fontSize: 10 }, infoValue: { flexShrink: 1, color: '#34493d', fontSize: 10, fontWeight: '600', textAlign: 'right' }, warning: { padding: 11, borderRadius: 8, backgroundColor: '#fff5d8', color: '#72591d', fontSize: 10, lineHeight: 16 }, error: { padding: 11, borderRadius: 8, backgroundColor: '#fbefee', color: '#9c4944', fontSize: 10, lineHeight: 16 }, success: { padding: 11, borderRadius: 8, backgroundColor: '#edf7f0', color: C.green, fontSize: 10 }, muted: { color: C.muted, fontSize: 10 }, bottomNav: { minHeight: 59, paddingHorizontal: 3, paddingTop: 6, paddingBottom: 4, borderTopWidth: 1, borderColor: C.border, backgroundColor: '#fff', flexDirection: 'row', justifyContent: 'space-around' }, navButton: { minWidth: 0, flex: 1, alignItems: 'center', gap: 2 }, navIcon: { color: '#829087', fontSize: 18 }, navLabel: { color: '#829087', fontSize: 7 }, navActive: { color: C.green, fontWeight: '800' },
   registrationForm: { gap: 8 }, passwordInputRow: { minHeight: 46, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#dce6df', borderRadius: 8, backgroundColor: '#fff' }, passwordInput: { flex: 1, minHeight: 44, paddingHorizontal: 12, borderWidth: 0, borderRadius: 8, backgroundColor: 'transparent' }, passwordToggle: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 }, fieldError: { color: '#9c4944', fontSize: 10 }, passwordFeedback: { minHeight: 12, lineHeight: 12 }, passwordFeedbackEmpty: { color: 'transparent' }, passwordHint: { minHeight: 12, color: C.muted, fontSize: 10, lineHeight: 12 }, fieldSuccess: { color: C.green, fontSize: 10 }, hint: { color: C.muted, fontSize: 10, lineHeight: 15 }, choiceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 }, choice: { paddingHorizontal: 10, paddingVertical: 8, borderWidth: 1, borderColor: '#dce6df', borderRadius: 20, backgroundColor: '#fff' }, choiceActive: { paddingHorizontal: 10, paddingVertical: 8, borderWidth: 1, borderColor: C.green, borderRadius: 20, backgroundColor: C.green }, choiceText: { color: '#617269', fontSize: 9, fontWeight: '600' }, choiceTextActive: { color: '#fff', fontSize: 9, fontWeight: '700' }, ageConfirmation: { minHeight: 42, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderWidth: 1, borderColor: C.border, borderRadius: 8, backgroundColor: C.bg }, checkbox: { width: 18, height: 18, borderWidth: 1, borderColor: '#9aa79f', borderRadius: 4, backgroundColor: '#fff' }, checkboxChecked: { width: 18, height: 18, borderWidth: 1, borderColor: C.green, borderRadius: 4, backgroundColor: C.green }, readOnlyInput: { backgroundColor: '#f5f8f5', color: C.muted }, avatarImage: { width: '100%', height: '100%', borderRadius: 26 }, profileHeadingText: { flex: 1, gap: 2 },

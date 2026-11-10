@@ -1,4 +1,4 @@
-import { Injectable, Logger, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable, Logger, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Prisma, PrismaClient } from '@prisma/client';
 import * as nodemailer from 'nodemailer';
@@ -35,16 +35,30 @@ export class PartnerMessagingService {
   async sendEmailOtp(email: string, purpose: VerificationPurpose) {
     const normalizedEmail = email.trim().toLowerCase();
     const otp = randomInt(0, 1_000_000).toString().padStart(6, '0');
-    await this.db.$executeRaw(Prisma.sql`
-      DELETE FROM "EmailVerification"
-      WHERE ("email" = ${normalizedEmail} AND "purpose" = ${purpose})
-        OR "expiresAt" < NOW() - INTERVAL '1 day'
-        OR ("usedAt" IS NOT NULL AND "usedAt" < NOW() - INTERVAL '1 day')
-    `);
-    await this.db.$executeRaw(Prisma.sql`
-      INSERT INTO "EmailVerification" ("id", "email", "purpose", "tokenHash", "expiresAt")
-      VALUES (${randomUUID()}, ${normalizedEmail}, ${purpose}, ${this.hashOtp(otp)}, NOW() + INTERVAL '5 minutes')
-    `);
+    await this.db.$transaction(async (tx) => {
+      await tx.$queryRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtext(${normalizedEmail}), hashtext(${purpose}))`);
+      const rows = await tx.$queryRaw<Array<{ count: bigint }>>(Prisma.sql`
+        SELECT COUNT(*)::bigint AS count FROM "EmailVerification"
+        WHERE "email" = ${normalizedEmail} AND "purpose" = ${purpose}
+          AND "createdAt" > NOW() - INTERVAL '15 minutes'
+      `);
+      if (Number(rows[0]?.count || 0) >= 3) {
+        throw new HttpException('Too many verification emails were requested. Try again in 15 minutes.', HttpStatus.TOO_MANY_REQUESTS);
+      }
+      await tx.$executeRaw(Prisma.sql`
+        DELETE FROM "EmailVerification"
+        WHERE "expiresAt" < NOW() - INTERVAL '1 day'
+          OR ("usedAt" IS NOT NULL AND "usedAt" < NOW() - INTERVAL '1 day')
+      `);
+      await tx.$executeRaw(Prisma.sql`
+        UPDATE "EmailVerification" SET "usedAt" = NOW()
+        WHERE "email" = ${normalizedEmail} AND "purpose" = ${purpose} AND "usedAt" IS NULL
+      `);
+      await tx.$executeRaw(Prisma.sql`
+        INSERT INTO "EmailVerification" ("id", "email", "purpose", "tokenHash", "expiresAt")
+        VALUES (${randomUUID()}, ${normalizedEmail}, ${purpose}, ${this.hashOtp(otp)}, NOW() + INTERVAL '5 minutes')
+      `);
+    });
 
     if (!this.isSmtpConfigured()) {
       if (process.env.NODE_ENV === 'production') {

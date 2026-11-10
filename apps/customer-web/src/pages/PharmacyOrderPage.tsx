@@ -337,7 +337,6 @@ export const PharmacyOrderPage: React.FC<PharmacyOrderPageProps> = ({
                   isExpress={isExpress}
                   onSelect={() => handlePharmacySelect(pharm)}
                   onUploadRx={() => handleUploadRxClick(pharm)}
-                  onChooseMedicines={() => onNavigate && onNavigate('medicines')}
                 />
               );
             })}

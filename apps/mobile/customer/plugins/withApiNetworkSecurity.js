@@ -17,6 +17,11 @@ function withApiNetworkSecurity(config, { apiUrl }) {
   if (protocol !== 'http:' && protocol !== 'https:') {
     throw new Error(`Unsupported API URL protocol: ${protocol}`);
   }
+  const isLocalDevelopmentHost = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '10.0.2.2' || /^10\./.test(hostname) || /^192\.168\./.test(hostname) || /^172\.(1[6-9]|2\d|3[01])\./.test(hostname);
+  const isProductionBuild = process.env.NODE_ENV === 'production' || process.env.EAS_BUILD_PROFILE === 'production' || process.env.APP_VARIANT === 'production';
+  if (protocol === 'http:' && (isProductionBuild || !isLocalDevelopmentHost)) {
+    throw new Error('The customer app requires HTTPS for production and non-local API endpoints.');
+  }
 
   config = withAndroidManifest(config, (modConfig) => {
     const application = modConfig.modResults.manifest.application?.[0];

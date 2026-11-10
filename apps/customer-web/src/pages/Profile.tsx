@@ -6,6 +6,8 @@ import {
   Check,
   Plus,
   Trash2,
+  Sun,
+  Moon,
 } from '../components/Icons';
 
 export interface ProfileProps {
@@ -18,13 +20,15 @@ export interface ProfileProps {
   busy?: boolean;
   onChangeName: (val: string) => void;
   onChangePhone: (val: string) => void;
-  onUploadAvatar?: (url: string) => void;
+  onUploadAvatar?: (url: string, file?: File) => void;
   onSaveProfile: () => void;
   onLogout: () => void;
   onOpenAddAddressModal: () => void;
   onSelectAddress?: (address: Address) => void;
   onSetDefaultAddress?: (address: Address) => void;
   onDeleteAddress?: (addressId: string) => void;
+  theme?: 'light' | 'dark';
+  onToggleTheme?: () => void;
 }
 
 export const Profile: React.FC<ProfileProps> = ({
@@ -44,8 +48,15 @@ export const Profile: React.FC<ProfileProps> = ({
   onSelectAddress,
   onSetDefaultAddress,
   onDeleteAddress,
+  theme = 'light',
+  onToggleTheme,
 }) => {
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const [imgError, setImgError] = React.useState(false);
+
+  React.useEffect(() => {
+    setImgError(false);
+  }, [avatarUrl]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -53,7 +64,8 @@ export const Profile: React.FC<ProfileProps> = ({
       const reader = new FileReader();
       reader.onload = () => {
         if (typeof reader.result === 'string') {
-          onUploadAvatar(reader.result);
+          setImgError(false);
+          onUploadAvatar(reader.result, file);
         }
       };
       reader.readAsDataURL(file);
@@ -72,7 +84,7 @@ export const Profile: React.FC<ProfileProps> = ({
       </div>
 
       {/* 1. PERSONAL INFORMATION & CONTACT CREDENTIALS */}
-      <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 24 }}>
+      <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 24 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 18, marginBottom: 20 }}>
           <div style={{ position: 'relative' }}>
             <div
@@ -81,7 +93,7 @@ export const Profile: React.FC<ProfileProps> = ({
                 height: 68,
                 borderRadius: '50%',
                 backgroundColor: 'var(--color-primary)',
-                color: '#fff',
+                color: 'var(--color-card)',
                 fontSize: 26,
                 fontWeight: 600,
                 display: 'flex',
@@ -89,11 +101,16 @@ export const Profile: React.FC<ProfileProps> = ({
                 justifyContent: 'center',
                 overflow: 'hidden',
                 boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
-                border: '2px solid #E5E7EB',
+                border: '2px solid var(--color-border)',
               }}
             >
-              {avatarUrl ? (
-                <img src={avatarUrl} alt={name || 'User'} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              {avatarUrl && !imgError ? (
+                <img
+                  src={avatarUrl}
+                  alt=""
+                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  onError={() => setImgError(true)}
+                />
               ) : (
                 name ? name.charAt(0).toUpperCase() : 'U'
               )}
@@ -188,7 +205,7 @@ export const Profile: React.FC<ProfileProps> = ({
       </div>
 
       {/* 2. DELIVERY ADDRESSES SECTION */}
-      <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 24 }}>
+      <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 24 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 18 }}>
           <div>
             <h3 style={{ margin: '0 0 4px', fontSize: 17, fontWeight: 600, color: 'var(--color-text)' }}>
@@ -210,12 +227,12 @@ export const Profile: React.FC<ProfileProps> = ({
         </div>
 
         {savedAddresses.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '36px 16px', background: '#f9fbf9', borderRadius: 12, border: '1px dashed #D9E2DC' }}>
-            <div style={{ width: 48, height: 48, borderRadius: '50%', background: '#EBF5EE', color: '#146C43', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px' }}>
+          <div className="empty-state-card empty-state-card-dashed">
+            <div className="empty-state-icon empty-state-icon-sm">
               <MapPin size={24} />
             </div>
-            <strong style={{ display: 'block', margin: '0 0 6px', fontSize: 15, color: '#202824' }}>No Addresses Saved</strong>
-            <p style={{ margin: '0 auto 16px', maxWidth: 400, fontSize: 13, color: '#66716B' }}>
+            <strong className="empty-state-title" style={{ display: 'block', margin: '0 0 6px', fontSize: 15 }}>No Addresses Saved</strong>
+            <p className="empty-state-desc" style={{ margin: '0 auto 16px', maxWidth: 400, fontSize: 13 }}>
               Add your home, office, or parents address to enable express doorstep delivery from verified local pharmacies.
             </p>
             <button
@@ -237,7 +254,7 @@ export const Profile: React.FC<ProfileProps> = ({
                 <div
                   key={addr.id}
                   style={{
-                    backgroundColor: '#ffffff',
+                    backgroundColor: 'var(--color-card)',
                     border: isCurrent ? '2px solid var(--color-primary)' : '1px solid var(--color-border)',
                     borderRadius: 12,
                     padding: 16,
@@ -324,9 +341,9 @@ export const Profile: React.FC<ProfileProps> = ({
                         title="Remove Address"
                         style={{
                           padding: '5px 8px',
-                          border: '1px solid #fee2e2',
+                          border: '1px solid var(--color-danger-border)',
                           borderRadius: 6,
-                          background: '#fff5f5',
+                          background: 'var(--color-danger-light)',
                           color: 'var(--color-danger)',
                           cursor: 'pointer',
                           display: 'flex',
@@ -346,8 +363,31 @@ export const Profile: React.FC<ProfileProps> = ({
         )}
       </div>
 
-      {/* 3. ACCOUNT SECURITY / DANGER ZONE */}
-      <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      
+      {/* 3. APPEARANCE & THEME PREFERENCE */}
+      <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 22, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14 }}>
+        <div>
+          <strong style={{ fontSize: 14, color: 'var(--color-text-primary)' }}>Appearance &amp; Theme</strong>
+          <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 2 }}>
+            Switch between light and dark visual themes.
+          </div>
+        </div>
+        {onToggleTheme && (
+          <button
+            type="button"
+            className="btn-outline"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '8px 16px', fontWeight: 600, fontSize: 13, cursor: 'pointer' }}
+            onClick={onToggleTheme}
+            title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+          >
+            {theme === 'dark' ? <Sun size={15} className="theme-toggle-sun" /> : <Moon size={15} className="theme-toggle-moon" />}
+            <span>{theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}</span>
+          </button>
+        )}
+      </div>
+
+      {/* 4. ACCOUNT SECURITY / DANGER ZONE */}
+      <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
           <strong style={{ fontSize: 14, color: 'var(--color-danger)' }}>Sign Out of Account</strong>
           <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>Sign out on this device.</div>

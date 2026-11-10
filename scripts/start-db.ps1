@@ -48,7 +48,12 @@ $status = & "$binDir\pg_ctl.exe" status -D "$dataDir" 2>&1
 if ($status -like "*server is running*") {
     Write-Host "PostgreSQL is already running."
 } else {
+    $orphans = Get-Process -Name "postgres" -ErrorAction SilentlyContinue
+    if ($orphans) {
+        Write-Host "Cleaning up orphaned PostgreSQL processes..."
+        $orphans | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Milliseconds 500
+    }
     Write-Host "Starting PostgreSQL..."
     & "$binDir\pg_ctl.exe" start -D "$dataDir" -l "$logFile" -w
 }
-

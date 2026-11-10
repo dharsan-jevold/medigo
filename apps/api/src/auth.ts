@@ -2,6 +2,7 @@ import { CanActivate, ExecutionContext, Injectable, SetMetadata, UnauthorizedExc
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { Request } from 'express';
+import { createHash } from 'node:crypto';
 import { PrismaService } from './prisma.service';
 export type Principal = { sub:string; role:'ADMIN'|'PHARMACY'|'DELIVERY'|'CUSTOMER'; pharmacyId?:string; customerId?:string; deliveryPartnerId?:string; registrationSetup?:boolean };
 export const Public=()=>SetMetadata('public',true);
@@ -27,8 +28,9 @@ export class JwtGuard implements CanActivate {
     if(user?.role!=='DELIVERY'||user.registration?.role!=='DELIVERY'||!['PENDING','APPROVED','REJECTED'].includes(status||'')||user.active!==(status==='APPROVED'))throw new UnauthorizedException('Invalid or expired session');
    }else{
     if(registrationSetupOnly)throw new ForbiddenException('This route is only available while completing your delivery partner profile.');
-    const user=await this.db.user.findUnique({where:{id:claims.sub},select:{active:true,role:true,deliveryPartnerId:true,deliveryPartner:{select:{active:true}}}});
-    if(!user?.active||user.role!==claims.role||(claims.role==='DELIVERY'&&(!user.deliveryPartnerId||user.deliveryPartnerId!==claims.deliveryPartnerId||!user.deliveryPartner?.active)))throw new UnauthorizedException('Invalid or expired session');
+    const user=await this.db.user.findUnique({where:{id:claims.sub},select:{active:true,role:true,passwordHash:true,deliveryPartnerId:true,deliveryPartner:{select:{active:true}}}});
+    const passwordVersion=user?createHash('sha256').update(user.passwordHash).digest('hex'):null;
+    if(!user?.active||user.role!==claims.role||claims.pwdv!==passwordVersion||(claims.role==='DELIVERY'&&(!user.deliveryPartnerId||user.deliveryPartnerId!==claims.deliveryPartnerId||!user.deliveryPartner?.active)))throw new UnauthorizedException('Invalid or expired session');
    }
    (req as any).user=claims;
   }catch(error){if(error instanceof UnauthorizedException||error instanceof ForbiddenException)throw error;throw new UnauthorizedException('Invalid or expired session');}

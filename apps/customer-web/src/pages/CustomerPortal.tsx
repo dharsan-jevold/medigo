@@ -1,14 +1,21 @@
 import React, { useEffect, useState, useMemo, useCallback, useRef, type FormEvent } from 'react';
 import '../customer.css';
-import type {
-  Session,
-  Medicine,
-  Pharmacy,
-  Address,
-  Order,
-  CustomerNotification,
-  CartItem,
-  NavItem,
+import Dock, { type DockItemData } from '../components/Dock';
+import {
+  type Session,
+  type Medicine,
+  type Pharmacy,
+  type Address,
+  type Order,
+  type CustomerNotification,
+  type CartItem,
+  type NavItem,
+  formatRequiredStatus,
+  hasAdminFinalQuotation,
+  isAwaitingCustomerQuotationReview,
+  isPaymentConfirmed,
+  needsCustomerPayment,
+  isOrderTrackable,
 } from '../types';
 import {
   CATEGORIES,
@@ -26,14 +33,11 @@ import {
 import {
   House,
   Building2,
-  Pill,
   FileUp,
   ClipboardList,
   Package,
   MapPin,
-  CreditCard,
   Bell,
-  MessageCircle,
   Settings,
   UserRound,
   LogOut,
@@ -54,12 +58,19 @@ import {
   ArrowRight,
   Phone,
   ShoppingBag,
+  Sun,
+  Moon,
+  NavHomeIcon,
+  NavShopIcon,
+  NavRequestsIcon,
+  NavOrdersIcon,
+  NavPaymentsIcon,
+  NavSupportIcon,
 } from '../components/Icons';
 
 // Individual Modular Page Components
 import { Dashboard } from './Dashboard';
 import { Pharmacies } from './Pharmacies';
-import { Medicines } from './Medicines';
 import { UploadPrescription } from './UploadPrescription';
 import { Cart } from './Cart';
 import { Checkout } from './Checkout';
@@ -73,6 +84,26 @@ import { Profile } from './Profile';
 
 const apiUrl = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:3000/api' : '/api');
 const tokenKey = 'medigo_customer_token';
+
+export function resolveAvatarUrl(url?: string | null): string {
+  if (!url) return '';
+  if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:') || url.startsWith('blob:')) {
+    return url;
+  }
+  const cleanUrl = url.startsWith('/') ? url : `/${url}`;
+  if (typeof window !== 'undefined' && cleanUrl.startsWith('/api')) {
+    return cleanUrl;
+  }
+  if (apiUrl.startsWith('http://') || apiUrl.startsWith('https://')) {
+    try {
+      const baseOrigin = new URL(apiUrl).origin;
+      return `${baseOrigin}${cleanUrl.startsWith('/api') ? cleanUrl : `/api${cleanUrl}`}`;
+    } catch {
+      return `${apiUrl.replace(/\/api$/, '')}${cleanUrl.startsWith('/api') ? cleanUrl : `/api${cleanUrl}`}`;
+    }
+  }
+  return cleanUrl.startsWith('/api') ? cleanUrl : `/api${cleanUrl}`;
+}
 
 // =========================================================================
 // API REQUEST HELPER
@@ -136,6 +167,9 @@ export default function CustomerPortal() {
   const activeNav = routeState.nav;
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
+  // Track navigation history stack so Back can accurately return to the previous page
+  const navHistoryRef = useRef<Array<{ nav: NavItem; param?: string }>>([]);
+
   // Synchronize browser history and URL on any navigation
   const setActiveNav = useCallback((navOrUpdater: NavItem | ((prev: NavItem) => NavItem), paramOrReplace?: string | boolean, maybeReplace?: boolean) => {
     const param = typeof paramOrReplace === 'string' ? paramOrReplace : undefined;
@@ -143,6 +177,9 @@ export default function CustomerPortal() {
 
     setRouteState((prev) => {
       const nextNav = typeof navOrUpdater === 'function' ? navOrUpdater(prev.nav) : navOrUpdater;
+      if (!replace && prev.nav !== nextNav) {
+        navHistoryRef.current.push({ nav: prev.nav, param: prev.param });
+      }
       const targetPath = getPathForNav(nextNav, param);
       if (typeof window !== 'undefined') {
         if (window.location.pathname !== targetPath) {
@@ -156,6 +193,21 @@ export default function CustomerPortal() {
       return { nav: nextNav, path: targetPath, param };
     });
   }, []);
+
+  const handleBack = useCallback((fallbackNav: NavItem = 'dashboard', fallbackParam?: string) => {
+    if (navHistoryRef.current.length > 0) {
+      const prev = navHistoryRef.current.pop();
+      if (prev && (prev.nav !== activeNav || prev.param !== routeState.param)) {
+        setActiveNav(prev.nav, prev.param, true);
+        return;
+      }
+    }
+    if (typeof window !== 'undefined' && window.history.length > 1) {
+      window.history.back();
+      return;
+    }
+    setActiveNav(fallbackNav, fallbackParam);
+  }, [activeNav, routeState.param, setActiveNav]);
 
   // Listen to browser Back / Forward buttons (popstate)
   useEffect(() => {
@@ -181,6 +233,13 @@ export default function CustomerPortal() {
       }
     }
   }, []);
+
+  // Redirect away from removed medicines page if accessed
+  useEffect(() => {
+    if (activeNav === 'medicines') {
+      setActiveNav('dashboard', true);
+    }
+  }, [activeNav, setActiveNav]);
 
   // Sync document.title with the active screen
   useEffect(() => {
@@ -210,6 +269,29 @@ export default function CustomerPortal() {
   }, [activeNav]);
 
   // Splash & Auth State (Only show splash once per browser session)
+
+  // Dark / Light Theme Mode
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      const savedTheme = localStorage.getItem('medigo_customer_theme');
+      if (savedTheme === 'dark' || savedTheme === 'light') return savedTheme;
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem('medigo_customer_theme', theme);
+    } catch { }
+  }, [theme]);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
+  }, []);
+
   const [splashVisible, setSplashVisible] = useState(() => {
     if (typeof window === 'undefined') return false;
     return !sessionStorage.getItem('medigo_splash_shown');
@@ -260,25 +342,60 @@ export default function CustomerPortal() {
     }
   });
 
-  const handleUploadAvatar = (url: string) => {
+  const handleUploadAvatar = async (url: string, file?: File) => {
     setAvatarUrl(url);
-    try {
-      const currentUid = userId || localStorage.getItem('medigo_customer_user_id') || '';
-      if (currentUid) {
-        if (url) {
-          localStorage.setItem(`medigo_avatar_${currentUid}`, url);
-        } else {
-          localStorage.removeItem(`medigo_avatar_${currentUid}`);
-        }
+    const currentUid = userId || localStorage.getItem('medigo_customer_user_id') || '';
+    if (currentUid) {
+      if (url) {
+        localStorage.setItem(`medigo_avatar_${currentUid}`, url);
+      } else {
+        localStorage.removeItem(`medigo_avatar_${currentUid}`);
       }
-      localStorage.removeItem('medigo_avatar_url');
-    } catch {}
+    }
+    localStorage.removeItem('medigo_avatar_url');
 
     if (token) {
-      void request('/customer/profile', token, {
+      if (!url) {
+        void request('/customer/profile/photo', token, { method: 'DELETE' }).catch(() => { });
+        void request('/customer/profile', token, {
+          method: 'PATCH',
+          body: JSON.stringify({ avatarUrl: '' }),
+        }).catch(() => { });
+        return;
+      }
+
+      if (file) {
+        try {
+          const form = new FormData();
+          form.append('photo', file);
+          const res = await request<{ avatarUrl?: string; profilePhotoUrl?: string }>('/customer/profile/photo', token, {
+            method: 'POST',
+            body: form,
+          });
+          const persistentUrl = res.avatarUrl || res.profilePhotoUrl;
+          if (persistentUrl) {
+            setAvatarUrl(persistentUrl);
+            if (currentUid) {
+              localStorage.setItem(`medigo_avatar_${currentUid}`, persistentUrl);
+            }
+          }
+          return;
+        } catch {
+          // If multipart fails, fallback to PATCH
+        }
+      }
+
+      void request<{ avatarUrl?: string }>('/customer/profile', token, {
         method: 'PATCH',
         body: JSON.stringify({ avatarUrl: url || '' }),
-      }).catch(() => {});
+      }).then((res) => {
+        if (res?.avatarUrl) {
+          setAvatarUrl(res.avatarUrl);
+          if (currentUid) {
+            localStorage.setItem(`medigo_avatar_${currentUid}`, res.avatarUrl);
+          }
+        }
+      }).catch(() => { });
     }
   };
 
@@ -310,6 +427,7 @@ export default function CustomerPortal() {
   const [prescriptionNotes, setPrescriptionNotes] = useState('');
   const [prescriptionIssueDate, setPrescriptionIssueDate] = useState<string>('');
   const [isIssueDateUnconfirmed, setIsIssueDateUnconfirmed] = useState<boolean>(false);
+  const [preferredPharmacy, setPreferredPharmacy] = useState<string>('');
 
   // Active Flow Objects (Full-Page Workflow State)
   const [activeEstimateOrder, setActiveEstimateOrder] = useState<Order | null>(null);
@@ -319,40 +437,55 @@ export default function CustomerPortal() {
   const [paymentMethod, setPaymentMethod] = useState<'COD' | 'ONLINE'>('COD');
   const [checkoutNotes, setCheckoutNotes] = useState('');
   const checkoutInFlight = useRef(false);
+  const requestInFlight = useRef(false);
+  const requestIdempotencyKeyRef = useRef<string | null>(null);
 
-  // Auto-sync fallback order for checkout so checkout is never blocked by null activeCheckoutOrder
+  // Sync valid order for checkout (only after customer accepted Admin's final quotation and before payment succeeds)
   useEffect(() => {
-    if (activeNav === 'checkout' && !activeCheckoutOrder) {
-      const fallback =
-        activeEstimateOrder ||
-        orders.find((o) => o.status === 'APPROVED' || o.status === 'ESTIMATED') ||
-        orders[0] ||
-        SAMPLE_ORDERS[2];
-      if (fallback) setActiveCheckoutOrder(fallback);
+    if (activeNav === 'checkout') {
+      if (activeCheckoutOrder && needsCustomerPayment(activeCheckoutOrder)) return;
+      if (activeEstimateOrder && needsCustomerPayment(activeEstimateOrder)) {
+        setActiveCheckoutOrder(activeEstimateOrder);
+        return;
+      }
+      const fallback = orders.find((o) => needsCustomerPayment(o)) || null;
+      if (fallback) {
+        setActiveCheckoutOrder(fallback);
+      } else if (activeCheckoutOrder) {
+        setActiveCheckoutOrder(null);
+      }
     }
   }, [activeNav, activeCheckoutOrder, activeEstimateOrder, orders]);
 
-  // Auto-sync fallback order for estimate review on direct URL or refresh
+  // Sync valid order for estimate review (only when Admin final quotation exists)
   useEffect(() => {
-    if (activeNav === 'estimate-review' && !activeEstimateOrder) {
+    if (activeNav === 'estimate-review') {
+      if (activeEstimateOrder && (isAwaitingCustomerQuotationReview(activeEstimateOrder) || needsCustomerPayment(activeEstimateOrder))) {
+        return;
+      }
       const fallback =
-        orders.find((o) => o.status === 'ESTIMATED') ||
-        orders[0] ||
-        SAMPLE_ORDERS[0];
+        orders.find((o) => isAwaitingCustomerQuotationReview(o)) ||
+        orders.find((o) => needsCustomerPayment(o)) ||
+        (!token ? SAMPLE_ORDERS[0] : null);
       if (fallback) setActiveEstimateOrder(fallback);
     }
-  }, [activeNav, activeEstimateOrder, orders]);
+  }, [activeNav, activeEstimateOrder, orders, token]);
 
-  // Auto-sync fallback order for order tracking on direct URL or refresh
+  // Sync valid order for order tracking ONLY after payment confirmation
   useEffect(() => {
-    if (activeNav === 'order-tracking' && !activeTrackingOrder) {
+    if (activeNav === 'order-tracking') {
+      if (routeState.param) {
+        const targeted = orders.find((o) => o.publicId === routeState.param || o.id === routeState.param) || null;
+        setActiveTrackingOrder(targeted && isOrderTrackable(targeted) ? targeted : null);
+        return;
+      }
+      if (activeTrackingOrder && isOrderTrackable(activeTrackingOrder)) return;
       const fallback =
-        orders.find((o) => ['IN_DELIVERY', 'READY', 'PREPARING', 'CONFIRMED'].includes(o.status)) ||
-        orders[0] ||
-        SAMPLE_ORDERS[3];
-      if (fallback) setActiveTrackingOrder(fallback);
+        orders.find((o) => isOrderTrackable(o)) ||
+        (!token ? SAMPLE_ORDERS[2] : null);
+      setActiveTrackingOrder(fallback || null);
     }
-  }, [activeNav, activeTrackingOrder, orders]);
+  }, [activeNav, activeTrackingOrder, orders, routeState.param, token]);
 
   // Address Manager Modals
   const [addressManagerModal, setAddressManagerModal] = useState(false);
@@ -419,37 +552,38 @@ export default function CustomerPortal() {
     if (token) void loadData();
   }, [token]);
 
-  // Partner acceptance happens in a separate app/account. Refresh just the
-  // customer's order state so a committed acceptance appears without stale UI.
-  useEffect(() => {
+  // Partner acceptance and admin pricing happen in separate apps. Refresh both
+  // orders and notifications so real status & notifications sync without stale UI.
+  const refreshLiveState = useCallback(async () => {
     if (!token) return;
-    let current = true;
-    const refreshOrders = async () => {
-      try {
-        const response = await request<{ data: Order[] }>('/orders?page=1&limit=50', token);
-        if (current) {
-          const latestOrders = response.data || [];
-          setOrders(latestOrders);
-          setActiveTrackingOrder((active) => active ? latestOrders.find((order) => order.id === active.id) || active : active);
-        }
-      } catch {
-        // Keep the last confirmed server state during transient network errors.
-      }
-    };
-    const timer = window.setInterval(() => void refreshOrders(), 10_000);
-    return () => { current = false; window.clearInterval(timer); };
+    const [orderRes, notifRes] = await Promise.all([
+      request<{ data: Order[] }>('/orders?page=1&limit=50', token).catch(() => null),
+      request<{ data: CustomerNotification[] }>('/customer/notifications', token).catch(() => null),
+    ]);
+    if (orderRes?.data) {
+      const latestOrders = orderRes.data;
+      setOrders(latestOrders);
+      setActiveEstimateOrder((active) => active ? latestOrders.find((order) => order.id === active.id) || active : active);
+      setActiveCheckoutOrder((active) => active ? latestOrders.find((order) => order.id === active.id) || active : active);
+      setActiveTrackingOrder((active) => {
+        if (!active) return active;
+        const fresh = latestOrders.find((order) => order.id === active.id);
+        if (!fresh) return active;
+        return isOrderTrackable(fresh) ? fresh : null;
+      });
+    }
+    if (notifRes?.data) {
+      setNotifications(notifRes.data);
+    }
   }, [token]);
 
   useEffect(() => {
-    if (activeNav !== 'medicines' || !token) return;
-    let cancelled = false;
-    void request<Medicine[]>('/medicines', token)
-      .then((freshMedicines) => {
-        if (!cancelled && Array.isArray(freshMedicines)) setMedicines(freshMedicines);
-      })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, [activeNav, token]);
+    if (!token) return;
+    const timer = window.setInterval(() => void refreshLiveState(), 10_000);
+    return () => window.clearInterval(timer);
+  }, [token, refreshLiveState]);
+
+
 
   // Clean up prescription preview URL
   useEffect(() => {
@@ -763,7 +897,7 @@ export default function CustomerPortal() {
         }
         const cleanPhone = phone.replace(/[^0-9]/g, '');
         const normalizedPhone = `+91${cleanPhone.slice(-10)}`;
-        
+
         let sessionToken = '';
         let sessionUser: Session['user'] | undefined;
         let isExistingAccount = false;
@@ -906,7 +1040,7 @@ export default function CustomerPortal() {
     setOrders(SAMPLE_ORDERS);
     setNotifications(SAMPLE_NOTIFICATIONS);
     setActiveEstimateOrder(SAMPLE_ORDERS[0]);
-    setActiveTrackingOrder(SAMPLE_ORDERS[3]);
+    setActiveTrackingOrder(SAMPLE_ORDERS[2]);
     setLogoutConfirmModal(false);
     setActiveNav('dashboard');
   }
@@ -971,52 +1105,29 @@ export default function CustomerPortal() {
     setPrescriptionError('');
     setPrescriptionIssueDate('');
     setIsIssueDateUnconfirmed(false);
+    setPreferredPharmacy('');
   }
 
   // Request Submission
   async function submitMedicineRequest() {
+    if (busy || requestInFlight.current) return;
     if (!medicineCart.length && !prescriptionFile) {
       setGlobalError('Please select at least one medicine or attach a prescription document.');
       return;
     }
-    if (prescriptionFile) {
-      if (!prescriptionIssueDate.trim()) {
-        setPrescriptionError('Prescription issue date is required. Please provide the date issued by the healthcare professional.');
-        setActiveNav('upload-rx');
-        return;
-      }
-      const issue = new Date(prescriptionIssueDate.trim());
-      if (isNaN(issue.getTime())) {
-        setPrescriptionError('Invalid prescription issue date format.');
-        setActiveNav('upload-rx');
-        return;
-      }
-      const now = new Date();
-      if (issue.getTime() > now.getTime() + 24 * 3600 * 1000) {
-        setPrescriptionError('Prescription issue date cannot be in the future.');
-        setActiveNav('upload-rx');
-        return;
-      }
-      const exp = new Date(issue);
-      exp.setMonth(exp.getMonth() + 3);
-      const todayStart = new Date();
-      todayStart.setHours(0, 0, 0, 0);
-      if (exp.getTime() < todayStart.getTime()) {
-        setPrescriptionError('This prescription has expired. Prescriptions older than 3 months cannot be uploaded. Please upload a valid prescription.');
-        setActiveNav('upload-rx');
-        return;
-      }
+    const effectiveUnconfirmed = Boolean(prescriptionFile && !prescriptionIssueDate.trim()) || isIssueDateUnconfirmed;
+    if (prescriptionFile && !prescriptionIssueDate.trim()) {
+      setPrescriptionIssueDate(new Date().toISOString().slice(0, 10));
+      setIsIssueDateUnconfirmed(true);
     }
     if (!selectedAddress) {
       setGlobalError('Please specify a delivery address.');
       setAddressManagerModal(true);
       return;
     }
-    if (token && !pharmacies.some((pharmacy) => pharmacy.id === selectedPharmacy.id)) {
-      setGlobalError('Select an active pharmacy before placing your order.');
-      return;
-    }
+    // In the new centrally managed workflow, direct pharmacy selection is not required for prescriptions
 
+    requestInFlight.current = true;
     setBusy(true);
     setGlobalError('');
     try {
@@ -1099,6 +1210,12 @@ export default function CustomerPortal() {
         };
       });
 
+      if (!requestIdempotencyKeyRef.current) {
+        requestIdempotencyKeyRef.current =
+          typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : `web-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      }
       const body = new FormData();
       body.set('phone', selectedAddress.receiverPhone || phone);
       body.set('addressId', selectedAddress.id);
@@ -1106,13 +1223,18 @@ export default function CustomerPortal() {
       body.set('area', selectedAddress.area);
       body.set('city', selectedAddress.city);
       if (selectedAddress.postalCode) body.set('postalCode', selectedAddress.postalCode);
-      body.set('pharmacyId', selectedPharmacy.id);
+      if (preferredPharmacy.trim()) body.set('preferredPharmacy', preferredPharmacy.trim());
+      if (prescriptionNotes.trim()) {
+        body.set('notes', prescriptionNotes.trim());
+        body.set('specialInstructions', prescriptionNotes.trim());
+      }
+      body.set('idempotencyKey', requestIdempotencyKeyRef.current);
       body.set('items', JSON.stringify(itemsPayload));
-      if (prescriptionNotes.trim()) body.set('notes', prescriptionNotes.trim());
       if (prescriptionFile) {
         body.set('prescription', prescriptionFile);
-        body.set('prescriptionIssueDate', prescriptionIssueDate);
-        if (isIssueDateUnconfirmed) body.set('isIssueDateUnconfirmed', 'true');
+        const issueDate = prescriptionIssueDate.trim() || new Date().toISOString().slice(0, 10);
+        body.set('prescriptionIssueDate', issueDate);
+        body.set('isIssueDateUnconfirmed', String(effectiveUnconfirmed));
       }
 
       let createdOrder: Order;
@@ -1124,10 +1246,11 @@ export default function CustomerPortal() {
         createdOrder = {
           id: `req-${Date.now()}`,
           publicId: `REQ-2026-${Math.floor(100 + Math.random() * 900)}`,
-          status: 'REVIEWING',
+          status: 'PRESCRIPTION_SUBMITTED',
           createdAt: new Date().toISOString(),
           customerNotes: prescriptionNotes,
-          pharmacyAssignments: [{ pharmacy: selectedPharmacy }],
+          preferredPharmacy: preferredPharmacy || undefined,
+          pharmacyAssignments: [],
           address: selectedAddress,
           items: itemsPayload.map((it, idx) => ({ id: `it-${idx}`, description: it.description, quantity: it.quantity })),
           files: prescriptionFile
@@ -1137,12 +1260,16 @@ export default function CustomerPortal() {
         };
       }
 
-      setOrders((prev) => [createdOrder, ...prev]);
+      requestIdempotencyKeyRef.current = null;
+      setOrders((prev) => [createdOrder, ...prev.filter((o) => o.id !== createdOrder.id)]);
       setMedicineCart([]);
       removePrescription();
       setPrescriptionNotes('');
       setSubmittedOrder(createdOrder);
-      setGlobalNotice(`Medicine Request ${createdOrder.publicId} submitted to ${selectedPharmacy.name}!`);
+      setGlobalNotice(`Prescription Request ${createdOrder.publicId} submitted directly to Admin for review & pharmacy assignment!`);
+      if (token) {
+        void refreshLiveState();
+      }
     } catch (cause: any) {
       if (cause?.status === 401 || cause?.status === 403) {
         handleSessionExpired('Your session has expired or is invalid. Please sign in again.');
@@ -1151,33 +1278,53 @@ export default function CustomerPortal() {
       }
     } finally {
       setBusy(false);
+      requestInFlight.current = false;
     }
   }
 
-  // Estimate Approval / Rejection
+  // Quotation Approval / Rejection
   async function decideEstimate(orderId: string, estimateId: string, decision: 'APPROVED' | 'CANCELLED') {
-    if (decision === 'CANCELLED' && !window.confirm('Are you sure you want to decline this pharmacy estimate?')) return;
+    const existingOrder = orders.find((o) => o.id === orderId) || activeEstimateOrder;
+    if (existingOrder && !hasAdminFinalQuotation(existingOrder)) {
+      setGlobalError('Only an admin-approved final quotation can be accepted or rejected.');
+      return;
+    }
+    if (decision === 'CANCELLED' && !window.confirm('Are you sure you want to decline this quotation?')) return;
     setBusy(true);
     setGlobalError('');
     try {
-      try {
-        await request(`/orders/${orderId}/decision`, token, {
-          method: 'POST',
-          body: JSON.stringify({ estimateId, decision }),
-        });
-      } catch {
-        // Offline / sample order simulation
+      let serverOrder: Order | null = null;
+      if (token) {
+        try {
+          const response = await request<{ order?: Order }>(`/orders/${orderId}/customer-quotation-decision`, token, {
+            method: 'POST',
+            body: JSON.stringify({ decision: decision === 'APPROVED' ? 'ACCEPT' : 'REJECT' }),
+          });
+          if (response?.order) serverOrder = response.order;
+        } catch (err: any) {
+          if (String(err?.message || '').toLowerCase().includes('approval state')) {
+            const legacy = await request<Order>(`/orders/${orderId}/decision`, token, {
+              method: 'POST',
+              body: JSON.stringify({ estimateId, decision }),
+            });
+            if (legacy) serverOrder = legacy;
+          } else {
+            throw err;
+          }
+        }
       }
 
+      const nextStatus = serverOrder?.status || (decision === 'APPROVED' ? 'CUSTOMER_APPROVED' : 'CUSTOMER_REJECTED');
       setOrders((prev) =>
         prev.map((o) => {
           if (o.id === orderId) {
             return {
               ...o,
-              status: decision === 'APPROVED' ? 'APPROVED' : 'CANCELLED',
+              ...(serverOrder || {}),
+              status: nextStatus,
               statusHistory: [
                 ...(o.statusHistory || []),
-                { toStatus: decision === 'APPROVED' ? 'APPROVED' : 'CANCELLED', createdAt: new Date().toISOString(), note: 'Customer accepted estimate' },
+                { toStatus: nextStatus, createdAt: new Date().toISOString(), note: decision === 'APPROVED' ? 'Customer accepted quotation' : 'Customer rejected quotation' },
               ],
             };
           }
@@ -1186,69 +1333,171 @@ export default function CustomerPortal() {
       );
 
       const targetOrder =
+        serverOrder ||
         orders.find((o) => o.id === orderId) ||
         activeEstimateOrder ||
-        SAMPLE_ORDERS.find((s) => s.id === orderId) ||
-        SAMPLE_ORDERS[2];
-      if (decision === 'APPROVED') {
-        setActiveCheckoutOrder(targetOrder);
-        setGlobalNotice('Estimate accepted! Please complete payment method to confirm order preparation.');
+        (!token ? SAMPLE_ORDERS.find((s) => s.id === orderId) || SAMPLE_ORDERS[2] : null);
+      if (decision === 'APPROVED' && targetOrder) {
+        const approvedOrder: Order = {
+          ...targetOrder,
+          status: nextStatus,
+          prescriptionVerificationStatus: 'VERIFIED',
+          trackingActive: false,
+        };
+        setActiveCheckoutOrder(approvedOrder);
+        setActiveEstimateOrder(approvedOrder);
+        setGlobalNotice('Final quotation accepted! Complete payment to confirm your order and activate tracking.');
         setActiveNav('checkout');
       } else {
-        setGlobalNotice('Estimate was declined. The request has been closed.');
+        setActiveCheckoutOrder(null);
+        setActiveEstimateOrder(null);
+        setGlobalNotice('Quotation rejected. The request has been closed.');
         setActiveNav('requests');
       }
+      if (token) {
+        void refreshLiveState();
+      }
     } catch (cause: any) {
-      setGlobalError(cause instanceof Error ? cause.message : 'Could not record estimate decision.');
+      setGlobalError(cause instanceof Error ? cause.message : 'Could not record quotation decision.');
     } finally {
       setBusy(false);
     }
   }
 
+  // Direct Navigation to Checkout and Payment (never mutates unaccepted quotes locally)
+  const handleProceedToPayment = useCallback((ord: Order) => {
+    setActiveEstimateOrder(ord);
+    if (needsCustomerPayment(ord)) {
+      setActiveCheckoutOrder(ord);
+      setActiveNav('checkout');
+      return;
+    }
+    if (isAwaitingCustomerQuotationReview(ord)) {
+      setActiveNav('estimate-review', ord.publicId);
+      setGlobalNotice('Review and accept the final quotation before proceeding to payment.');
+      return;
+    }
+    if (isOrderTrackable(ord)) {
+      setActiveTrackingOrder(ord);
+      setActiveNav('order-tracking', ord.publicId);
+      return;
+    }
+    setActiveNav('request-detail', ord.publicId);
+    setGlobalError('Payment is locked until MediGo Admin sends the final quotation and you accept it.');
+  }, [setActiveNav]);
+
   // Checkout and Order Confirmation
-  async function handleConfirmCheckout(e?: FormEvent | React.MouseEvent) {
+  async function handleConfirmCheckout(
+    e?: FormEvent | React.MouseEvent,
+    outcome: 'SUCCESS' | 'PENDING' | 'FAILED' = 'SUCCESS'
+  ) {
     if (e && typeof e.preventDefault === 'function') {
       e.preventDefault();
     }
     if (busy || checkoutInFlight.current) return;
     checkoutInFlight.current = true;
 
-    const orderToCheckout =
-      activeCheckoutOrder ||
-      activeEstimateOrder ||
-      orders.find((o) => o.status === 'APPROVED' || o.status === 'ESTIMATED') ||
-      orders[0] ||
-      SAMPLE_ORDERS[2];
+    const candidate =
+      (activeCheckoutOrder && needsCustomerPayment(activeCheckoutOrder) ? activeCheckoutOrder : null) ||
+      (activeEstimateOrder && needsCustomerPayment(activeEstimateOrder) ? activeEstimateOrder : null) ||
+      orders.find((o) => needsCustomerPayment(o)) ||
+      (!token ? SAMPLE_ORDERS[2] : null);
 
-    if (!orderToCheckout) {
+    if (!candidate) {
       checkoutInFlight.current = false;
-      setGlobalError('No order available for checkout.');
+      setGlobalError('No accepted quotation awaiting payment was found.');
+      return;
+    }
+
+    if (isPaymentConfirmed(candidate)) {
+      checkoutInFlight.current = false;
+      setActiveTrackingOrder(candidate);
+      setActiveNav('order-tracking', candidate.publicId);
+      return;
+    }
+
+    if (!needsCustomerPayment(candidate)) {
+      checkoutInFlight.current = false;
+      setGlobalError('Accept the admin-approved final quotation before proceeding to payment.');
       return;
     }
 
     setBusy(true);
     setGlobalError('');
     try {
-      const orderId = orderToCheckout.id;
-      let res: any;
-      try {
+      const orderId = candidate.id;
+      const generatedOnlineRef = `UPI-${Math.floor(10000000 + Math.random() * 90000000)}`;
+      let res: any = null;
+
+      if (token) {
         res = await request(`/orders/${orderId}/checkout`, token, {
           method: 'POST',
-          body: JSON.stringify({ paymentMethod, note: checkoutNotes.trim() }),
+          body: JSON.stringify({
+            paymentMethod,
+            paymentOutcome: outcome,
+            ...(paymentMethod === 'ONLINE' && outcome === 'SUCCESS' ? { paymentRef: generatedOnlineRef } : {}),
+            note: checkoutNotes.trim() || undefined,
+          }),
         });
-      } catch {
-        res = { success: true, paymentStatus: paymentMethod === 'ONLINE' ? 'PAID' : 'PENDING' };
+      } else {
+        if (outcome === 'PENDING') {
+          res = { success: false, pending: true, trackingActive: false, status: 'PAYMENT_PENDING', paymentStatus: 'PENDING' };
+        } else if (outcome === 'FAILED') {
+          res = { success: false, failed: true, trackingActive: false, status: 'PAYMENT_FAILED', paymentStatus: 'FAILED' };
+        } else {
+          res = {
+            success: true,
+            trackingActive: true,
+            status: paymentMethod === 'ONLINE' ? 'PAYMENT_SUCCESSFUL' : 'PREPARING',
+            paymentStatus: paymentMethod === 'ONLINE' ? 'PAID' : 'COD_PENDING',
+            paymentRef: paymentMethod === 'ONLINE' ? generatedOnlineRef : null,
+          };
+        }
       }
 
+      const nextStatus =
+        res?.order?.status ||
+        res?.status ||
+        (outcome === 'PENDING'
+          ? 'PAYMENT_PENDING'
+          : outcome === 'FAILED'
+            ? 'PAYMENT_FAILED'
+            : paymentMethod === 'ONLINE'
+              ? 'PAYMENT_SUCCESSFUL'
+              : 'PREPARING');
+      const nextPaymentStatus =
+        res?.paymentStatus ||
+        res?.order?.paymentStatus ||
+        (outcome === 'PENDING'
+          ? 'PENDING'
+          : outcome === 'FAILED'
+            ? 'FAILED'
+            : paymentMethod === 'ONLINE'
+              ? 'PAID'
+              : 'COD_PENDING');
+      const nextPaymentRef =
+        res?.paymentRef !== undefined
+          ? res.paymentRef
+          : res?.order?.paymentRef || (paymentMethod === 'ONLINE' && outcome === 'SUCCESS' ? generatedOnlineRef : null);
+      const isConfirmed = Boolean(res?.trackingActive) || isPaymentConfirmed({ ...candidate, status: nextStatus, paymentStatus: nextPaymentStatus });
+
       const updatedOrder: Order = {
-        ...orderToCheckout,
-        status: 'PREPARING',
+        ...candidate,
+        ...(res?.order || {}),
+        status: nextStatus,
         paymentMethod,
-        paymentStatus: res?.paymentStatus || (paymentMethod === 'ONLINE' ? 'PAID' : 'PENDING'),
-        paymentRef: paymentMethod === 'ONLINE' ? `UPI-${Math.floor(10000000 + Math.random() * 90000000)}` : 'COD-ORDER',
+        paymentStatus: nextPaymentStatus,
+        paymentRef: nextPaymentRef || undefined,
+        trackingActive: isConfirmed,
         statusHistory: [
-          ...(orderToCheckout.statusHistory || []),
-          { toStatus: 'PREPARING', createdAt: new Date().toISOString(), note: `Confirmed via ${paymentMethod}. Pharmacy begins preparation.` },
+          ...(candidate.statusHistory || []),
+          {
+            toStatus: nextStatus,
+            createdAt: new Date().toISOString(),
+            note: isConfirmed
+              ? `Order confirmed via ${paymentMethod}. Pharmacy notified to start preparation.`
+              : `Payment ${outcome.toLowerCase()} via ${paymentMethod}.`,
+          },
         ],
       };
 
@@ -1259,11 +1508,32 @@ export default function CustomerPortal() {
         }
         return [updatedOrder, ...prev];
       });
+
+      if (token) {
+        void refreshLiveState();
+      }
+
+      if (!isConfirmed) {
+        setActiveCheckoutOrder(updatedOrder);
+        setActiveEstimateOrder(updatedOrder);
+        setActiveTrackingOrder(null);
+        setGlobalError(
+          nextStatus === 'PAYMENT_PENDING'
+            ? 'Payment is pending confirmation. Complete payment to confirm your order and activate tracking.'
+            : 'Payment failed. Please retry payment to confirm your order and activate tracking.'
+        );
+        return;
+      }
+
       setActiveTrackingOrder(updatedOrder);
       setActiveCheckoutOrder(null);
       setActiveEstimateOrder(null);
-      setGlobalNotice(`Order confirmed via ${paymentMethod}! Pharmacy is now preparing your medicines.`);
-      setActiveNav('order-tracking');
+      setGlobalNotice(
+        paymentMethod === 'ONLINE'
+          ? 'Payment successful! Order tracking is now active and the pharmacy has started preparing your medicines.'
+          : 'Cash on Delivery confirmed! Order tracking is now active and the pharmacy has started preparing your medicines.'
+      );
+      setActiveNav('order-tracking', updatedOrder.publicId);
     } catch (cause: any) {
       setGlobalError(cause instanceof Error ? cause.message : 'Could not complete checkout.');
     } finally {
@@ -1277,11 +1547,10 @@ export default function CustomerPortal() {
     const reason = window.prompt('Please enter the cancellation reason:');
     if (reason === null) return;
     setBusy(true);
+    setGlobalError('');
     try {
-      try {
+      if (token) {
         await request(`/orders/${orderId}/cancel`, token, { method: 'POST', body: JSON.stringify({ reason }) });
-      } catch {
-        // Fallback
       }
       setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: 'CANCELLED' } : o)));
       setGlobalNotice('Request cancelled.');
@@ -1333,7 +1602,7 @@ export default function CustomerPortal() {
           message: supportMessage.trim(),
           ...(supportOrderId ? { orderId: supportOrderId } : {}),
         }),
-      }).catch(() => {});
+      }).catch(() => { });
       setSupportSuccessNotice(true);
       setSupportMessage('');
       setSupportOrderId(null);
@@ -1605,9 +1874,15 @@ export default function CustomerPortal() {
     }
   }
 
-  // Count of pending actions (0 for a new user with 0 orders)
+  // Count of pending actions (only genuine customer-actionable states, synced across badges & Requests)
   const pendingActionCount = useMemo(() => {
-    return orders.filter((o) => o.status === 'ESTIMATED' || o.clarificationRequired).length;
+    return orders.filter((o) =>
+      isAwaitingCustomerQuotationReview(o) ||
+      needsCustomerPayment(o) ||
+      o.status === 'NEEDS_DETAILS' ||
+      o.clarificationRequired ||
+      (o as any).prescriptionVerificationStatus === 'VERIFICATION_REQUIRED'
+    ).length;
   }, [orders]);
 
   const unreadNotificationsCount = useMemo(() => {
@@ -1633,6 +1908,19 @@ export default function CustomerPortal() {
   if (activeNav === 'login' || activeNav === 'register') {
     return (
       <div className="auth-viewport">
+        {/* Floating Theme Toggle */}
+        <div className="auth-theme-toggle-wrap">
+          <button
+            type="button"
+            className="auth-theme-toggle-btn"
+            onClick={toggleTheme}
+            title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+          >
+            {theme === 'dark' ? <Sun size={15} className="theme-toggle-sun" /> : <Moon size={15} className="theme-toggle-moon" />}
+            <span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
+          </button>
+        </div>
         {/* Background decorative botanical ambient elements */}
         <div className="auth-bg-decor" aria-hidden="true">
           <div className="auth-decor-curve-top-right" />
@@ -2075,7 +2363,7 @@ export default function CustomerPortal() {
                   setOrders(SAMPLE_ORDERS);
                   setNotifications(SAMPLE_NOTIFICATIONS);
                   setActiveEstimateOrder(SAMPLE_ORDERS[0]);
-                  setActiveTrackingOrder(SAMPLE_ORDERS[3]);
+                  setActiveTrackingOrder(SAMPLE_ORDERS[2]);
                   setGlobalNotice('Welcome back, Aakash! Signed in with Google.');
                   setActiveNav('dashboard');
                 }}
@@ -2153,82 +2441,74 @@ export default function CustomerPortal() {
           </button>
         </div>
 
-        <nav className="sidebar-nav">
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeNav === 'dashboard' ? 'active' : ''}`}
-            onClick={() => { setActiveNav('dashboard'); setMobileDrawerOpen(false); }}
-          >
-            <span className="sidebar-nav-icon"><House size={18} /></span>
-            <span className="sidebar-nav-label">Dashboard</span>
-          </button>
-
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeNav === 'pharmacies' || activeNav === 'pharmacy-detail' ? 'active' : ''}`}
-            onClick={() => { setActiveNav('pharmacies'); setMobileDrawerOpen(false); }}
-          >
-            <span className="sidebar-nav-icon"><Building2 size={18} /></span>
-            <span className="sidebar-nav-label">Pharmacy</span>
-          </button>
-
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeNav === 'medicines' ? 'active' : ''}`}
-            onClick={() => { setActiveNav('medicines'); setMobileDrawerOpen(false); }}
-          >
-            <span className="sidebar-nav-icon"><Pill size={18} /></span>
-            <span className="sidebar-nav-label">Medicine</span>
-          </button>
-
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeNav === 'requests' || activeNav === 'request-detail' || activeNav === 'estimate-review' || activeNav === 'request-review' || activeNav === 'checkout' ? 'active' : ''}`}
-            onClick={() => { setActiveNav('requests'); setMobileDrawerOpen(false); }}
-          >
-            <span className="sidebar-nav-icon"><ClipboardList size={18} /></span>
-            <span className="sidebar-nav-label">My Requests</span>
-            {pendingActionCount > 0 && <span className="sidebar-nav-badge">{pendingActionCount}</span>}
-          </button>
-
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeNav === 'orders' || activeNav === 'order-tracking' ? 'active' : ''}`}
-            onClick={() => { setActiveNav('orders'); setMobileDrawerOpen(false); }}
-          >
-            <span className="sidebar-nav-icon"><Package size={18} /></span>
-            <span className="sidebar-nav-label">My Orders</span>
-          </button>
-
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeNav === 'addresses' ? 'active' : ''}`}
-            onClick={() => { setActiveNav('addresses'); setMobileDrawerOpen(false); }}
-          >
-            <span className="sidebar-nav-icon"><MapPin size={18} /></span>
-            <span className="sidebar-nav-label">Addresses</span>
-          </button>
-
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeNav === 'payments' ? 'active' : ''}`}
-            onClick={() => { setActiveNav('payments'); setMobileDrawerOpen(false); }}
-          >
-            <span className="sidebar-nav-icon"><CreditCard size={18} /></span>
-            <span className="sidebar-nav-label">Payments &amp; Receipts</span>
-          </button>
-
-          <div className="sidebar-nav-divider" />
-
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeNav === 'support' ? 'active' : ''}`}
-            onClick={() => { setActiveNav('support'); setMobileDrawerOpen(false); }}
-          >
-            <span className="sidebar-nav-icon"><MessageCircle size={18} /></span>
-            <span className="sidebar-nav-label">Help &amp; Support</span>
-          </button>
-        </nav>
+        <Dock
+          variant="sidebar"
+          position="left"
+          theme={theme}
+          ariaLabel="Primary navigation"
+          className="sidebar-nav"
+          tiles={false}
+          baseItemSize={20}
+          magnification={24}
+          distance={140}
+          rowHeight={44}
+          gap={6}
+          roundness={0.56}
+          spring={{ mass: 0.1, stiffness: 160, damping: 12 }}
+          bounce
+          showIndicators={false}
+          showBadges
+          items={[
+            {
+              icon: <NavHomeIcon size={19} />,
+              label: 'Dashboard',
+              className: 'nav-dashboard',
+              active: activeNav === 'dashboard',
+              onClick: () => { setActiveNav('dashboard'); setMobileDrawerOpen(false); },
+            },
+            {
+              icon: <NavShopIcon size={19} />,
+              label: 'Partner Shops',
+              className: 'nav-pharmacies',
+              active: activeNav === 'pharmacies' || activeNav === 'pharmacy-detail',
+              onClick: () => { setActiveNav('pharmacies'); setMobileDrawerOpen(false); },
+            },
+            {
+              icon: <NavRequestsIcon size={19} />,
+              label: 'My Requests',
+              className: 'nav-requests',
+              badge: pendingActionCount > 0 ? pendingActionCount : undefined,
+              active:
+                activeNav === 'requests' ||
+                activeNav === 'request-detail' ||
+                activeNav === 'estimate-review' ||
+                activeNav === 'request-review' ||
+                activeNav === 'checkout',
+              onClick: () => { setActiveNav('requests'); setMobileDrawerOpen(false); },
+            },
+            {
+              icon: <NavOrdersIcon size={19} />,
+              label: 'My Orders',
+              className: 'nav-orders',
+              active: activeNav === 'orders' || activeNav === 'order-tracking',
+              onClick: () => { setActiveNav('orders'); setMobileDrawerOpen(false); },
+            },
+            {
+              icon: <NavPaymentsIcon size={19} />,
+              label: 'Payments & Receipts',
+              className: 'nav-payments',
+              active: activeNav === 'payments',
+              onClick: () => { setActiveNav('payments'); setMobileDrawerOpen(false); },
+            },
+            {
+              icon: <NavSupportIcon size={19} />,
+              label: 'Help & Support',
+              className: 'nav-support',
+              active: activeNav === 'support',
+              onClick: () => { setActiveNav('support'); setMobileDrawerOpen(false); },
+            },
+          ] satisfies DockItemData[]}
+        />
 
         <div className="sidebar-footer">
           <div
@@ -2237,7 +2517,7 @@ export default function CustomerPortal() {
           >
             <div className="sidebar-user-avatar" style={{ overflow: 'hidden' }}>
               {avatarUrl ? (
-                <img src={avatarUrl} alt={name || 'User'} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                <img src={resolveAvatarUrl(avatarUrl)} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
               ) : (
                 name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'U')
               )}
@@ -2305,7 +2585,6 @@ export default function CustomerPortal() {
                     {(activeNav === 'orders' || activeNav === 'order-tracking') && (routeState.param ? `Order ${routeState.param}` : 'Orders')}
                     {activeNav === 'profile' && 'Profile'}
                     {(activeNav === 'pharmacies' || activeNav === 'pharmacy-detail') && (routeState.param ? 'Pharmacy Details' : 'Pharmacies')}
-                    {activeNav === 'medicines' && 'Medicines'}
                     {activeNav === 'upload-rx' && 'Prescription'}
                     {(activeNav === 'requests' || activeNav === 'request-detail') && (routeState.param ? `Request ${routeState.param}` : 'Requests')}
                     {activeNav === 'estimate-review' && 'Estimate Review'}
@@ -2327,7 +2606,7 @@ export default function CustomerPortal() {
               className="topbar-address-chip"
               onClick={() => setAddressManagerModal(true)}
             >
-              <MapPin size={14} color="#146C43" />
+              <MapPin size={14} color="var(--color-primary)" />
               <span>
                 {selectedAddress ? `${selectedAddress.label} (${selectedAddress.area})` : 'Select Area'}
               </span>
@@ -2346,6 +2625,17 @@ export default function CustomerPortal() {
                   {medicineCart.reduce((sum, item) => sum + item.quantity, 0)}
                 </span>
               )}
+            </button>
+
+            {/* Theme Toggle Button */}
+            <button
+              type="button"
+              className="topbar-icon-btn topbar-theme-toggle"
+              onClick={toggleTheme}
+              title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            >
+              {theme === 'dark' ? <Sun size={18} className="theme-toggle-sun" /> : <Moon size={18} className="theme-toggle-moon" />}
             </button>
 
             {/* Notification Bell */}
@@ -2370,7 +2660,7 @@ export default function CustomerPortal() {
               >
                 <div className="topbar-user-avatar" style={{ overflow: 'hidden' }}>
                   {avatarUrl ? (
-                    <img src={avatarUrl} alt={name || 'User'} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    <img src={resolveAvatarUrl(avatarUrl)} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                   ) : (
                     name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'U')
                   )}
@@ -2432,23 +2722,31 @@ export default function CustomerPortal() {
             <Dashboard
               name={name}
               orders={orders}
+              isAuthenticated={Boolean(token)}
               pharmacies={pharmacies}
               selectedPharmacy={selectedPharmacy}
               selectedAddress={selectedAddress}
               onNavigate={setActiveNav}
-              onSelectCategory={(cat) => {
-                setSelectedCategory(cat);
-                setActiveNav('medicines');
-              }}
               onOpenAddressManager={() => setAddressManagerModal(true)}
               onReviewEstimate={(ord) => {
                 setActiveEstimateOrder(ord);
-                setActiveNav('estimate-review', ord.publicId);
+                setActiveCheckoutOrder(ord);
+                if (needsCustomerPayment(ord)) {
+                  setActiveNav('checkout');
+                } else {
+                  setActiveNav('estimate-review', ord.publicId);
+                }
               }}
+              onProceedToPayment={handleProceedToPayment}
               onTrackOrder={(ord) => {
+                if (!isOrderTrackable(ord)) {
+                  handleProceedToPayment(ord);
+                  return;
+                }
                 setActiveTrackingOrder(ord);
                 setActiveNav('order-tracking', ord.publicId);
               }}
+              onSetPreferredPharmacy={setPreferredPharmacy}
             />
           )}
 
@@ -2462,26 +2760,16 @@ export default function CustomerPortal() {
               selectedDetailId={routeState.param}
               onSelectPharmacy={(pharm) => {
                 setSelectedPharmacyId(pharm.id);
-                setGlobalNotice(`Selected "${pharm.name}" (${pharm.area}) as your fulfillment pharmacy.`);
+                setPreferredPharmacy(pharm.name);
+                setGlobalNotice(`Selected "${pharm.name}" (${pharm.area}) as your preferred partner pharmacy.`);
               }}
               onNavigate={setActiveNav}
+              onBack={() => handleBack("dashboard")}
               onOpenAddressManager={() => setAddressManagerModal(true)}
             />
           )}
 
-          {/* VIEW 3: SEARCH MEDICINES */}
-          {activeNav === 'medicines' && (
-            <Medicines
-              medicines={medicines}
-              selectedPharmacy={selectedPharmacy}
-              cart={medicineCart}
-              selectedCategory={selectedCategory}
-              onSelectCategory={setSelectedCategory}
-              onUpdateCartQuantity={updateCartQuantity}
-              onClearCart={() => setMedicineCart([])}
-              onNavigate={setActiveNav}
-            />
-          )}
+
 
           {/* VIEW 4: UPLOAD PRESCRIPTION */}
           {activeNav === 'upload-rx' && (
@@ -2489,15 +2777,23 @@ export default function CustomerPortal() {
               prescriptionFile={prescriptionFile}
               prescriptionPreviewUrl={prescriptionPreviewUrl}
               prescriptionNotes={prescriptionNotes}
+              preferredPharmacy={preferredPharmacy}
               prescriptionError={prescriptionError}
               prescriptionIssueDate={prescriptionIssueDate}
               isIssueDateUnconfirmed={isIssueDateUnconfirmed}
+              selectedAddress={selectedAddress}
               onFileSelect={handleFileSelect}
               onRemoveFile={removePrescription}
               onChangeNotes={setPrescriptionNotes}
+              onChangePreferredPharmacy={setPreferredPharmacy}
               onChangeIssueDate={setPrescriptionIssueDate}
               onChangeUnconfirmed={setIsIssueDateUnconfirmed}
               onNavigate={setActiveNav}
+              onBack={() => handleBack(selectedPharmacyId ? "pharmacies" : "dashboard")}
+              onOpenAddressManager={() => setAddressManagerModal(true)}
+              onGpsLocate={detectCurrentLocation}
+              onSubmitDirect={submitMedicineRequest}
+              busy={busy}
             />
           )}
 
@@ -2546,6 +2842,7 @@ export default function CustomerPortal() {
           {(activeNav === 'requests' || activeNav === 'request-detail' || activeNav === 'estimate-review') && (
             <Requests
               orders={orders}
+              isAuthenticated={Boolean(token)}
               activeNav={activeNav}
               selectedPharmacy={selectedPharmacy}
               selectedAddress={selectedAddress}
@@ -2558,12 +2855,19 @@ export default function CustomerPortal() {
               checkoutNotes={checkoutNotes}
               busy={busy}
               onNavigate={setActiveNav}
+              onBack={() => handleBack("dashboard")}
               onOpenAddressManager={() => setAddressManagerModal(true)}
               onUpdateCartQuantity={updateCartQuantity}
               onSubmitMedicineRequest={submitMedicineRequest}
+              onProceedToPayment={handleProceedToPayment}
               onReviewEstimate={(ord) => {
                 setActiveEstimateOrder(ord);
-                setActiveNav('estimate-review', ord.publicId);
+                setActiveCheckoutOrder(ord);
+                if (needsCustomerPayment(ord)) {
+                  setActiveNav('checkout');
+                } else {
+                  setActiveNav('estimate-review', ord.publicId);
+                }
               }}
               onDecideEstimate={decideEstimate}
               onToggleAlternative={(itemId) =>
@@ -2574,6 +2878,10 @@ export default function CustomerPortal() {
               onConfirmCheckout={handleConfirmCheckout}
               onCancelRequest={handleCancelRequest}
               onTrackOrder={(ord) => {
+                if (!isOrderTrackable(ord)) {
+                  handleProceedToPayment(ord);
+                  return;
+                }
                 setActiveTrackingOrder(ord);
                 setActiveNav('order-tracking', ord.publicId);
               }}
@@ -2594,7 +2902,12 @@ export default function CustomerPortal() {
               activeTrackingOrder={activeTrackingOrder}
               selectedOrderId={routeState.param}
               onNavigate={setActiveNav}
+              onBack={() => handleBack("dashboard")}
               onTrackOrder={(ord) => {
+                if (!isOrderTrackable(ord)) {
+                  handleProceedToPayment(ord);
+                  return;
+                }
                 setActiveTrackingOrder(ord);
                 setActiveNav('order-tracking', ord.publicId);
               }}
@@ -2635,29 +2948,45 @@ export default function CustomerPortal() {
             <Notifications
               notifications={notifications}
               onMarkAllRead={() => {
-                setNotifications((prev) => prev.map((n) => ({ ...n, readAt: new Date().toISOString() })));
+                const nowIso = new Date().toISOString();
+                setNotifications((prev) => prev.map((n) => (n.readAt ? n : { ...n, readAt: nowIso })));
+                if (token) {
+                  void request('/customer/notifications/read-all', token, { method: 'POST', body: '{}' }).catch(() => { });
+                }
                 setGlobalNotice('All notifications marked as read.');
               }}
               onSelectNotification={(notif) => {
+                if (!notif.readAt) {
+                  const nowIso = new Date().toISOString();
+                  setNotifications((prev) => prev.map((n) => (n.id === notif.id ? { ...n, readAt: nowIso } : n)));
+                  if (token && !notif.id.startsWith('notif-')) {
+                    void request(`/customer/notifications/${notif.id}/read`, token, { method: 'PATCH', body: '{}' }).catch(() => { });
+                  }
+                }
                 const ord = orders.find((o) => o.id === notif.orderId || (notif.message && notif.message.includes(o.publicId)));
-                const text = `${notif.title} ${notif.message} ${notif.type || ''}`.toLowerCase();
-                if (text.includes('estimate') || text.includes('quote') || ord?.status === 'ESTIMATE_READY' || ord?.status === 'ESTIMATED') {
-                  const targetOrd = ord || orders.find((o) => o.status === 'ESTIMATE_READY' || o.status === 'ESTIMATED') || orders[0] || SAMPLE_ORDERS[1];
-                  if (targetOrd) setActiveEstimateOrder(targetOrd);
-                  setActiveNav('estimate-review');
+                if (ord) {
+                  if (isAwaitingCustomerQuotationReview(ord)) {
+                    setActiveEstimateOrder(ord);
+                    setActiveNav('estimate-review', ord.publicId);
+                    return;
+                  }
+                  if (needsCustomerPayment(ord)) {
+                    setActiveEstimateOrder(ord);
+                    setActiveCheckoutOrder(ord);
+                    setActiveNav('checkout');
+                    return;
+                  }
+                  if (isOrderTrackable(ord)) {
+                    setActiveTrackingOrder(ord);
+                    setActiveNav('order-tracking', ord.publicId);
+                    return;
+                  }
+                  setActiveEstimateOrder(ord);
+                  setActiveNav('request-detail', ord.publicId);
                   return;
                 }
-                if (text.includes('delivery') || text.includes('dispatch') || text.includes('rider') || ['IN_DELIVERY', 'PICKED_UP', 'CONFIRMED', 'PREPARING', 'READY'].includes(ord?.status || '')) {
-                  const targetOrd = ord || orders.find((o) => ['IN_DELIVERY', 'PICKED_UP', 'READY', 'PREPARING'].includes(o.status)) || orders[0] || SAMPLE_ORDERS[2];
-                  if (targetOrd) setActiveTrackingOrder(targetOrd);
-                  setActiveNav('order-tracking');
-                  return;
-                }
-                if (notif.targetNav) {
+                if (notif.targetNav && notif.targetNav !== 'order-tracking') {
                   setActiveNav(notif.targetNav);
-                } else if (ord) {
-                  setActiveTrackingOrder(ord);
-                  setActiveNav('order-tracking');
                 } else {
                   setActiveNav('requests');
                 }
@@ -2684,7 +3013,7 @@ export default function CustomerPortal() {
               name={name}
               phone={phone}
               email={email}
-              avatarUrl={avatarUrl}
+              avatarUrl={resolveAvatarUrl(avatarUrl)}
               onUploadAvatar={handleUploadAvatar}
               savedAddresses={savedAddresses}
               selectedAddress={selectedAddress}
@@ -2700,6 +3029,8 @@ export default function CustomerPortal() {
               }}
               onSetDefaultAddress={handleSetDefaultAddress}
               onDeleteAddress={handleDeleteAddress}
+              theme={theme}
+              onToggleTheme={toggleTheme}
             />
           )}
         </main>
@@ -2714,11 +3045,11 @@ export default function CustomerPortal() {
         <div className="modal-overlay" style={{ zIndex: 2000 }}>
           <div className="address-onboard-card">
             <div style={{ textAlign: 'center', marginBottom: 20 }}>
-              <div style={{ width: 56, height: 56, borderRadius: '50%', backgroundColor: '#EBF5EE', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px', color: '#146C43' }}>
-                <MapPin size={28} color="#146C43" />
+              <div style={{ width: 56, height: 56, borderRadius: '50%', backgroundColor: 'var(--color-primary-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px', color: 'var(--color-primary)' }}>
+                <MapPin size={28} color="currentColor" />
               </div>
-              <h2 style={{ fontSize: 20, fontWeight: 600, color: '#146C43', margin: '0 0 6px' }}>Set Delivery Address</h2>
-              <p style={{ margin: 0, fontSize: 13, color: '#64748B' }}>
+              <h2 style={{ fontSize: 20, fontWeight: 600, color: 'var(--color-primary)', margin: '0 0 6px' }}>Set Delivery Address</h2>
+              <p style={{ margin: 0, fontSize: 13, color: 'var(--color-text-secondary)' }}>
                 Add where you'd like your medicines delivered so we can connect you with licensed local pharmacies.
               </p>
             </div>
@@ -2854,7 +3185,7 @@ export default function CustomerPortal() {
               <button
                 type="button"
                 className="btn-ghost"
-                style={{ width: '100%', fontSize: 13, color: '#64748B' }}
+                style={{ width: '100%', fontSize: 13, color: 'var(--color-text-secondary)' }}
                 onClick={() => {
                   setShowAddressOnboarding(false);
                   setGlobalNotice('Using default Adyar delivery address.');
@@ -2947,16 +3278,7 @@ export default function CustomerPortal() {
                   return (
                     <div
                       key={addr.id}
-                      style={{
-                        padding: '12px 14px',
-                        borderRadius: 10,
-                        border: isCur ? '2px solid var(--color-primary)' : '1px solid var(--color-border)',
-                        background: isCur ? 'var(--color-primary-light)' : '#fff',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                      }}
+                      className={`address-option-card ${isCur ? 'selected' : ''}`}
                       onClick={() => {
                         setSelectedAddress(addr);
                         setAddressManagerModal(false);
@@ -3085,7 +3407,7 @@ export default function CustomerPortal() {
           onClick={() => setActiveNav('pharmacies')}
         >
           <Building2 size={20} />
-          <span>Pharmacies</span>
+          <span>Partner Shops</span>
         </button>
         <button
           type="button"

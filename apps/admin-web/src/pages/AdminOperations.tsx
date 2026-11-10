@@ -3,6 +3,29 @@ import { formatOrderStatus, orderStatuses } from '../services/order-statuses';
 
 type Request = <T>(path: string, options?: RequestInit) => Promise<T>;
 type AdminNotification = { id: string; type: string; title: string; message: string; resourceType?: string | null; resourceId?: string | null; readAt?: string | null; createdAt: string };
+type QuotedMedicine = { quantity?: string | number | null; unitPrice?: string | number | null; retailPrice?: string | number | null };
+type PharmacyEstimate = { items?: QuotedMedicine[] | null; retailTotal?: string | number | null; total?: string | number | null };
+
+function pharmacyRetailSubtotal(order: { retailPrice?: string | number | null }, estimate?: PharmacyEstimate) {
+  const items = estimate?.items ?? [];
+  const itemSubtotal = items.reduce((sum, item) => {
+    const quantity = Number(item.quantity) || 0;
+    const unitPrice = Number(item.retailPrice ?? item.unitPrice) || 0;
+    return sum + quantity * unitPrice;
+  }, 0);
+  if (items.length && itemSubtotal > 0) return itemSubtotal;
+  return Number(estimate?.retailTotal ?? order.retailPrice ?? estimate?.total ?? 0);
+}
+
+function formatINR(value: string | number) {
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Number(value) || 0);
+}
+
 type DirectoryRecord = {
   id: string;
   name: string;
@@ -99,14 +122,33 @@ export default function AdminOperations({
   openOrder,
   navigate,
   openNotification,
+  onWorkflowCountsChange,
 }: {
   page: string;
   request: Request;
   openOrder: (id: string) => void;
   navigate: (page: string) => void;
   openNotification: (notification: AdminNotification) => Promise<void>;
+  onWorkflowCountsChange: () => Promise<void>;
 }) {
+  if (page === 'Prescriptions' || page === 'Prescription Requests' || page === 'Pharmacy Quotations') {
+    const activeTab = new URLSearchParams(window.location.hash.split('?')[1] || '').get('tab');
+    return (
+      <PrescriptionManagement
+        request={request}
+        openOrder={openOrder}
+        navigate={navigate}
+        onWorkflowCountsChange={onWorkflowCountsChange}
+        view={page === 'Pharmacy Quotations' ? 'quotations' : 'requests'}
+        initialTab={page === 'Pharmacy Quotations'
+          ? activeTab === 'DELIVERY' ? 'DELIVERY' : 'QUOTATION'
+          : 'UNASSIGNED'}
+      />
+    );
+  }
+  if (page === 'Financials') return <FinancialManagement request={request} openOrder={openOrder} />;
   if (page === 'Notification history') return <NotificationHistory request={request} openNotification={openNotification} />;
+  if (page === 'Masters') return <MastersHome navigate={navigate} />;
   if (page === 'Pharmacies' || page === 'Delivery partners') {
     return <PartnerOperationsHome page={page} navigate={navigate} />;
   }
@@ -123,6 +165,25 @@ export default function AdminOperations({
   if (page === 'Audit log') return <AuditLog request={request} />;
   if (page === 'Support queries') return <SupportQueries request={request} />;
   return null;
+}
+
+function MastersHome({ navigate }: { navigate: (page: string) => void }) {
+  const masters = [
+    { title: 'Customers', description: 'Browse and manage customer records.', action: 'Open customers', page: 'Customers' },
+    { title: 'Pharmacies', description: 'Manage pharmacy access and pharmacy records.', action: 'Open pharmacies', page: 'Pharmacies' },
+    { title: 'Delivery partners', description: 'Manage delivery partner access and records.', action: 'Open delivery partners', page: 'Delivery partners' },
+  ];
+  return <section className="workspace">
+    <header className="support-section-heading">
+      <p>Choose a directory to manage.</p>
+    </header>
+    <div className="admin-partner-operation-cards admin-master-cards">
+      {masters.map((master) => <button key={master.page} type="button" className="admin-partner-operation-card" onClick={() => navigate(master.page)}>
+        <span className="admin-partner-operation-copy"><strong>{master.title}</strong><small>{master.description}</small></span>
+        <span className="admin-partner-operation-action">{master.action} <span aria-hidden="true">→</span></span>
+      </button>)}
+    </div>
+  </section>;
 }
 
 function NotificationHistory({ request, openNotification }: { request: Request; openNotification: (notification: AdminNotification) => Promise<void> }) {
@@ -194,8 +255,6 @@ function PartnerOperationsHome({ page, navigate }: { page: 'Pharmacies' | 'Deliv
   const entity = pharmacy ? 'pharmacy' : 'delivery partner';
   return <section className="workspace">
     <header className="support-section-heading">
-      <span className="eyebrow">{pharmacy ? 'PHARMACY OPERATIONS' : 'DELIVERY OPERATIONS'}</span>
-      <h2>{pharmacy ? 'Pharmacies' : 'Delivery partners'}</h2>
       <p>Choose an operation to manage {pharmacy ? 'pharmacies' : 'delivery partners'}.</p>
     </header>
     <div className="admin-partner-operation-cards">
@@ -571,6 +630,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
   const [identityDocumentType, setIdentityDocumentType] = useState('');
   const openedPartnerId = useRef('');
   const isNew = editor === 'new';
+  const isSimpleProfileEdit = !isNew;
   const steps = pharmacy
     ? [
         { title: 'Business', caption: 'Name and contacts' },
@@ -882,30 +942,30 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
       {error && <p className="error">{error}</p>}
       {editor && (
         <div className={isCreatePage ? 'partner-create-layout' : undefined}>
-        <form className="admin-editor onboarding-form" noValidate onSubmit={(event) => formStep < steps.length - 1 ? continueForm(event) : void save(event)}>
+        <form className={`admin-editor onboarding-form${isSimpleProfileEdit ? ' partner-edit-simple' : ''}`} noValidate onSubmit={(event) => isSimpleProfileEdit || formStep >= steps.length - 1 ? void save(event) : continueForm(event)}>
           <header className="onboarding-header">
             <div>
               <p className="eyebrow">{editor === 'new' ? 'NEW NETWORK PROFILE' : 'PROFILE DETAILS'}</p>
               <h3>{editor === 'new' ? 'Add' : 'Edit'} {pharmacy ? 'pharmacy' : 'delivery partner'}</h3>
-              <p className="muted">Complete each section to {editor === 'new' ? 'create the profile' : 'update the profile'}. You can revisit completed sections before saving.</p>
+              <p className="muted">{isSimpleProfileEdit ? `Update the ${pharmacy ? 'pharmacy' : 'delivery partner'} details below, then save your changes.` : `Complete each section to create the profile. You can revisit completed sections before saving.`}</p>
             </div>
             <button type="button" className="onboarding-close" aria-label="Close form" onClick={() => { setEditor(null); setError(''); if (isCreatePage) navigate(page); }}>×</button>
           </header>
-          <nav className="onboarding-steps" aria-label="Profile form progress">
+          {!isSimpleProfileEdit && <nav className="onboarding-steps" aria-label="Profile form progress">
             {steps.map((step, index) => (
               <button type="button" className={'onboarding-step' + (formStep === index ? ' active' : '') + (formStep > index ? ' complete' : '')} key={step.title} aria-current={formStep === index ? 'step' : undefined} disabled={index > formStep} onClick={() => setFormStep(index)}>
                 <span className="onboarding-step-number">{formStep > index ? '✓' : index + 1}</span>
                 <span><strong>{step.title}</strong><small>{step.caption}</small></span>
               </button>
             ))}
-          </nav>
-          <div className="onboarding-progress" role="progressbar" aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={formStep + 1}>
+          </nav>}
+          {!isSimpleProfileEdit && <div className="onboarding-progress" role="progressbar" aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={formStep + 1}>
             <span style={{ width: `${((formStep + 1) / steps.length) * 100}%` }} />
-          </div>
+          </div>}
           <div className="onboarding-form-body">
-            <p className="onboarding-note"><span className="onboarding-secure-icon" aria-hidden="true">✓</span> Sensitive identity numbers are encrypted before storage. New delivery partner applications require PDF, JPG, or PNG document scans up to 5 MB each. Payout details can be added later if needed.</p>
+            {!isSimpleProfileEdit && <p className="onboarding-note"><span className="onboarding-secure-icon" aria-hidden="true">✓</span> Sensitive identity numbers are encrypted before storage. New delivery partner applications require PDF, JPG, or PNG document scans up to 5 MB each. Payout details can be added later if needed.</p>}
             {pharmacy ? <>
-              <section className="onboarding-step-panel" data-onboarding-step="0" hidden={formStep !== 0}>
+              <section className="onboarding-step-panel" data-onboarding-step="0" hidden={!isSimpleProfileEdit && formStep !== 0}>
                 <div className="onboarding-section-heading"><span>01</span><div><h4>Business and contact</h4><p>Tell us how this pharmacy will appear in the MediGo network.</p></div></div>
                 <div className="onboarding-fields">
                   <label>Outlet name<input className={inputClass} name="name" required maxLength={160} defaultValue={editor === 'new' ? '' : editor.name} /></label>
@@ -922,7 +982,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
                   </div>}
                 </div>
               </section>
-              <section className="onboarding-step-panel" data-onboarding-step="1" hidden={formStep !== 1}>
+              <section className="onboarding-step-panel" data-onboarding-step="1" hidden={!isSimpleProfileEdit && formStep !== 1}>
                 <div className="onboarding-section-heading"><span>02</span><div><h4>Pharmacy location</h4><p>Provide the outlet address used for customer orders and delivery.</p></div></div>
                 <div className="onboarding-fields">
                   <label className="wide">Street address<input className={inputClass} name="addressLine1" required maxLength={200} autoComplete="street-address" defaultValue={editor === 'new' ? '' : editor.addressLine1 || ''} /></label>
@@ -932,7 +992,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
                   <label>PIN code<input className={inputClass} name="postalCode" required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="postal-code" placeholder="6-digit PIN" defaultValue={editor === 'new' ? '' : editor.postalCode || ''} /></label>
                 </div>
               </section>
-              <section className="onboarding-step-panel" data-onboarding-step="2" hidden={formStep !== 2}>
+              <section className="onboarding-step-panel" data-onboarding-step="2" hidden={!isSimpleProfileEdit && formStep !== 2}>
                 <div className="onboarding-section-heading"><span>03</span><div><h4>License and tax information</h4><p>Enter the pharmacy license and registered pharmacist details for verification.</p></div></div>
                 <div className="onboarding-fields">
                   <label>Drug license type<select className={inputClass} name="licenseType" required defaultValue={editor === 'new' ? '' : editor.licenseType || ''}><option value="" disabled>Select license type</option><option value="RETAIL">Retail</option><option value="WHOLESALE">Wholesale</option><option value="RETAIL_AND_WHOLESALE">Retail and wholesale</option><option value="OTHER">Other</option></select></label>
@@ -943,7 +1003,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
                   <label>GSTIN <span className="onboarding-optional">Optional</span><input className={inputClass} name="gstin" pattern="[A-Za-z0-9]{15}" maxLength={15} placeholder="15-character GSTIN" defaultValue={editor === 'new' ? '' : editor.gstin || ''} /></label>
                 </div>
               </section>
-              <section className="onboarding-step-panel" data-onboarding-step="3" hidden={formStep !== 3}>
+              <section className="onboarding-step-panel" data-onboarding-step="3" hidden={!isSimpleProfileEdit && formStep !== 3}>
                 <div className="onboarding-section-heading"><span>04</span><div><h4>Operating hours</h4><p>Set the pharmacy’s usual opening and closing time.</p></div></div>
                 <div className="onboarding-fields onboarding-hours">
                   <label>Opening time<input className={inputClass} name="openingTime" type="time" required defaultValue={editor === 'new' ? '' : editor.openingTime || ''} /></label>
@@ -952,7 +1012,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
                 </div>
               </section>
             </> : <>
-              <section className="onboarding-step-panel" data-onboarding-step="0" hidden={formStep !== 0}>
+              <section className="onboarding-step-panel" data-onboarding-step="0" hidden={!isSimpleProfileEdit && formStep !== 0}>
                 <div className="onboarding-section-heading"><span>01</span><div><h4>Personal and contact details</h4><p>Enter the delivery partner’s legal name and primary contact information.</p></div></div>
                 <div className="onboarding-fields">
                   <label>Full name<input className={inputClass} name="name" required maxLength={120} autoComplete="name" defaultValue={editor === 'new' ? '' : editor.name} /></label>
@@ -967,7 +1027,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
                   </div>}
                 </div>
               </section>
-              <section className="onboarding-step-panel" data-onboarding-step="1" hidden={formStep !== 1}>
+              <section className="onboarding-step-panel" data-onboarding-step="1" hidden={!isSimpleProfileEdit && formStep !== 1}>
                 <div className="onboarding-section-heading"><span>02</span><div><h4>Home address</h4><p>Collect the partner’s current address for account records.</p></div></div>
                 <div className="onboarding-fields">
                   <label className="wide">Street address<input className={inputClass} name="addressLine1" required maxLength={200} autoComplete="street-address" defaultValue={editor === 'new' ? '' : editor.addressLine1 || ''} /></label>
@@ -977,7 +1037,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
                   <label>PIN code<input className={inputClass} name="postalCode" required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="postal-code" placeholder="6-digit PIN" defaultValue={editor === 'new' ? '' : editor.postalCode || ''} /></label>
                 </div>
               </section>
-              <section className="onboarding-step-panel" data-onboarding-step="2" hidden={formStep !== 2}>
+              <section className="onboarding-step-panel" data-onboarding-step="2" hidden={!isSimpleProfileEdit && formStep !== 2}>
                 <div className="onboarding-section-heading"><span>03</span><div><h4>Identity and tax details</h4><p>Document numbers are protected and encrypted before they are stored.</p></div></div>
                 <div className="onboarding-fields">
                   <label>Identity document<select className={inputClass} name="identityDocumentType" required value={identityDocumentType} onChange={(event) => setIdentityDocumentType(event.target.value)}><option value="" disabled>Select document</option><option value="AADHAAR">Aadhaar</option><option value="VOTER_ID">Voter ID</option><option value="PASSPORT">Passport</option></select></label>
@@ -993,7 +1053,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
                   </div>}
                 </div>
               </section>
-              <section className="onboarding-step-panel" data-onboarding-step="3" hidden={formStep !== 3}>
+              <section className="onboarding-step-panel" data-onboarding-step="3" hidden={!isSimpleProfileEdit && formStep !== 3}>
                 <div className="onboarding-section-heading"><span>04</span><div><h4>Vehicle and eligibility</h4><p>Confirm the delivery vehicle and required licence.</p></div></div>
                 <div className="onboarding-fields">
                   <label>Vehicle type<select className={inputClass} name="vehicleType" required defaultValue={editor === 'new' ? '' : editor.vehicleType || ''}><option value="" disabled>Select vehicle type</option>{editor !== 'new' && editor.vehicleType === 'CYCLE' && <option value="CYCLE">Legacy cycle (choose a replacement)</option>}<option value="TWO_WHEELER">Two-wheeler</option><option value="E_BIKE">E-bike</option></select></label>
@@ -1024,10 +1084,14 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
           <footer className="onboarding-footer">
             <button type="button" className="quiet" onClick={() => { setEditor(null); setError(''); if (isCreatePage) navigate(page); }}>Cancel</button>
             <div className="onboarding-footer-actions">
+              {isSimpleProfileEdit
+                ? <button type="submit" className="primary" disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</button>
+                : <>
               {formStep > 0 && <button type="button" onClick={() => { setError(''); setFormStep((current) => Math.max(0, current - 1)); }}>Back</button>}
               {formStep < steps.length - 1
                 ? <button type="submit" className="primary">Continue <span aria-hidden="true">→</span></button>
                 : <button type="submit" className="primary" disabled={saving}>{saving ? 'Saving…' : isNew ? 'Create profile' : 'Save changes'}</button>}
+                  </>}
             </div>
           </footer>
         </form>
@@ -1329,12 +1393,47 @@ function CustomerDirectory({ request, openOrder }: { request: Request; openOrder
 
   return <section className="panel admin-panel">
     {selected ? <>
-      <button className="quiet" onClick={() => setSelected(null)}>← All customers</button>
-      <h2>{selected.name}</h2>
-      <p className="muted">{selected.phone} · {selected.users?.map((user) => user.email).join(', ') || 'No email account'} · {selected._count?.orders ?? selected.orders?.length ?? 0} orders</p>
-      <h3>Recent orders</h3>
-      {(selected.orders || []).map((order) => <div className="list-row" key={order.id}><span>{order.publicId} · {order.status.replaceAll('_', ' ')} · {new Date(order.createdAt).toLocaleDateString()}</span><button className="text-button" onClick={() => openOrder(order.id)}>View order</button></div>)}
-      {!selected.orders?.length && <p className="muted">No orders for this customer.</p>}
+      <div className="customer-detail-toolbar">
+        <button className="customer-back-button" onClick={() => setSelected(null)}>← <span>All customers</span></button>
+      </div>
+      <div className="customer-profile-card">
+        <div className="customer-profile-avatar" aria-hidden="true">
+          {(selected.name || 'Customer').trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('')}
+        </div>
+        <div className="customer-profile-main">
+          <span className="customer-profile-eyebrow">CUSTOMER PROFILE</span>
+          <h2>{selected.name || 'Customer'}</h2>
+          <div className="customer-contact-list">
+            <span><i aria-hidden="true">☎</i>{selected.phone || 'No phone number'}</span>
+            <span><i aria-hidden="true">✉</i>{selected.users?.map((user) => user.email).join(', ') || 'No email account'}</span>
+          </div>
+        </div>
+        <div className="customer-order-count">
+          <strong>{selected._count?.orders ?? selected.orders?.length ?? 0}</strong>
+          <span>Total orders</span>
+        </div>
+      </div>
+
+      <section className="customer-order-section">
+        <header className="customer-order-heading">
+          <div><h3>Recent orders</h3><p>Order history for this customer</p></div>
+          {!!selected.orders?.length && <span>{selected.orders.length} {selected.orders.length === 1 ? 'order' : 'orders'}</span>}
+        </header>
+        {(selected.orders || []).map((order) => <article className="customer-order-row" key={order.id}>
+          <div className="customer-order-icon" aria-hidden="true">↗</div>
+          <div className="customer-order-main">
+            <strong>{order.publicId}</strong>
+            <span>{new Date(order.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}</span>
+          </div>
+          <span className="customer-order-status">{formatOrderStatus(order.status)}</span>
+          <button className="customer-order-open" onClick={() => openOrder(order.id)}>View order <span aria-hidden="true">→</span></button>
+        </article>)}
+        {!selected.orders?.length && <div className="customer-empty-orders">
+          <span className="customer-empty-icon" aria-hidden="true">▤</span>
+          <strong>No orders yet</strong>
+          <p>When this customer places an order, it will appear here.</p>
+        </div>}
+      </section>
     </> : <>
       <div className="admin-toolbar"><input className={inputClass} aria-label="Search customers" placeholder="Search name, phone, ID, or email" value={query} onChange={(event) => setQuery(event.target.value)} /></div>
       {error && <p className="error">{error}</p>}
@@ -1453,5 +1552,559 @@ function AuditLog({ request }: { request: Request }) {
     <div className="table-wrap"><table><thead><tr><th>Action</th><th>Resource</th><th>Resource ID</th><th>Actor ID</th><th>Time</th></tr></thead><tbody>
       {events.map((event) => <tr key={event.id}><td>{event.action.replaceAll('_', ' ')}</td><td>{event.resourceType}</td><td>{event.resourceId || '—'}</td><td>{event.actorId || 'System'}</td><td>{new Date(event.createdAt).toLocaleString()}</td></tr>)}
     </tbody></table>{busy && <p className="muted">Loading…</p>}{!busy && events.length === 0 && <p className="muted empty">No audit events found.</p>}</div>
+  </section>;
+}
+
+function PrescriptionManagement({
+  request,
+  openOrder,
+  navigate,
+  onWorkflowCountsChange,
+  view,
+  initialTab = 'UNASSIGNED',
+}: {
+  request: Request;
+  openOrder: (id: string) => void;
+  navigate: (page: string) => void;
+  onWorkflowCountsChange: () => Promise<void>;
+  view: 'requests' | 'quotations';
+  initialTab?: 'ALL' | 'UNASSIGNED' | 'ASSIGNED' | 'QUOTATION' | 'DELIVERY';
+}) {
+  const [requests, setRequests] = useState<any[]>([]);
+  const [pharmacies, setPharmacies] = useState<any[]>([]);
+  const [tab, setTab] = useState<'ALL' | 'UNASSIGNED' | 'ASSIGNED' | 'QUOTATION' | 'DELIVERY'>(initialTab);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [selectedPharmacyIds, setSelectedPharmacyIds] = useState<Record<string, string>>({});
+  const [pricingInputs, setPricingInputs] = useState<Record<string, { margin: string; delivery: string }>>({});
+
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
+
+  async function loadData() {
+    setLoading(true);
+    setError('');
+    try {
+      const [orderRes, pharmRes] = await Promise.all([
+        request<{ data: any[]; total: number }>('/orders?limit=100').catch(() => ({ data: [], total: 0 })),
+        request<any[]>('/admin/pharmacies').catch(() => request<any[]>('/pharmacies')).catch(() => []),
+      ]);
+      const list = Array.isArray(orderRes)
+        ? orderRes
+        : (Array.isArray(orderRes?.data) ? orderRes.data : []);
+      setRequests(list);
+      setPharmacies(Array.isArray(pharmRes) ? pharmRes : []);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not load prescription requests');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { void loadData(); }, []);
+
+  async function downloadPrescription(orderId: string, fileId: string, filename: string) {
+    try {
+      const token = localStorage.getItem('medigo-token') || sessionStorage.getItem('medigo-token');
+      const response = await fetch(`${apiUrl}/orders/${orderId}/prescriptions/${fileId}`, {
+        headers: token ? { authorization: `Bearer ${token}` } : {},
+      });
+      if (!response.ok) throw new Error('Prescription download was denied');
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not download prescription');
+    }
+  }
+
+  const isReqUnassigned = (r: any) => {
+    if (['PRESCRIPTION_SUBMITTED', 'ADMIN_REVIEW', 'NEW'].includes(r.status)) return true;
+    if (r.status === 'NEEDS_DETAILS' && !r.assignedPharmacyId && (!r.pharmacyAssignments || r.pharmacyAssignments.length === 0)) return true;
+    return false;
+  };
+
+  const isReqAssigned = (r: any) => {
+    if (['PHARMACY_ASSIGNED', 'AWAITING_PHARMACY_QUOTATION', 'ASSIGNED', 'REVIEWING'].includes(r.status)) return true;
+    if (r.status === 'NEEDS_DETAILS' && (r.assignedPharmacyId || (r.pharmacyAssignments && r.pharmacyAssignments.length > 0))) return true;
+    return false;
+  };
+
+  const quotationStatuses = ['QUOTATION_RECEIVED', 'ESTIMATED'];
+  const deliveryStatuses = ['ADMIN_APPROVED_QUOTATION', 'AWAITING_CUSTOMER_APPROVAL', 'CUSTOMER_APPROVED', 'APPROVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED', 'PAYMENT_SUCCESSFUL', 'PREPARING', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY', 'DELIVERED', 'FAILED_DELIVERY'];
+
+  const requestList = Array.isArray(requests) ? requests : [];
+  const tabs = view === 'requests'
+    ? [
+      { id: 'UNASSIGNED' as const, label: 'New / Under Review', count: requestList.filter(r => isReqUnassigned(r)).length },
+      { id: 'ASSIGNED' as const, label: 'Assigned to Pharmacy', count: requestList.filter(r => isReqAssigned(r)).length },
+      { id: 'ALL' as const, label: 'All Requests', count: requestList.length },
+    ]
+    : [
+      { id: 'QUOTATION' as const, label: 'Pharmacy Quotations', count: requestList.filter(r => quotationStatuses.includes(r.status)).length },
+      { id: 'DELIVERY' as const, label: 'Approved & In Fulfillment', count: requestList.filter(r => deliveryStatuses.includes(r.status)).length },
+    ];
+  const filtered = requestList.filter((r) => {
+    if (tab === 'UNASSIGNED') return isReqUnassigned(r);
+    if (tab === 'ASSIGNED') return isReqAssigned(r);
+    if (tab === 'QUOTATION') return quotationStatuses.includes(r.status);
+    if (tab === 'DELIVERY') return deliveryStatuses.includes(r.status);
+    return true;
+  });
+
+  async function assignPharmacy(orderId: string) {
+    const pharmacyId = selectedPharmacyIds[orderId];
+    if (!pharmacyId) {
+      setError('Please select a registered partner pharmacy first.');
+      return;
+    }
+    setError('');
+    try {
+      await request(`/orders/${orderId}/assign-pharmacy`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ pharmacyId }),
+      });
+      setNotice('Pharmacy assigned successfully.');
+      await loadData();
+      await onWorkflowCountsChange();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Failed to assign pharmacy');
+    }
+  }
+
+  async function approvePricing(order: any) {
+    const estimate = order.estimates?.[0];
+    const pharmacySubtotal = pharmacyRetailSubtotal(order, estimate);
+    const partnerSettlement = Number(order.partnerPrice ?? estimate?.partnerTotal ?? pharmacySubtotal);
+    const inputs = pricingInputs[order.id] || {
+      margin: order.platformMargin != null
+        ? String(order.platformMargin)
+        : Math.max(0, pharmacySubtotal - partnerSettlement).toFixed(2),
+      delivery: String(order.deliveryCharge ?? 40),
+    };
+    const margin = Number(inputs.margin) || 0;
+    const delivery = Number(inputs.delivery) || 0;
+    const customerTotal = partnerSettlement + margin + delivery;
+
+    setError('');
+    try {
+      await request(`/orders/${order.id}/admin-pricing`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          platformMargin: margin,
+          deliveryCharge: delivery,
+          customerMedicinePrice: partnerSettlement + margin,
+          finalCustomerPayable: customerTotal,
+          customerTotal,
+        }),
+      });
+      setNotice('Quotation approved and sent to customer.');
+      await loadData();
+      await onWorkflowCountsChange();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Failed to approve quotation pricing');
+    }
+  }
+
+  return <section className="workspace admin-prescription-workspace">
+    <header className="support-section-heading">
+      <span className="eyebrow">CENTRAL PRESCRIPTION &amp; QUOTATION MANAGEMENT</span>
+      <h2>{view === 'quotations' ? 'Quotations' : 'Requests'}</h2>
+      <p>{view === 'quotations'
+        ? 'Review pharmacy quotations, approve customer pricing, and track orders through fulfillment.'
+        : 'Review new prescription requests, assign pharmacy partners, and view all requests.'}</p>
+    </header>
+
+    {error && <p className="error" role="alert">{error}</p>}
+    {notice && <p className="success admin-workflow-feedback" role="status">{notice}</p>}
+
+    <div className="admin-prescription-tabs" role="group" aria-label={view === 'quotations' ? 'Quotation workflow filters' : 'Prescription request filters'}>
+      {tabs.map(t => <button
+        key={t.id}
+        type="button"
+        className={`category-tab-btn ${tab === t.id ? 'active' : ''}`}
+        aria-pressed={tab === t.id}
+        onClick={() => {
+          setTab(t.id);
+          if (view === 'quotations') {
+            const params = new URLSearchParams(window.location.hash.split('?')[1] || '');
+            if (t.id === 'DELIVERY') params.set('tab', 'DELIVERY');
+            else params.delete('tab');
+            const query = params.toString();
+            const hash = `#pharmacy-quotations${query ? `?${query}` : ''}`;
+            window.history.replaceState(window.history.state, '', hash);
+          }
+        }}
+      >
+        <span>{t.label}</span><strong>{t.count}</strong>
+      </button>)}
+    </div>
+
+    {loading && <p className="muted">Loading requests…</p>}
+    {!loading && !filtered.length && <p className="muted empty admin-prescription-empty">
+      {tab === 'UNASSIGNED' ? 'No new prescription requests need review.' : tab === 'ASSIGNED' ? 'No requests are currently assigned to a pharmacy.' : tab === 'QUOTATION' ? 'No pharmacy quotations are waiting for review.' : tab === 'DELIVERY' ? 'No approved orders are in fulfillment.' : 'No prescription requests found.'}
+    </p>}
+
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {filtered.map((req) => {
+        const isUnassigned = isReqUnassigned(req);
+        const isQuotation = quotationStatuses.includes(req.status);
+        const estimate = req.estimates?.[0];
+        const assignedPharmacyName = req.pharmacyAssignments?.[0]?.pharmacy?.name || (req.assignedPharmacyId ? pharmacies.find(p => p.id === req.assignedPharmacyId)?.name : null) || 'Assigned Pharmacy';
+        const pharmacySubtotal = pharmacyRetailSubtotal(req, estimate);
+        const partnerSettlement = Number(req.partnerPrice ?? estimate?.partnerTotal ?? pharmacySubtotal);
+        const partnerDiscount = Math.max(0, pharmacySubtotal - partnerSettlement);
+        const discountPercent = Number(req.partnerDiscountPercent ?? 0);
+        const pricing = pricingInputs[req.id] || {
+          margin: Number(req.platformMargin ?? partnerDiscount).toFixed(2),
+          delivery: String(req.deliveryCharge ?? 40),
+        };
+        const customerTotalVal = partnerSettlement + (Number(pricing.margin) || 0) + (Number(pricing.delivery) || 0);
+        const customerTotal = Number(req.finalTotal ?? (Number(req.customerMedicinePrice ?? (partnerSettlement + Number(req.platformMargin ?? 0))) + Number(req.deliveryCharge ?? 0)));
+        const deliveryPartnerName = req.deliveryAssignments?.[0]?.partner?.name;
+
+        return <div key={req.id} className="admin-prescription-request" style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20, boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+          <div className="admin-prescription-request-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
+            <div className="admin-prescription-request-identity">
+              <div className="admin-prescription-request-title">
+                <strong style={{ fontSize: 16, color: '#0f172a' }}>{req.publicId || req.id}</strong>
+                <span className={`status-badge status-${req.status}`}>{formatOrderStatus(req.status)}</span>
+              </div>
+              <div className="admin-prescription-request-meta">
+                <span>Customer <strong>{req.customer?.name || req.customer?.phone || 'Customer'}</strong></span>
+                {isQuotation && <span>Pharmacy <strong>{assignedPharmacyName}</strong></span>}
+                {!isQuotation && <span>Phone <strong>{req.customer?.phone || '—'}</strong></span>}
+                <span>Submitted <strong>{new Date(req.createdAt).toLocaleString()}</strong></span>
+              </div>
+            </div>
+            <button type="button" className="admin-prescription-details quiet" onClick={() => openOrder(req.id)}>
+              View Full Details →
+            </button>
+          </div>
+
+          {tab === 'DELIVERY' && <div className="admin-fulfillment-summary">
+            <div className="admin-fulfillment-total">
+              <span>Customer total</span>
+              <strong>{formatINR(customerTotal)}</strong>
+            </div>
+            <div><span>Delivery partner</span><strong>{deliveryPartnerName || (['AWAITING_CUSTOMER_APPROVAL', 'ADMIN_APPROVED_QUOTATION', 'CUSTOMER_APPROVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(req.status) ? 'Pending customer payment' : 'Not assigned')}</strong></div>
+          </div>}
+
+          {!isQuotation && req.preferredPharmacy && <div className="admin-prescription-preference" style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 8, padding: '8px 12px', fontSize: 13, color: '#166534', marginBottom: 12 }}>
+            ★ <strong>Preferred Medical Shop:</strong> {req.preferredPharmacy}
+            {req.specialInstructions && <span style={{ marginLeft: 8 }}>· <em>{req.specialInstructions}</em></span>}
+          </div>}
+
+          {!isQuotation && <div className="admin-prescription-address" style={{ fontSize: 13, color: '#334155', marginBottom: 12 }}>
+            <strong>Delivery Address</strong><span>{[req.address?.line1, req.address?.area, req.address?.city].filter(Boolean).join(', ') || 'Not specified'}</span>
+          </div>}
+
+          {!isQuotation && req.files && req.files.length > 0 && <div className="admin-prescription-files" style={{ marginBottom: 14 }}>
+            <span>Prescription document</span>
+            {req.files.map((f: any) => <button key={f.id} type="button" className="text-button" style={{ fontSize: 12.5, background: '#f1f5f9', padding: '4px 10px', borderRadius: 4, marginRight: 6, border: '1px solid #cbd5e1', cursor: 'pointer' }} onClick={() => void downloadPrescription(req.id, f.id, f.originalName || 'Prescription.pdf')}>
+              📄 {f.originalName || 'Prescription Document'} (Download)
+            </button>)}
+          </div>}
+
+          {/* ACTION 1: ASSIGN PHARMACY PARTNER */}
+          {isUnassigned && <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 8, padding: 14, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 13, fontWeight: 600, color: '#1e293b' }}>Assign Pharmacy Partner:</span>
+            <select
+              className="admin-input"
+              style={{ flex: 1, minWidth: 260 }}
+              value={selectedPharmacyIds[req.id] || ''}
+              onChange={(e) => setSelectedPharmacyIds(prev => ({ ...prev, [req.id]: e.target.value }))}
+            >
+              <option value="">Select registered partner pharmacy...</option>
+              {pharmacies.filter(p => p.active !== false).map(p => <option key={p.id} value={p.id}>
+                {p.name} ({p.area || 'Partner'})
+              </option>)}
+            </select>
+            <button type="button" className="primary" onClick={() => void assignPharmacy(req.id)}>
+              Assign to Pharmacy
+            </button>
+          </div>}
+
+          {/* ACTION 2: PHARMACY QUOTATION REVIEW & FINAL PRICE MANAGEMENT */}
+          {isQuotation && <div className="admin-ops-quotation" style={{ background: '#f0fdf4', border: '1.5px solid #86efac', borderRadius: 10, padding: 18, marginTop: 12 }}>
+            <div className="admin-ops-quotation-heading" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <div className="admin-ops-quotation-title">
+                <h4 style={{ margin: 0, fontSize: 15, color: '#14532d', fontWeight: 700 }}>Pharmacy quotation</h4>
+                <span>Received from {assignedPharmacyName}</span>
+              </div>
+              <span style={{ fontSize: 12, background: '#dcfce7', color: '#15803d', border: '1px solid #86efac', padding: '3px 8px', borderRadius: 6, fontWeight: 700 }}>
+                Pharmacy Quotation
+              </span>
+            </div>
+
+            {/* Itemized Medicine Breakdown from Pharmacy */}
+            <div className="admin-ops-quotation-items" style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 8, padding: 14, marginBottom: 14 }}>
+              <table className="admin-ops-quotation-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                <thead>
+                  <tr style={{ background: '#f8fafc', borderBottom: '1.5px solid #cbd5e1', color: '#475569', textAlign: 'left' }}>
+                    <th style={{ padding: '8px 10px' }}>Medicine Name</th>
+                    <th style={{ padding: '8px 10px', textAlign: 'center' }}>Quantity</th>
+                    <th style={{ padding: '8px 10px', textAlign: 'right' }}>Unit Price</th>
+                    <th style={{ padding: '8px 10px', textAlign: 'right' }}>Total Price</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {((estimate?.items && estimate.items.length > 0 ? estimate.items : req.items) || []).map((it: any, idx: number) => {
+                    const q = Number(it.quantity) || 1;
+                    const u = Number(it.unitPrice) || Number(it.retailPrice) || 0;
+                    const line = Number(it.lineTotal) || (q * u);
+                    return (
+                      <tr key={it.id || idx} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                        <td style={{ padding: '8px 10px', fontWeight: 600 }}>{it.description}</td>
+                        <td style={{ padding: '8px 10px', textAlign: 'center' }}>{q}</td>
+                        <td style={{ padding: '8px 10px', textAlign: 'right' }}>₹{u.toFixed(2)}</td>
+                        <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700 }}>₹{line.toFixed(2)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              <div className="admin-ops-quotation-mobile-list">
+                {((estimate?.items && estimate.items.length > 0 ? estimate.items : req.items) || []).map((item: any, index: number) => {
+                  const quantity = Number(item.quantity) || 1;
+                  const unitPrice = Number(item.unitPrice) || Number(item.retailPrice) || 0;
+                  const lineTotal = Number(item.lineTotal) || quantity * unitPrice;
+                  return <article className="admin-ops-quotation-mobile-item" key={item.id || index}>
+                    <div className="admin-ops-quotation-mobile-title">
+                      <strong>{item.description}</strong><span>Qty {quantity}</span>
+                    </div>
+                    <div className="admin-ops-quotation-mobile-prices">
+                      <span>Unit price<strong>₹{unitPrice.toFixed(2)}</strong></span>
+                      <span>Retail total<strong>₹{lineTotal.toFixed(2)}</strong></span>
+                    </div>
+                  </article>;
+                })}
+              </div>
+
+              <div className="admin-ops-quotation-summary" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, paddingTop: 10, borderTop: '1px solid #e2e8f0', flexWrap: 'wrap', gap: 8 }}>
+                <div className="admin-ops-quotation-notes" style={{ fontSize: 12.5, color: '#475569' }}>
+                  <strong>Pharmacy Notes:</strong> {estimate?.note || req.customerNotes || req.specialInstructions || 'Stock availability confirmed.'}
+                </div>
+                <div className="admin-ops-quotation-total" style={{ fontSize: 14, fontWeight: 700, color: '#0f172a' }}>
+                  Pharmacy price: <span style={{ color: '#166534', fontSize: 16 }}>₹{pharmacySubtotal.toFixed(2)}</span>
+                  <span style={{ display: 'block', marginTop: 4, fontSize: 12, color: '#475569' }}>
+                    MediGo discount ({discountPercent.toFixed(2)}%): −₹{partnerDiscount.toFixed(2)} · Pharmacy settlement: ₹{partnerSettlement.toFixed(2)}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Editable Final Pricing Section */}
+            <div className="admin-ops-final-pricing" style={{ background: '#ffffff', border: '1px solid #86efac', borderRadius: 8, padding: 16, display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+              <div>
+                <span className="muted" style={{ fontSize: 12, display: 'block', marginBottom: 2 }}>Pharmacy Subtotal (after discount)</span>
+                <strong style={{ fontSize: 17, color: '#0f172a' }}>₹{partnerSettlement.toFixed(2)}</strong>
+              </div>
+              <label style={{ fontSize: 12.5, fontWeight: 600 }}>
+                Platform margin (₹):
+                <input
+                  className="admin-input"
+                  style={{ width: 110, display: 'block', marginTop: 4 }}
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={pricing.margin}
+                  placeholder="0"
+                  onChange={(e) => {
+                    const margin = e.target.value;
+                    if (/^\d*(?:\.\d{0,2})?$/.test(margin)) {
+                      setPricingInputs(prev => ({ ...prev, [req.id]: { ...pricing, margin } }));
+                    }
+                  }}
+                />
+              </label>
+              <label style={{ fontSize: 12.5, fontWeight: 600 }}>
+                Delivery Charge (₹):
+                <input
+                  className="admin-input"
+                  style={{ width: 110, display: 'block', marginTop: 4 }}
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={pricing.delivery}
+                  placeholder="0"
+                  onChange={(e) => setPricingInputs(prev => ({ ...prev, [req.id]: { ...pricing, delivery: e.target.value } }))}
+                />
+              </label>
+              <div className="admin-ops-customer-total" style={{ background: '#dcfce7', padding: '8px 16px', borderRadius: 8, border: '1px solid #86efac' }}>
+                <span style={{ fontSize: 11, color: '#166534', fontWeight: 600 }}>Customer total (delivery included):</span>
+                <strong style={{ display: 'block', fontSize: 19, color: '#14532d' }}>₹{customerTotalVal.toFixed(2)}</strong>
+              </div>
+              <button type="button" className="admin-ops-approve-quotation primary" style={{ padding: '9px 22px', fontWeight: 700, borderRadius: 8 }} onClick={() => void approvePricing(req)}>
+                Save and Approve Final Quotation
+              </button>
+            </div>
+          </div>}
+        </div>;
+      })}
+    </div>
+  </section>;
+}
+
+function FinancialManagement({ request, openOrder }: { request: Request; openOrder: (id: string) => void }) {
+  const [financials, setFinancials] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  async function loadData() {
+    setLoading(true);
+    setError('');
+    try {
+      const finRes = await request<any>('/admin/financials');
+      setFinancials(finRes);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not load financials');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { void loadData(); }, []);
+
+  async function settlePharmacy(orderId: string, partnerPrice: number) {
+    setError('');
+    try {
+      await request(`/admin/orders/${orderId}/settle-pharmacy`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ amount: partnerPrice, note: 'Settled via Admin Financial Portal' }),
+      });
+      setNotice(`Settlement recorded for order ${orderId}!`);
+      await loadData();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Failed to record pharmacy settlement');
+    }
+  }
+
+  const summary = financials?.summary || {
+    totalMargin: 0,
+    totalPlatformRevenue: 0,
+    totalPartnerPrice: 0,
+    totalCustomerRevenue: 0,
+    totalDeliveryCharges: 0,
+    settledAmount: 0,
+    pendingSettlementAmount: 0,
+  };
+  const customerMedicineSales = Number(summary.totalPartnerPrice || 0) + Number(summary.totalMargin || 0);
+
+  const settlementsList = financials?.orders || [];
+
+  return <section className="workspace">
+    <header className="support-section-heading">
+      <span className="eyebrow">PROJECT MONEY OVERVIEW</span>
+      <h2>Money Overview</h2>
+      <p>See order totals, the platform’s earnings before expenses, and pharmacy payments.</p>
+    </header>
+
+    {error && <p className="error" role="alert">{error}</p>}
+    {notice && <p className="success" role="status">{notice}</p>}
+
+    {/* METRICS ROW */}
+    <div className="admin-metrics" style={{ marginBottom: 24 }}>
+      <article className="admin-metric green">
+        <div><span>Our Earnings (Before Expenses)</span><i aria-hidden="true" /></div>
+        <strong>₹{Number(summary.totalMargin || 0).toFixed(2)}</strong>
+        <small>Amount added to medicine prices; not net profit</small>
+      </article>
+      <article className="admin-metric neutral">
+        <div><span>Total Order Value</span><i aria-hidden="true" /></div>
+        <strong>₹{Number(summary.totalCustomerRevenue || 0).toFixed(2)}</strong>
+        <small>Customer totals across orders, including delivery</small>
+      </article>
+      <article className="admin-metric neutral">
+        <div><span>Medicine Total</span><i aria-hidden="true" /></div>
+        <strong>₹{customerMedicineSales.toFixed(2)}</strong>
+        <small>Customer medicine amounts, excluding delivery</small>
+      </article>
+      <article className="admin-metric amber">
+        <div><span>Pharmacy Payments</span><i aria-hidden="true" /></div>
+        <strong>₹{Number(summary.pendingSettlementAmount || 0).toFixed(2)}</strong>
+        <small>Still to pay · Already paid: ₹{Number(summary.settledAmount || 0).toFixed(2)}</small>
+      </article>
+    </div>
+
+    {/* ORDERS SETTLEMENT AND RECONCILIATION */}
+    <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
+      <h3 style={{ margin: '0 0 8px', fontSize: 16 }}>Order Totals &amp; Pharmacy Payments</h3>
+      <p style={{ margin: '0 0 16px', fontSize: 13, color: '#64748b' }}>Review each order’s amounts and mark pharmacy payments as paid.</p>
+
+      {settlementsList.length === 0 ? (
+        <p className="muted empty">No orders requiring settlement found.</p>
+      ) : (
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+          <thead>
+            <tr style={{ textAlign: 'left', borderBottom: '2px solid #e2e8f0', color: '#64748b' }}>
+              <th style={{ padding: '8px 10px' }}>Order ID</th>
+              <th style={{ padding: '8px 10px' }}>Pharmacy</th>
+              <th style={{ padding: '8px 10px' }}>Partner Price</th>
+              <th style={{ padding: '8px 10px' }}>Platform Margin</th>
+              <th style={{ padding: '8px 10px' }}>Delivery Fee</th>
+              <th style={{ padding: '8px 10px' }}>Customer Total</th>
+              <th style={{ padding: '8px 10px' }}>Settlement</th>
+              <th style={{ padding: '8px 10px', textAlign: 'right' }}>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {settlementsList.map((ord: any) => {
+              const partnerP = Number(ord.partnerPrice || 0);
+              const marginP = Number(ord.platformMargin || 0);
+              const delivP = Number(ord.deliveryCharge || 0);
+              const totalP = Number(ord.finalTotal || (partnerP + marginP + delivP));
+              const isSettled = ord.pharmacySettlementStatus === 'SETTLED';
+
+              return <tr key={ord.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                <td style={{ padding: '12px 10px' }}>
+                  <button type="button" className="text-button" onClick={() => openOrder(ord.id)} style={{ fontWeight: 600 }}>
+                    {ord.publicId || ord.id}
+                  </button>
+                </td>
+                <td style={{ padding: '12px 10px' }}>{ord.pharmacy?.name || 'Assigned Pharmacy'}</td>
+                <td style={{ padding: '12px 10px', fontWeight: 600 }}>₹{partnerP.toFixed(2)}</td>
+                <td style={{ padding: '12px 10px', color: '#166534' }}>₹{marginP.toFixed(2)}</td>
+                <td style={{ padding: '12px 10px' }}>₹{delivP.toFixed(2)}</td>
+                <td style={{ padding: '12px 10px', fontWeight: 700 }}>₹{totalP.toFixed(2)}</td>
+                <td style={{ padding: '12px 10px' }}>
+                  <span style={{
+                    fontSize: 11,
+                    padding: '2px 8px',
+                    borderRadius: 4,
+                    fontWeight: 600,
+                    backgroundColor: isSettled ? '#dcfce7' : '#fef3c7',
+                    color: isSettled ? '#166534' : '#92400e',
+                  }}>
+                    {isSettled ? 'SETTLED' : 'PENDING'}
+                  </span>
+                </td>
+                <td style={{ padding: '12px 10px', textAlign: 'right' }}>
+                  {!isSettled && (
+                    <button
+                      type="button"
+                      className="primary"
+                      style={{ padding: '4px 12px', fontSize: 11.5 }}
+                      onClick={() => void settlePharmacy(ord.id, partnerP)}
+                    >
+                      Settle Pharmacy
+                    </button>
+                  )}
+                </td>
+              </tr>;
+            })}
+          </tbody>
+        </table>
+      )}
+    </div>
   </section>;
 }

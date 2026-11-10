@@ -8,16 +8,16 @@ export interface MedigoAnimatedMascotProps {
 
 export const MedigoAnimatedMascot: React.FC<MedigoAnimatedMascotProps> = ({
   className = 'hero-mascot-img',
-  width = 145,
-  height = 110,
+  width,
+  height,
 }) => {
   return (
     <div
       className={`medigo-animated-mascot-container ${className}`}
       style={{
         position: 'relative',
-        width: typeof width === 'number' ? `${width}px` : width,
-        height: typeof height === 'number' ? `${height}px` : height,
+        ...(width !== undefined ? { width: typeof width === 'number' ? `${width}px` : width } : {}),
+        ...(height !== undefined ? { height: typeof height === 'number' ? `${height}px` : height } : {}),
         display: 'inline-flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -27,7 +27,7 @@ export const MedigoAnimatedMascot: React.FC<MedigoAnimatedMascotProps> = ({
       aria-label="Medigo Express delivery scooter riding forward"
     >
       <svg
-        viewBox="0 0 1021 1024"
+        viewBox="95 205 875 705"
         style={{
           width: '100%',
           height: '100%',

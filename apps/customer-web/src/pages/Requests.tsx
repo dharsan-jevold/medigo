@@ -1,6 +1,14 @@
 import React, { useState, useMemo } from 'react';
 import type { Order, Pharmacy, Address, CartItem, NavItem } from '../types';
-import { formatRequiredStatus, type RequiredStatus } from '../types';
+import {
+  formatRequiredStatus,
+  hasAdminFinalQuotation,
+  isAwaitingCustomerQuotationReview,
+  needsCustomerPayment,
+  isOrderTrackable,
+  isPaymentConfirmed,
+  type RequiredStatus,
+} from '../types';
 import { SAMPLE_ORDERS } from '../data/sampleData';
 import {
   FileText,
@@ -23,6 +31,7 @@ import {
 
 export interface RequestsProps {
   orders: Order[];
+  isAuthenticated?: boolean;
   activeNav: NavItem;
   selectedPharmacy: Pharmacy;
   selectedAddress: Address | null;
@@ -39,6 +48,7 @@ export interface RequestsProps {
   onUpdateCartQuantity: (medicine: any, delta: number) => void;
   onSubmitMedicineRequest: () => void;
   onReviewEstimate: (order: Order) => void;
+  onProceedToPayment?: (order: Order) => void;
   onDecideEstimate: (orderId: string, estimateId: string, decision: 'APPROVED' | 'CANCELLED') => void;
   onToggleAlternative: (itemId: string) => void;
   onSetPaymentMethod: (method: 'COD' | 'ONLINE') => void;
@@ -47,10 +57,40 @@ export interface RequestsProps {
   onCancelRequest: (orderId: string) => void;
   onTrackOrder: (order: Order) => void;
   onAskSupport: (order: Order) => void;
+  onBack?: () => void;
+}
+
+function getStatusPillClass(displayStatus: string): string {
+  if (
+    displayStatus === 'Estimate Ready' ||
+    displayStatus === 'Estimate Sent' ||
+    displayStatus === 'Verification Required' ||
+    displayStatus === 'Awaiting Pharmacy Review' ||
+    displayStatus === 'Pending Pharmacy Review'
+  ) {
+    return 'status-pill-amber';
+  }
+  if (displayStatus === 'Payment Pending' || displayStatus === 'Awaiting Payment') {
+    return 'status-pill-indigo';
+  }
+  if (displayStatus === 'Pharmacy Reviewing' || displayStatus === 'Accepted by Pharmacy') {
+    return 'status-pill-blue';
+  }
+  if (
+    displayStatus === 'Rejected' ||
+    displayStatus === 'Rejected by Pharmacy' ||
+    displayStatus === 'Estimate Rejected' ||
+    displayStatus === 'Expired' ||
+    displayStatus === 'Payment Failed'
+  ) {
+    return 'status-pill-danger';
+  }
+  return 'status-pill-success';
 }
 
 export const Requests: React.FC<RequestsProps> = ({
   orders,
+  isAuthenticated = false,
   activeNav,
   selectedPharmacy,
   selectedAddress,
@@ -67,6 +107,7 @@ export const Requests: React.FC<RequestsProps> = ({
   onUpdateCartQuantity,
   onSubmitMedicineRequest,
   onReviewEstimate,
+  onProceedToPayment,
   onDecideEstimate,
   onToggleAlternative,
   onSetPaymentMethod,
@@ -75,11 +116,16 @@ export const Requests: React.FC<RequestsProps> = ({
   onCancelRequest,
   onTrackOrder,
   onAskSupport,
+  onBack,
 }) => {
   const [requestFilter, setRequestFilter] = useState<'ALL' | 'PENDING' | 'ESTIMATED' | 'AWAITING_PAYMENT' | 'PREPARING' | 'DELIVERED' | 'CANCELLED'>('ALL');
 
-  const pendingActionCount = useMemo(() => {
-    return orders.filter((o) => o.status === 'ESTIMATED' || o.clarificationRequired).length;
+  const quotationReadyCount = useMemo(() => {
+    return orders.filter((o) => isAwaitingCustomerQuotationReview(o)).length;
+  }, [orders]);
+
+  const awaitingPaymentCount = useMemo(() => {
+    return orders.filter((o) => needsCustomerPayment(o)).length;
   }, [orders]);
 
   const filteredRequests = useMemo(() => {
@@ -91,12 +137,23 @@ export const Requests: React.FC<RequestsProps> = ({
         o.statusHistory?.[0]?.note,
         (o as any).prescriptionVerificationStatus
       );
-      if (requestFilter === 'PENDING') return ['Prescription Uploaded', 'Awaiting Pharmacy Review', 'Pharmacy Reviewing', 'Verification Required', 'Pending Pharmacy Review', 'Accepted by Pharmacy'].includes(displayStatus);
-      if (requestFilter === 'ESTIMATED') return ['Estimate Ready', 'Awaiting Customer Confirmation', 'Estimate Sent'].includes(displayStatus);
-      if (requestFilter === 'AWAITING_PAYMENT') return ['Payment Pending', 'Awaiting Payment', 'Estimate Accepted', 'Confirmed'].includes(displayStatus);
-      if (requestFilter === 'PREPARING') return displayStatus === 'Preparing Order' || displayStatus === 'Payment Successful' || displayStatus === 'Out for Delivery';
-      if (requestFilter === 'DELIVERED') return displayStatus === 'Delivered';
-      if (requestFilter === 'CANCELLED') return displayStatus === 'Cancelled' || displayStatus === 'Estimate Rejected' || displayStatus === 'Rejected by Pharmacy';
+      if (requestFilter === 'PENDING') {
+        return (
+          !hasAdminFinalQuotation(o) &&
+          !['Cancelled', 'Estimate Rejected', 'Rejected by Pharmacy', 'Rejected', 'Expired', 'Delivery Failed'].includes(displayStatus) &&
+          !['CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'PHARMACY_UNAVAILABLE', 'UNAVAILABLE', 'FAILED_DELIVERY'].includes(o.status)
+        );
+      }
+      if (requestFilter === 'ESTIMATED') return isAwaitingCustomerQuotationReview(o);
+      if (requestFilter === 'AWAITING_PAYMENT') return needsCustomerPayment(o);
+      if (requestFilter === 'PREPARING') return isOrderTrackable(o) && !['DELIVERED', 'FAILED_DELIVERY'].includes(o.status);
+      if (requestFilter === 'DELIVERED') return o.status === 'DELIVERED';
+      if (requestFilter === 'CANCELLED') {
+        return (
+          ['Cancelled', 'Estimate Rejected', 'Rejected by Pharmacy', 'Rejected', 'Expired', 'Delivery Failed'].includes(displayStatus) ||
+          ['CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'PHARMACY_UNAVAILABLE', 'UNAVAILABLE', 'FAILED_DELIVERY'].includes(o.status)
+        );
+      }
       return true;
     });
   }, [orders, requestFilter]);
@@ -116,7 +173,7 @@ export const Requests: React.FC<RequestsProps> = ({
         </div>
 
         {/* 1. Selected Pharmacy Card */}
-        <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 16 }}>
+        <div className="themed-card" style={{ padding: 18, marginBottom: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
             <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-primary)', letterSpacing: 0.5 }}>FULFILLING PHARMACY</span>
             <button
@@ -140,7 +197,7 @@ export const Requests: React.FC<RequestsProps> = ({
         </div>
 
         {/* 2. Delivery Address Card */}
-        <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 16 }}>
+        <div className="themed-card" style={{ padding: 18, marginBottom: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
             <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-primary)', letterSpacing: 0.5 }}>DELIVERY DESTINATION</span>
             <button
@@ -170,16 +227,9 @@ export const Requests: React.FC<RequestsProps> = ({
         </div>
 
         {/* 3. Requested Items Table */}
-        <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 16 }}>
+        <div className="themed-card" style={{ padding: 18, marginBottom: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
             <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>Requested Medications</h3>
-            <button
-              type="button"
-              style={{ background: 'none', border: 'none', color: 'var(--color-primary)', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}
-              onClick={() => onNavigate('medicines')}
-            >
-              + Add More Medicines
-            </button>
           </div>
 
           {medicineCart.length > 0 ? (
@@ -194,7 +244,7 @@ export const Requests: React.FC<RequestsProps> = ({
               </thead>
               <tbody>
                 {medicineCart.map((item) => (
-                  <tr key={item.medicine.id} style={{ borderBottom: '1px solid #f5f8f5' }}>
+                  <tr key={item.medicine.id} style={{ borderBottom: '1px solid var(--color-border-subtle)' }}>
                     <td style={{ padding: '10px 0' }}>
                       <strong>{item.medicine.name}</strong> ({item.medicine.strength || 'Standard'})
                       <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>{item.medicine.dosageForm}</div>
@@ -231,7 +281,7 @@ export const Requests: React.FC<RequestsProps> = ({
 
         {/* 4. Attached Prescription */}
         {prescriptionFile && (
-          <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 16 }}>
+          <div className="themed-card" style={{ padding: 18, marginBottom: 16 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
               <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-primary)', letterSpacing: 0.5 }}>ATTACHED PRESCRIPTION</span>
               <button
@@ -255,14 +305,26 @@ export const Requests: React.FC<RequestsProps> = ({
         )}
 
         {/* Submission Notice & Action */}
-        <div style={{ backgroundColor: '#f9fbf9', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 20 }}>
+        <div className="themed-surface-box" style={{ borderRadius: 14, padding: 18, marginBottom: 20 }}>
           <p style={{ margin: '0 0 14px', fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
             <strong>Submission creates a request, not a direct purchase.</strong> The pharmacy will inspect availability, confirm your prescription, and issue a binding itemized estimate. You only pay after you review and accept the estimate.
           </p>
 
           <div style={{ display: 'flex', gap: 12 }}>
-            <button type="button" className="btn-outline" onClick={() => onNavigate('medicines')}>
-              Back to Catalogue
+            <button
+              type="button"
+              className="btn-outline"
+              onClick={() => {
+                if (onBack) {
+                  onBack();
+                } else if (typeof window !== 'undefined' && window.history.length > 1) {
+                  window.history.back();
+                } else {
+                  onNavigate(prescriptionFile ? 'upload-rx' : 'pharmacies');
+                }
+              }}
+            >
+              Back
             </button>
             <button
               type="button"
@@ -282,12 +344,32 @@ export const Requests: React.FC<RequestsProps> = ({
 
   // VIEW: ESTIMATE REVIEW OR REQUEST DETAIL (/requests/:requestId)
   if (activeNav === 'estimate-review' || activeNav === 'request-detail') {
+    const matchedRequestOrder = selectedRequestId
+      ? orders.find((o) => o.publicId === selectedRequestId || o.id === selectedRequestId) || null
+      : null;
     const effectiveOrder =
-      (selectedRequestId ? orders.find((o) => o.publicId === selectedRequestId || o.id === selectedRequestId) : null) ||
-      activeEstimateOrder ||
-      orders.find((o) => o.status === 'ESTIMATED') ||
-      orders[0] ||
-      SAMPLE_ORDERS[0];
+      matchedRequestOrder ||
+      (activeNav === 'estimate-review'
+        ? (activeEstimateOrder && (isAwaitingCustomerQuotationReview(activeEstimateOrder) || needsCustomerPayment(activeEstimateOrder))
+            ? activeEstimateOrder
+            : orders.find((o) => isAwaitingCustomerQuotationReview(o) || needsCustomerPayment(o)) || null)
+        : activeEstimateOrder || (!isAuthenticated ? SAMPLE_ORDERS[0] : null));
+
+    if (!effectiveOrder) {
+      return (
+        <div style={{ width: '100%', margin: 0 }}>
+          <div className="empty-state-card" style={{ padding: '56px 20px' }}>
+            <h2 className="empty-state-title" style={{ margin: '0 0 8px', fontSize: 18 }}>Request Not Found</h2>
+            <p className="empty-state-desc" style={{ margin: '0 auto 20px', maxWidth: 420 }}>
+              No medicine request was found for this view yet.
+            </p>
+            <button type="button" className="btn-primary" style={{ width: 'auto' }} onClick={() => onNavigate('requests')}>
+              Back to My Requests
+            </button>
+          </div>
+        </div>
+      );
+    }
 
     const displayStatus = formatRequiredStatus(
       effectiveOrder.status,
@@ -298,71 +380,86 @@ export const Requests: React.FC<RequestsProps> = ({
     );
 
     const pharmacy = effectiveOrder.pharmacyAssignments?.[0]?.pharmacy || selectedPharmacy;
-    const hasEstimate = Boolean(effectiveOrder.estimates && effectiveOrder.estimates.length > 0);
+    const adminQuoteReady = hasAdminFinalQuotation(effectiveOrder);
+    const hasEstimate = adminQuoteReady && Boolean(effectiveOrder.estimates && effectiveOrder.estimates.length > 0);
     const currentEstimate = hasEstimate ? effectiveOrder.estimates[0] : null;
 
     // Separate delivery charge item from medicine items if present
     const deliveryChargeItem = currentEstimate?.items?.find((i) =>
       i.description.toLowerCase().includes('delivery')
     );
-    const medicineEstimateItems = currentEstimate?.items?.filter(
-      (i) => !i.description.toLowerCase().includes('delivery')
-    ) || [];
+    const medicineEstimateItems = adminQuoteReady
+      ? ((currentEstimate?.items && currentEstimate.items.length > 0)
+          ? currentEstimate.items.filter((i) => !i.description.toLowerCase().includes('delivery'))
+          : (effectiveOrder.items || []).map((it) => ({
+              id: it.id,
+              description: it.description,
+              quantity: it.quantity,
+              unitPrice: typeof (it as any).unitPrice === 'number' ? (it as any).unitPrice : typeof (it as any).retailPrice === 'number' ? (it as any).retailPrice : '0.00',
+              lineTotal: typeof (it as any).lineTotal === 'number' ? String((it as any).lineTotal) : undefined,
+              supplyStatus: 'Confirmed In Stock',
+            })))
+      : [];
 
-    const deliveryFeeNumber = deliveryChargeItem ? Number(deliveryChargeItem.unitPrice) || 0 : 0;
-    const medicineSubtotal = medicineEstimateItems.reduce(
-      (sum, item) => sum + (Number(item.lineTotal) || Number(item.unitPrice) * item.quantity || 0),
-      0
-    );
-    const totalAmount = currentEstimate?.total ? String(currentEstimate.total) : (medicineSubtotal + deliveryFeeNumber).toFixed(2);
+    const deliveryFeeNumber = adminQuoteReady
+      ? (deliveryChargeItem
+          ? Number(deliveryChargeItem.unitPrice) || 0
+          : (effectiveOrder.deliveryCharge !== undefined && effectiveOrder.deliveryCharge !== null
+              ? Number(effectiveOrder.deliveryCharge)
+              : Number((currentEstimate as any)?.deliveryCharge || 0)))
+      : 0;
+    const platformMarginNumber = adminQuoteReady
+      ? Number(effectiveOrder.platformMargin ?? (currentEstimate as any)?.platformMargin ?? 0)
+      : 0;
+    const medicineSubtotal = adminQuoteReady
+      ? (medicineEstimateItems.reduce(
+          (sum, item) => sum + (Number((item as any).lineTotal) || Number(item.unitPrice) * item.quantity || 0),
+          0
+        ) || Number(effectiveOrder.retailPrice) || Number(effectiveOrder.partnerPrice) || 0)
+      : 0;
+    const totalAmount = adminQuoteReady
+      ? (effectiveOrder.finalTotal
+          ? String(effectiveOrder.finalTotal)
+          : effectiveOrder.customerPayable
+          ? String(effectiveOrder.customerPayable)
+          : currentEstimate?.customerTotal
+          ? String(currentEstimate.customerTotal)
+          : currentEstimate?.total
+          ? String(currentEstimate.total)
+          : (medicineSubtotal + platformMarginNumber + deliveryFeeNumber).toFixed(2))
+      : '0.00';
 
     return (
       <div style={{ width: '100%', margin: 0 }}>
         <div style={{ marginBottom: 14, fontSize: 13, color: 'var(--color-text-muted)' }}>
-          <span style={{ cursor: 'pointer', color: 'var(--color-primary)' }} onClick={() => onNavigate('requests')}>My Requests</span> / <span>{effectiveOrder.publicId}</span> / <strong>{displayStatus}</strong>
+          <span style={{ cursor: 'pointer', color: 'var(--color-primary)' }} onClick={() => { if (onBack) onBack(); else onNavigate('requests'); }}>My Requests</span> / <span>{effectiveOrder.publicId}</span> / <strong>{displayStatus}</strong>
         </div>
 
         {/* Page Header */}
         <div className="page-header-row">
           <div>
             <h1 className="page-heading">
-              {displayStatus === 'Estimate Ready' || displayStatus === 'Estimate Sent' ? 'Pharmacy Quotation Review' : `Request Details · ${effectiveOrder.publicId}`}
+              {adminQuoteReady && (displayStatus === 'Estimate Ready' || displayStatus === 'Estimate Sent') ? 'Final Quotation Review' : `Request Details · ${effectiveOrder.publicId}`}
             </h1>
             <p className="page-subheading">
-              {displayStatus === 'Estimate Ready' || displayStatus === 'Estimate Sent'
-                ? `Itemized price estimate and confirmed quantities prepared by ${pharmacy.name}.`
+              {adminQuoteReady && (displayStatus === 'Estimate Ready' || displayStatus === 'Estimate Sent')
+                ? `Itemized quotation prepared by ${pharmacy.name} and approved by MediGo Admin.`
                 : displayStatus === 'Prescription Uploaded'
-                ? `Prescription uploaded. Awaiting assignment and licensed pharmacist review.`
-                : displayStatus === 'Awaiting Pharmacy Review' || displayStatus === 'Pending Pharmacy Review'
-                ? `Your medicine request has been sent to ${pharmacy.name} for pharmacist review.`
-                : displayStatus === 'Pharmacy Reviewing' || displayStatus === 'Accepted by Pharmacy'
-                ? `${pharmacy.name} accepted your request and is verifying medicine availability.`
+                ? `Prescription submitted to Admin. Awaiting administrative review and partner pharmacy assignment.`
+                : displayStatus === 'Awaiting Pharmacy Review' || displayStatus === 'Pending Pharmacy Review' || displayStatus === 'Pharmacy Reviewing' || displayStatus === 'Accepted by Pharmacy'
+                ? `Your prescription request is under pharmacy & MediGo Admin review. You will be notified once the final quotation is ready.`
                 : displayStatus === 'Verification Required'
-                ? `Pharmacy requires manual verification of prescription details before proceeding.`
-                : displayStatus === 'Payment Pending' || displayStatus === 'Awaiting Payment'
-                ? `Quotation accepted. Complete checkout to begin medicine packaging.`
+                ? `Prescription requires verification before quotation can proceed.`
+                : displayStatus === 'Payment Pending' || displayStatus === 'Awaiting Payment' || displayStatus === 'Payment Failed'
+                ? `Final quotation accepted. Complete payment to confirm your order with ${pharmacy.name} and unlock live tracking.`
                 : `Medicine request fulfillment status with ${pharmacy.name}.`}
             </p>
           </div>
           <span
-            className={`status-badge status-${effectiveOrder.status}`}
+            className={`status-badge status-${effectiveOrder.status} ${getStatusPillClass(displayStatus)}`}
             style={{
               fontSize: 13,
               padding: '6px 14px',
-              backgroundColor:
-                displayStatus === 'Estimate Ready' || displayStatus === 'Estimate Sent' ? '#fef3c7' :
-                displayStatus === 'Payment Pending' || displayStatus === 'Awaiting Payment' ? '#e0e7ff' :
-                displayStatus === 'Pharmacy Reviewing' || displayStatus === 'Accepted by Pharmacy' ? '#dbeafe' :
-                displayStatus === 'Verification Required' ? '#fef3c7' :
-                displayStatus === 'Awaiting Pharmacy Review' || displayStatus === 'Pending Pharmacy Review' ? '#fef3c7' :
-                displayStatus === 'Rejected' || displayStatus === 'Rejected by Pharmacy' || displayStatus === 'Estimate Rejected' || displayStatus === 'Expired' ? '#fee2e2' : '#dcfce7',
-              color:
-                displayStatus === 'Estimate Ready' || displayStatus === 'Estimate Sent' ? '#92400e' :
-                displayStatus === 'Payment Pending' || displayStatus === 'Awaiting Payment' ? '#3730a3' :
-                displayStatus === 'Pharmacy Reviewing' || displayStatus === 'Accepted by Pharmacy' ? '#1e40af' :
-                displayStatus === 'Verification Required' ? '#b45309' :
-                displayStatus === 'Awaiting Pharmacy Review' || displayStatus === 'Pending Pharmacy Review' ? '#92400e' :
-                displayStatus === 'Rejected' || displayStatus === 'Rejected by Pharmacy' || displayStatus === 'Estimate Rejected' || displayStatus === 'Expired' ? '#991b1b' : '#166534',
             }}
           >
             {displayStatus}
@@ -371,25 +468,25 @@ export const Requests: React.FC<RequestsProps> = ({
 
         {/* Prescription Issue & Expiry Date Overview Box */}
         {(effectiveOrder as any).prescriptionIssueDate && (
-          <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: '14px 18px', marginBottom: 20 }}>
+          <div className="themed-card" style={{ borderRadius: 12, padding: '14px 18px', marginBottom: 20 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
               <div>
-                <span style={{ fontSize: 11, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 700 }}>Prescription Issue Date</span>
-                <div style={{ fontSize: 14, fontWeight: 700, color: '#1e293b', marginTop: 2 }}>
+                <span style={{ fontSize: 11, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 700 }}>Prescription Issue Date</span>
+                <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--color-text-primary)', marginTop: 2 }}>
                   {new Date((effectiveOrder as any).prescriptionIssueDate).toLocaleDateString('en-IN', { dateStyle: 'medium' })}
                 </div>
               </div>
               {(effectiveOrder as any).prescriptionExpiryDate && (
                 <div>
-                  <span style={{ fontSize: 11, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 700 }}>Prescription Validity</span>
-                  <div style={{ fontSize: 14, fontWeight: 700, color: '#16a34a', marginTop: 2 }}>
+                  <span style={{ fontSize: 11, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 700 }}>Prescription Validity</span>
+                  <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--color-success-text)', marginTop: 2 }}>
                     Valid until {new Date((effectiveOrder as any).prescriptionExpiryDate).toLocaleDateString('en-IN', { dateStyle: 'medium' })} (3 months)
                   </div>
                 </div>
               )}
             </div>
-            {(effectiveOrder as any).issueDateUnconfirmed && (
-              <div style={{ marginTop: 8, fontSize: 12, color: '#d97706', fontWeight: 600 }}>
+            {!hasEstimate && (effectiveOrder as any).issueDateUnconfirmed && (
+              <div style={{ marginTop: 8, fontSize: 12, color: 'var(--color-warning)', fontWeight: 600 }}>
                 ⚠️ Issue date was flagged as missing/unclear on upload — pharmacy verification in progress
               </div>
             )}
@@ -397,14 +494,14 @@ export const Requests: React.FC<RequestsProps> = ({
         )}
 
         {/* Verification Required Banner */}
-        {(displayStatus === 'Verification Required' || (effectiveOrder as any).prescriptionVerificationStatus === 'VERIFICATION_REQUIRED') && (
-          <div style={{ backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: 14, padding: 18, marginBottom: 20, display: 'flex', gap: 14, alignItems: 'center' }}>
-            <div style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: '#fef3c7', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#b45309', flexShrink: 0 }}>
+        {!hasEstimate && (displayStatus === 'Verification Required' || (effectiveOrder as any).prescriptionVerificationStatus === 'VERIFICATION_REQUIRED') && (
+          <div className="medigo-banner medigo-banner--warning">
+            <div className="medigo-banner-icon">
               <Clock size={22} />
             </div>
             <div>
-              <strong style={{ fontSize: 14.5, color: '#92400e' }}>Prescription Verification Required</strong>
-              <p style={{ margin: '3px 0 0', fontSize: 13, color: '#78350f', lineHeight: 1.45 }}>
+              <strong className="medigo-banner-title">Prescription Verification Required</strong>
+              <p className="medigo-banner-body">
                 Your prescription requires manual healthcare verification by licensed pharmacy staff before proceeding. {(effectiveOrder as any).rejectionReason ? `Pharmacist note: "${(effectiveOrder as any).rejectionReason}".` : 'Issue date, doctor details, or document clarity are being verified.'} Payment cannot be made until verification is complete.
               </p>
             </div>
@@ -413,13 +510,13 @@ export const Requests: React.FC<RequestsProps> = ({
 
         {/* Rejected Banner */}
         {(displayStatus === 'Rejected' || displayStatus === 'Rejected by Pharmacy' || (effectiveOrder as any).prescriptionVerificationStatus === 'REJECTED') && (
-          <div style={{ backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: 14, padding: 18, marginBottom: 20, display: 'flex', gap: 14, alignItems: 'center' }}>
-            <div style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: '#fee2e2', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#b91c1c', flexShrink: 0 }}>
+          <div className="medigo-banner medigo-banner--danger">
+            <div className="medigo-banner-icon">
               <X size={22} />
             </div>
             <div>
-              <strong style={{ fontSize: 14.5, color: '#991b1b' }}>Prescription / Request Rejected</strong>
-              <p style={{ margin: '3px 0 0', fontSize: 13, color: '#7f1d1d', lineHeight: 1.45 }}>
+              <strong className="medigo-banner-title">Prescription / Request Rejected</strong>
+              <p className="medigo-banner-body">
                 {(effectiveOrder as any).rejectionReason ? `Reason: "${(effectiveOrder as any).rejectionReason}".` : (effectiveOrder.statusHistory?.[0]?.note ? `Reason: "${effectiveOrder.statusHistory[0].note}".` : 'The document was determined not to be a valid medical prescription (e.g. ordinary handwritten note, shopping list, or expired prescription).')} Rejected prescriptions cannot proceed to payment.
               </p>
             </div>
@@ -428,13 +525,13 @@ export const Requests: React.FC<RequestsProps> = ({
 
         {/* Expired Banner */}
         {displayStatus === 'Expired' && (
-          <div style={{ backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: 14, padding: 18, marginBottom: 20, display: 'flex', gap: 14, alignItems: 'center' }}>
-            <div style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: '#fee2e2', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#b91c1c', flexShrink: 0 }}>
+          <div className="medigo-banner medigo-banner--danger">
+            <div className="medigo-banner-icon">
               <Clock size={22} />
             </div>
             <div>
-              <strong style={{ fontSize: 14.5, color: '#991b1b' }}>Prescription Expired</strong>
-              <p style={{ margin: '3px 0 0', fontSize: 13, color: '#7f1d1d', lineHeight: 1.45 }}>
+              <strong className="medigo-banner-title">Prescription Expired</strong>
+              <p className="medigo-banner-body">
                 This prescription has expired. Prescriptions older than 3 months cannot be uploaded or fulfilled. Please obtain a fresh prescription from your doctor.
               </p>
             </div>
@@ -443,13 +540,13 @@ export const Requests: React.FC<RequestsProps> = ({
 
         {/* Informational Status Banner */}
         {(displayStatus === 'Awaiting Pharmacy Review' || displayStatus === 'Pending Pharmacy Review') && (
-          <div style={{ backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: 14, padding: 18, marginBottom: 20, display: 'flex', gap: 14, alignItems: 'center' }}>
-            <div style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: '#fef3c7', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#b45309', flexShrink: 0 }}>
+          <div className="medigo-banner medigo-banner--warning">
+            <div className="medigo-banner-icon">
               <Clock size={22} />
             </div>
             <div>
-              <strong style={{ fontSize: 14.5, color: '#92400e' }}>Awaiting Pharmacy Review</strong>
-              <p style={{ margin: '3px 0 0', fontSize: 13, color: '#78350f', lineHeight: 1.45 }}>
+              <strong className="medigo-banner-title">Awaiting Pharmacy Review</strong>
+              <p className="medigo-banner-body">
                 Your request has been routed to <strong>{pharmacy.name}</strong>. The licensed pharmacist is verifying inventory and calculating itemized prices and delivery charges. You will be notified as soon as the quote is ready. Payment is not available until you review and accept the estimate.
               </p>
             </div>
@@ -457,51 +554,61 @@ export const Requests: React.FC<RequestsProps> = ({
         )}
 
         {(displayStatus === 'Pharmacy Reviewing' || displayStatus === 'Accepted by Pharmacy') && (
-          <div style={{ backgroundColor: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 14, padding: 18, marginBottom: 20, display: 'flex', gap: 14, alignItems: 'center' }}>
-            <div style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: '#dbeafe', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#1d4ed8', flexShrink: 0 }}>
+          <div className="medigo-banner medigo-banner--info">
+            <div className="medigo-banner-icon">
               <CheckCircle2 size={22} />
             </div>
             <div>
-              <strong style={{ fontSize: 14.5, color: '#1e40af' }}>Request Accepted by Pharmacy</strong>
-              <p style={{ margin: '3px 0 0', fontSize: 13, color: '#1e3a8a', lineHeight: 1.45 }}>
-                <strong>{pharmacy.name}</strong> accepted your request and is currently checking medicine batch availability and preparing your quotation.
+              <strong className="medigo-banner-title">Under Review</strong>
+              <p className="medigo-banner-body">
+                Your prescription request is currently under review by <strong>{pharmacy.name}</strong> and MediGo Admin. You will be notified as soon as the final quotation is ready. Payment and tracking remain locked until you approve the final quotation.
               </p>
             </div>
           </div>
         )}
 
         {displayStatus === 'Estimate Rejected' && (
-          <div style={{ backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: 14, padding: 18, marginBottom: 20, display: 'flex', gap: 14, alignItems: 'center' }}>
-            <div style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: '#fee2e2', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#b91c1c', flexShrink: 0 }}>
+          <div className="medigo-banner medigo-banner--danger">
+            <div className="medigo-banner-icon">
               <X size={22} />
             </div>
             <div>
-              <strong style={{ fontSize: 14.5, color: '#991b1b' }}>Estimate Rejected</strong>
-              <p style={{ margin: '3px 0 0', fontSize: 13, color: '#7f1d1d', lineHeight: 1.45 }}>
-                You declined the pharmacy quotation for this request. No charge has been made.
+              <strong className="medigo-banner-title">Estimate Rejected</strong>
+              <p className="medigo-banner-body">
+                You declined the final quotation for this request. No charge has been made.
               </p>
             </div>
           </div>
         )}
 
-        {displayStatus === 'Awaiting Payment' && (
-          <div style={{ backgroundColor: '#eef2ff', border: '1px solid #c7d2fe', borderRadius: 14, padding: 18, marginBottom: 20, display: 'flex', gap: 14, alignItems: 'center' }}>
-            <div style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: '#e0e7ff', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#4338ca', flexShrink: 0 }}>
+        {needsCustomerPayment(effectiveOrder) && (
+          <div className={`medigo-banner ${displayStatus === 'Payment Failed' ? 'medigo-banner--danger' : 'medigo-banner--indigo'}`}>
+            <div className="medigo-banner-icon">
               <CreditCard size={22} />
             </div>
             <div style={{ flex: 1 }}>
-              <strong style={{ fontSize: 14.5, color: '#3730a3' }}>Estimate Accepted · Awaiting Payment</strong>
-              <p style={{ margin: '3px 0 0', fontSize: 13, color: '#312e81', lineHeight: 1.45 }}>
-                You have approved the pharmacy estimate of ₹{totalAmount}. Complete payment now to allow the pharmacy to prepare and dispatch your medicines.
+              <strong className="medigo-banner-title">
+                {displayStatus === 'Payment Failed'
+                  ? 'Payment Failed · Retry Required'
+                  : effectiveOrder.status === 'PAYMENT_PENDING'
+                  ? 'Payment Pending · Tracking Locked Until Confirmed'
+                  : 'Quotation Approved · Payment Pending'}
+              </strong>
+              <p className="medigo-banner-body">
+                {displayStatus === 'Payment Failed'
+                  ? `Your previous payment attempt for ₹${Number(totalAmount).toFixed(2)} failed. Order tracking stays locked until payment is confirmed.`
+                  : effectiveOrder.status === 'PAYMENT_PENDING'
+                  ? `Your payment of ₹${Number(totalAmount).toFixed(2)} is pending confirmation. Complete payment so ${pharmacy.name} can confirm your order and activate live tracking.`
+                  : `You have approved the final quotation of ₹${Number(totalAmount).toFixed(2)}. Complete payment now to confirm your order and activate live tracking.`}
               </p>
             </div>
             <button
               type="button"
               className="btn-primary"
               style={{ width: 'auto', padding: '10px 20px', whiteSpace: 'nowrap' }}
-              onClick={() => onReviewEstimate(effectiveOrder)}
+              onClick={() => (onProceedToPayment ? onProceedToPayment(effectiveOrder) : onReviewEstimate(effectiveOrder))}
             >
-              <span>Proceed to Payment</span>
+              <span>{displayStatus === 'Payment Failed' ? 'Retry Payment' : 'Proceed to Payment'}</span>
               <ArrowRight size={14} />
             </button>
           </div>
@@ -510,7 +617,7 @@ export const Requests: React.FC<RequestsProps> = ({
         {/* Fulfilling Pharmacy & Delivery Destination Row */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16, marginBottom: 20 }}>
           {/* Pharmacy Info Card */}
-          <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18 }}>
+          <div className="themed-card" style={{ padding: 18 }}>
             <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-primary)', letterSpacing: 0.5, marginBottom: 6 }}>
               FULFILLING PHARMACY
             </div>
@@ -529,7 +636,7 @@ export const Requests: React.FC<RequestsProps> = ({
           </div>
 
           {/* Delivery Address Card */}
-          <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18 }}>
+          <div className="themed-card" style={{ padding: 18 }}>
             <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-primary)', letterSpacing: 0.5, marginBottom: 6 }}>
               DELIVERING TO
             </div>
@@ -541,7 +648,7 @@ export const Requests: React.FC<RequestsProps> = ({
                   <span style={{ fontSize: 12.5, color: 'var(--color-text-secondary)' }}> · {effectiveOrder.address.receiverName}</span>
                 )}
                 <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)', marginTop: 2 }}>
-                  {effectiveOrder.address ? `${effectiveOrder.address.line1}, ${effectiveOrder.address.area}, ${effectiveOrder.address.city} ${effectiveOrder.address.postalCode || ''}` : 'Adyar, Chennai'}
+                  {effectiveOrder.address ? `${effectiveOrder.address.line1}, ${effectiveOrder.address.area}, ${effectiveOrder.address.city} ${effectiveOrder.address.postalCode || ''}` : 'Address unavailable'}
                 </div>
               </div>
             </div>
@@ -550,7 +657,7 @@ export const Requests: React.FC<RequestsProps> = ({
 
         {/* Attached Prescription Slip (if present) */}
         {effectiveOrder.files && effectiveOrder.files.length > 0 && (
-          <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 20 }}>
+          <div className="themed-card" style={{ padding: 18, marginBottom: 20 }}>
             <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-primary)', letterSpacing: 0.5, display: 'block', marginBottom: 8 }}>
               ATTACHED PRESCRIPTION DOCUMENT
             </span>
@@ -568,30 +675,30 @@ export const Requests: React.FC<RequestsProps> = ({
           </div>
         )}
 
-        {/* CASE A: Pharmacist Estimate is Ready */}
-        {(displayStatus === 'Estimate Ready' || displayStatus === 'Estimate Sent' || effectiveOrder.status === 'ESTIMATED') && currentEstimate ? (
+        {/* CASE A: Pharmacist Estimate / Admin Final Quotation is Ready or Approved */}
+        {adminQuoteReady && (isAwaitingCustomerQuotationReview(effectiveOrder) || needsCustomerPayment(effectiveOrder)) && (currentEstimate || medicineEstimateItems.length > 0) ? (
           <>
             {/* Pharmacist Dispensing Notes */}
-            {currentEstimate.note && (
-              <div style={{ backgroundColor: '#fefce8', border: '1px solid #fef08a', borderRadius: 12, padding: 16, marginBottom: 20, fontSize: 13, color: '#854d0e', lineHeight: 1.5, display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-                <MessageCircle size={18} color="#854d0e" style={{ flexShrink: 0, marginTop: 2 }} />
+            {currentEstimate?.note && (
+              <div className="medigo-banner medigo-banner--advice medigo-banner--compact" style={{ padding: 16, marginBottom: 20, fontSize: 13, lineHeight: 1.5 }}>
+                <MessageCircle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
                 <div>
-                  <strong>Pharmacist Advice &amp; Quotation Note:</strong>
+                  <strong className="medigo-banner-title" style={{ fontSize: 13 }}>Pharmacist Advice &amp; Stock Availability Note:</strong>
                   <p style={{ margin: '4px 0 0' }}>{currentEstimate.note}</p>
                 </div>
               </div>
             )}
 
             {/* Itemized Medicine Breakdown Table */}
-            <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20, marginBottom: 20 }}>
+            <div className="themed-card" style={{ padding: 20, marginBottom: 20 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Itemized Quotation from Pharmacist</h3>
-                <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>Binding 24-hour rate</span>
+                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Itemized Quotation from {pharmacy.name}</h3>
+                <span style={{ fontSize: 12, color: 'var(--color-primary)', fontWeight: 600 }}>Approved by MediGo Admin</span>
               </div>
 
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
-                  <tr style={{ textAlign: 'left', borderBottom: '1.5px solid var(--color-border)', color: 'var(--color-text-muted)', backgroundColor: '#f9fbf9' }}>
+                  <tr className="medigo-table-head-row">
                     <th style={{ padding: '10px 12px' }}>Medicine / Item</th>
                     <th style={{ padding: '10px 12px', textAlign: 'center' }}>Supply Status</th>
                     <th style={{ padding: '10px 12px', textAlign: 'center' }}>Confirmed Qty</th>
@@ -601,37 +708,43 @@ export const Requests: React.FC<RequestsProps> = ({
                 </thead>
                 <tbody>
                   {medicineEstimateItems.map((item, idx) => {
-                    const isAlternative = item.isAlternative || item.supplyStatus === 'Alternative Proposed';
-                    const isUnavailable = item.supplyStatus === 'Unavailable';
+                    const isAlternative = (item as any).isAlternative || (item as any).supplyStatus === 'Alternative Proposed';
+                    const isUnavailable = (item as any).supplyStatus === 'Unavailable';
 
                     return (
-                      <tr key={item.id || idx} style={{ borderBottom: '1px solid #f5f8f5', backgroundColor: isUnavailable ? '#fef2f2' : isAlternative ? '#fffbeb' : undefined }}>
+                      <tr
+                        key={(item as any).id || idx}
+                        className={`medigo-table-row ${isUnavailable ? 'medigo-table-row--danger' : isAlternative ? 'medigo-table-row--warning' : ''}`}
+                      >
                         <td style={{ padding: '12px' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                             <strong>{item.description}</strong>
                             {isAlternative && (
-                              <span style={{ fontSize: 10, background: '#fef3c7', color: '#92400e', padding: '1px 6px', borderRadius: 4, fontWeight: 600 }}>
+                              <span className="status-badge status-pill-amber" style={{ fontSize: 10, padding: '1px 6px', borderRadius: 4, fontWeight: 600 }}>
                                 Proposed Substitute
                               </span>
                             )}
                             {isUnavailable && (
-                              <span style={{ fontSize: 10, background: '#fee2e2', color: '#991b1b', padding: '1px 6px', borderRadius: 4, fontWeight: 600 }}>
+                              <span className="status-badge status-pill-danger" style={{ fontSize: 10, padding: '1px 6px', borderRadius: 4, fontWeight: 600 }}>
                                 Out of Stock
                               </span>
                             )}
                           </div>
-                          {item.genericDetail && (
-                            <div style={{ fontSize: 11.5, color: 'var(--color-text-secondary)', marginTop: 2 }}>{item.genericDetail}</div>
+                          {(item as any).genericDetail && (
+                            <div style={{ fontSize: 11.5, color: 'var(--color-text-secondary)', marginTop: 2 }}>{(item as any).genericDetail}</div>
                           )}
                         </td>
                         <td style={{ padding: '12px', textAlign: 'center' }}>
-                          <span style={{ fontSize: 11, fontWeight: 700, color: isUnavailable ? '#991b1b' : isAlternative ? '#b45309' : '#15803d' }}>
-                            {item.supplyStatus || 'Confirmed In Stock'}
+                          <span
+                            className={isUnavailable ? 'supply-status--danger' : isAlternative ? 'supply-status--warning' : 'supply-status--ok'}
+                            style={{ fontSize: 11, fontWeight: 700 }}
+                          >
+                            {(item as any).supplyStatus || 'Confirmed In Stock'}
                           </span>
                         </td>
                         <td style={{ padding: '12px', textAlign: 'center', fontWeight: 600 }}>{item.quantity}</td>
-                        <td style={{ padding: '12px', textAlign: 'right' }}>₹{item.unitPrice}</td>
-                        <td style={{ padding: '12px', textAlign: 'right', fontWeight: 700 }}>₹{item.lineTotal || (Number(item.unitPrice) * item.quantity).toFixed(2)}</td>
+                        <td style={{ padding: '12px', textAlign: 'right' }}>₹{Number(item.unitPrice).toFixed(2)}</td>
+                        <td style={{ padding: '12px', textAlign: 'right', fontWeight: 700 }}>₹{(Number((item as any).lineTotal) || (Number(item.unitPrice) * item.quantity)).toFixed(2)}</td>
                       </tr>
                     );
                   })}
@@ -639,30 +752,40 @@ export const Requests: React.FC<RequestsProps> = ({
               </table>
             </div>
 
-            {/* Price Breakdown Card including Delivery Charges */}
-            <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20, marginBottom: 24 }}>
-              <h3 style={{ margin: '0 0 14px', fontSize: 15, fontWeight: 700 }}>Payment &amp; Estimate Summary</h3>
+            {/* Price Breakdown Card including Platform Margin and Delivery Charges */}
+            <div className="themed-card" style={{ padding: 20, marginBottom: 24 }}>
+              <h3 style={{ margin: '0 0 14px', fontSize: 15, fontWeight: 700 }}>Final Quotation Summary</h3>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, marginBottom: 8 }}>
+                <span>Dispensing Pharmacy:</span>
+                <span style={{ fontWeight: 600 }}>{pharmacy.name}</span>
+              </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, marginBottom: 8 }}>
                 <span>Medicines Subtotal:</span>
                 <span style={{ fontWeight: 600 }}>₹{medicineSubtotal.toFixed(2)}</span>
               </div>
+              {platformMarginNumber > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, marginBottom: 8 }}>
+                  <span>MediGo additional amount:</span>
+                  <span style={{ fontWeight: 600 }}>₹{platformMarginNumber.toFixed(2)}</span>
+                </div>
+              )}
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, marginBottom: 8 }}>
-                <span>Applicable Delivery Charges:</span>
+                <span>Delivery Charge:</span>
                 <span style={{ color: deliveryFeeNumber > 0 ? 'var(--color-text-primary)' : 'var(--color-primary)', fontWeight: 600 }}>
-                  {deliveryFeeNumber > 0 ? `₹${deliveryFeeNumber.toFixed(2)}` : 'FREE (Express Neighborhood Delivery)'}
+                  {deliveryFeeNumber > 0 ? `₹${deliveryFeeNumber.toFixed(2)}` : 'FREE'}
                 </span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, marginBottom: 12 }}>
-                <span>Applicable Taxes &amp; Secure Packaging:</span>
+                <span>Secure Packaging &amp; Pharmacist Review:</span>
                 <span style={{ color: 'var(--color-text-muted)' }}>Included</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 18, fontWeight: 700, borderTop: '2px solid var(--color-border)', paddingTop: 12 }}>
-                <span>Total Estimated Amount:</span>
-                <span style={{ color: 'var(--color-primary)' }}>₹{totalAmount}</span>
+                <span>Final Payable Amount:</span>
+                <span style={{ color: 'var(--color-primary)' }}>₹{Number(totalAmount).toFixed(2)}</span>
               </div>
             </div>
 
-            {/* Primary Action Buttons: Reject vs Accept & Proceed to Payment */}
+            {/* Primary Action Buttons: Reject Quotation vs Accept & Pay / Proceed to Payment */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14 }}>
               <button
                 type="button"
@@ -671,45 +794,64 @@ export const Requests: React.FC<RequestsProps> = ({
                 onClick={() => onAskSupport(effectiveOrder)}
               >
                 <MessageCircle size={15} />
-                <span>Ask Pharmacist for Clarification</span>
+                <span>Ask Support for Clarification</span>
               </button>
 
               <div style={{ display: 'flex', gap: 12 }}>
-                <button
-                  type="button"
-                  style={{
-                    padding: '11px 22px',
-                    borderRadius: 10,
-                    border: '1px solid var(--color-danger)',
-                    backgroundColor: '#fff',
-                    color: 'var(--color-danger)',
-                    fontWeight: 700,
-                    fontSize: 13.5,
-                    cursor: 'pointer',
-                  }}
-                  disabled={busy}
-                  onClick={() => onDecideEstimate(effectiveOrder.id, currentEstimate.id, 'CANCELLED')}
-                >
-                  Reject Estimate
-                </button>
-                <button
-                  type="button"
-                  className="btn-primary"
-                  style={{
-                    width: 'auto',
-                    padding: '12px 28px',
-                    fontSize: 14.5,
-                    fontWeight: 700,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 8,
-                  }}
-                  disabled={busy}
-                  onClick={() => onDecideEstimate(effectiveOrder.id, currentEstimate.id, 'APPROVED')}
-                >
-                  <span>Accept Estimate &amp; Proceed to Payment</span>
-                  <ArrowRight size={16} />
-                </button>
+                {needsCustomerPayment(effectiveOrder) ? (
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    style={{
+                      width: 'auto',
+                      padding: '12px 28px',
+                      fontSize: 14.5,
+                      fontWeight: 700,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 8,
+                    }}
+                    disabled={busy}
+                    onClick={() => (onProceedToPayment ? onProceedToPayment(effectiveOrder) : onReviewEstimate(effectiveOrder))}
+                  >
+                    <span>{displayStatus === 'Payment Failed' ? `Retry Payment (₹${Number(totalAmount).toFixed(2)})` : `Proceed to Payment (₹${Number(totalAmount).toFixed(2)})`}</span>
+                    <ArrowRight size={16} />
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="btn-danger-outline"
+                      style={{
+                        padding: '11px 22px',
+                        borderRadius: 10,
+                        fontSize: 13.5,
+                      }}
+                      disabled={busy}
+                      onClick={() => onDecideEstimate(effectiveOrder.id, currentEstimate?.id || 'approved-quote', 'CANCELLED')}
+                    >
+                      Reject Quotation
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      style={{
+                        width: 'auto',
+                        padding: '12px 28px',
+                        fontSize: 14.5,
+                        fontWeight: 700,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 8,
+                      }}
+                      disabled={busy}
+                      onClick={() => onDecideEstimate(effectiveOrder.id, currentEstimate?.id || 'approved-quote', 'APPROVED')}
+                    >
+                      <span>Accept &amp; Pay (₹{Number(totalAmount).toFixed(2)})</span>
+                      <ArrowRight size={16} />
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           </>
@@ -717,7 +859,7 @@ export const Requests: React.FC<RequestsProps> = ({
           /* CASE B: Request is Pending Review, Accepted, or Closed (No Binding Estimate yet) */
           <>
             {/* Requested Medicines Section */}
-            <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20, marginBottom: 20 }}>
+            <div className="themed-card" style={{ padding: 20, marginBottom: 20 }}>
               <h3 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 700 }}>Requested Medicines ({effectiveOrder.items?.length || 0})</h3>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
@@ -729,11 +871,15 @@ export const Requests: React.FC<RequestsProps> = ({
                 </thead>
                 <tbody>
                   {effectiveOrder.items?.map((it, idx) => (
-                    <tr key={idx} style={{ borderBottom: '1px solid #f8faf9' }}>
+                    <tr key={idx} style={{ borderBottom: '1px solid var(--color-border-subtle)' }}>
                       <td style={{ padding: '12px 0', fontWeight: 600 }}>{it.description}</td>
                       <td style={{ padding: '12px 0', textAlign: 'center' }}>× {it.quantity}</td>
                       <td style={{ padding: '12px 0', textAlign: 'right', color: 'var(--color-text-muted)', fontSize: 12 }}>
-                        {displayStatus === 'Accepted by Pharmacy' ? 'Checking stock…' : 'Awaiting review'}
+                        {isOrderTrackable(effectiveOrder)
+                          ? 'Confirmed'
+                          : displayStatus === 'Accepted by Pharmacy' || displayStatus === 'Pharmacy Reviewing'
+                          ? 'Under review…'
+                          : 'Awaiting review'}
                       </td>
                     </tr>
                   ))}
@@ -742,10 +888,10 @@ export const Requests: React.FC<RequestsProps> = ({
             </div>
 
             {/* Workflow Explanatory Notice */}
-            <div style={{ backgroundColor: '#f0fdf4', border: '1px solid #86efac', borderRadius: 12, padding: 16, marginBottom: 20, display: 'flex', gap: 12, alignItems: 'center' }}>
-              <ShieldCheck size={24} color="#166534" style={{ flexShrink: 0 }} />
-              <div style={{ fontSize: 12.5, color: '#166534', lineHeight: 1.5 }}>
-                <strong>Binding Quotation Workflow:</strong> The pharmacist at <strong>{pharmacy.name}</strong> will calculate current stock prices and available quantities. Once they submit the estimate, you will receive an itemized breakdown. You can accept or reject the estimate, and payment is only collected after estimate approval.
+            <div className="medigo-banner medigo-banner--success" style={{ borderRadius: 12, padding: 16, marginBottom: 20, gap: 12 }}>
+              <ShieldCheck size={24} style={{ flexShrink: 0 }} />
+              <div style={{ fontSize: 12.5, lineHeight: 1.5 }}>
+                <strong>Admin-Controlled Delivery Workflow:</strong> Prescriptions are submitted directly to MediGo Admin and assigned to a qualified partner pharmacy. Once finalized by Admin, you can review the quotation and choose whether to proceed to payment and unlock live tracking.
               </div>
             </div>
 
@@ -755,24 +901,20 @@ export const Requests: React.FC<RequestsProps> = ({
                 type="button"
                 className="btn-outline"
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                onClick={() => onNavigate('requests')}
+                onClick={() => { if (onBack) onBack(); else onNavigate('requests'); }}
               >
                 <span>← Back to My Requests</span>
               </button>
 
               <div style={{ display: 'flex', gap: 10 }}>
-                {['Pending Pharmacy Review', 'Accepted by Pharmacy'].includes(displayStatus) && (
+                {!isPaymentConfirmed(effectiveOrder) && !['CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'PHARMACY_UNAVAILABLE', 'UNAVAILABLE', 'FAILED_DELIVERY', 'DELIVERED'].includes(effectiveOrder.status) && (
                   <button
                     type="button"
+                    className="btn-danger-outline"
                     style={{
                       padding: '9px 18px',
                       borderRadius: 8,
-                      border: '1px solid var(--color-danger)',
-                      background: '#fff',
-                      color: 'var(--color-danger)',
-                      fontWeight: 700,
                       fontSize: 13,
-                      cursor: 'pointer',
                     }}
                     onClick={() => onCancelRequest(effectiveOrder.id)}
                   >
@@ -780,19 +922,19 @@ export const Requests: React.FC<RequestsProps> = ({
                   </button>
                 )}
 
-                {displayStatus === 'Awaiting Payment' && (
+                {needsCustomerPayment(effectiveOrder) && (
                   <button
                     type="button"
                     className="btn-primary"
                     style={{ width: 'auto', padding: '10px 24px', fontSize: 14 }}
-                    onClick={() => onReviewEstimate(effectiveOrder)}
+                    onClick={() => (onProceedToPayment ? onProceedToPayment(effectiveOrder) : onReviewEstimate(effectiveOrder))}
                   >
-                    <span>Proceed to Payment</span>
+                    <span>{displayStatus === 'Payment Failed' ? 'Retry Payment' : 'Proceed to Payment'}</span>
                     <ArrowRight size={14} />
                   </button>
                 )}
 
-                {['Preparing Order', 'Payment Successful', 'Out for Delivery'].includes(displayStatus) && (
+                {isOrderTrackable(effectiveOrder) && (
                   <button
                     type="button"
                     className="btn-primary"
@@ -800,7 +942,7 @@ export const Requests: React.FC<RequestsProps> = ({
                     onClick={() => onTrackOrder(effectiveOrder)}
                   >
                     <Truck size={15} />
-                    <span>Track Live Delivery</span>
+                    <span>Track Live Delivery &amp; Follow-ups</span>
                   </button>
                 )}
               </div>
@@ -814,12 +956,35 @@ export const Requests: React.FC<RequestsProps> = ({
   // VIEW: CHECKOUT & PAYMENT
   if (activeNav === 'checkout') {
     const effectiveOrder =
-      activeEstimateOrder ||
-      orders.find((o) => o.status === 'APPROVED' || o.status === 'ESTIMATED') ||
-      orders[0] ||
-      SAMPLE_ORDERS[0];
+      (activeEstimateOrder && needsCustomerPayment(activeEstimateOrder) ? activeEstimateOrder : null) ||
+      orders.find((o) => needsCustomerPayment(o)) ||
+      null;
 
-    const checkoutTotal = effectiveOrder.estimates?.[0]?.total || '205.00';
+    if (!effectiveOrder) {
+      return (
+        <div style={{ width: '100%', margin: 0 }}>
+          <div className="empty-state-card" style={{ padding: '56px 20px' }}>
+            <h2 className="empty-state-title" style={{ margin: '0 0 8px', fontSize: 18 }}>No Order Ready for Payment</h2>
+            <p className="empty-state-desc" style={{ margin: '0 auto 20px', maxWidth: 420 }}>
+              Payment becomes available only after MediGo Admin sends your final quotation and you accept it.
+            </p>
+            <button type="button" className="btn-primary" style={{ width: 'auto' }} onClick={() => onNavigate('requests')}>
+              Back to My Requests
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    const checkoutDeliveryFee = Number(
+      effectiveOrder.deliveryCharge ?? (effectiveOrder.estimates?.[0] as any)?.deliveryCharge ?? 0
+    );
+    const checkoutTotal =
+      effectiveOrder.finalTotal ? String(Number(effectiveOrder.finalTotal).toFixed(2)) :
+      effectiveOrder.customerPayable ? String(Number(effectiveOrder.customerPayable).toFixed(2)) :
+      effectiveOrder.estimates?.[0]?.customerTotal ? String(Number(effectiveOrder.estimates[0].customerTotal).toFixed(2)) :
+      effectiveOrder.estimates?.[0]?.total ? String(Number(effectiveOrder.estimates[0].total).toFixed(2)) :
+      '0.00';
 
     return (
       <div style={{ width: '100%', margin: 0 }}>
@@ -837,7 +1002,7 @@ export const Requests: React.FC<RequestsProps> = ({
             {/* Left Column: Delivery destination, payment method, special notes */}
             <div>
               {/* Delivery Address Review */}
-              <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20, marginBottom: 18 }}>
+              <div className="themed-card" style={{ padding: 20, marginBottom: 18 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                   <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-primary)', letterSpacing: 0.5 }}>DELIVERY DESTINATION</span>
                   <button
@@ -853,7 +1018,11 @@ export const Requests: React.FC<RequestsProps> = ({
                   {selectedAddress?.receiverName ? ` · ${selectedAddress.receiverName}` : ''}
                 </strong>
                 <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
-                  <span>{selectedAddress?.line1 || '12, Gandhi Street'}, {selectedAddress?.area || 'Adyar'}, {selectedAddress?.city || 'Chennai'} {selectedAddress?.postalCode || '600020'}</span>
+                  <span>
+                    {selectedAddress
+                      ? `${selectedAddress.line1}, ${selectedAddress.area}, ${selectedAddress.city} ${selectedAddress.postalCode || ''}`
+                      : 'No delivery address selected'}
+                  </span>
                   {selectedAddress?.receiverPhone && (
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                       <Phone size={12} /> {selectedAddress.receiverPhone}
@@ -863,7 +1032,7 @@ export const Requests: React.FC<RequestsProps> = ({
               </div>
 
               {/* Payment Method Selection */}
-              <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20, marginBottom: 18 }}>
+              <div className="themed-card" style={{ padding: 20, marginBottom: 18 }}>
                 <h3 style={{ margin: '0 0 14px', fontSize: 15, fontWeight: 600 }}>Select Payment Method</h3>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
                   <div
@@ -901,7 +1070,7 @@ export const Requests: React.FC<RequestsProps> = ({
               </div>
 
               {/* Special Delivery Instructions */}
-              <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20 }}>
+              <div className="themed-card" style={{ padding: 20 }}>
                 <label className="form-label" style={{ fontWeight: 600, marginBottom: 6 }}>Delivery Instructions (Optional)</label>
                 <input
                   className="form-input"
@@ -914,16 +1083,18 @@ export const Requests: React.FC<RequestsProps> = ({
 
             {/* Right Column: Order Summary & Confirmation Box (Sticky) */}
             <div style={{ position: 'sticky', top: 20 }}>
-              <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20, boxShadow: '0 2px 8px rgba(0,0,0,0.03)' }}>
+              <div className="themed-card" style={{ padding: 20, boxShadow: '0 2px 8px rgba(0,0,0,0.03)' }}>
                 <h3 style={{ margin: '0 0 14px', fontSize: 15, fontWeight: 600 }}>Approved Medicine Order Summary</h3>
-                <div style={{ fontSize: 13, background: '#f9fbf9', padding: 14, borderRadius: 10, marginBottom: 18 }}>
+                <div style={{ fontSize: 13, background: 'var(--color-surface)', padding: 14, borderRadius: 10, marginBottom: 18 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0' }}>
                     <span>Approved Pharmacy Items</span>
                     <strong>₹{checkoutTotal}</strong>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderTop: '1px solid var(--color-border)', marginTop: 6, paddingTop: 6 }}>
-                    <span>Express Delivery Fee</span>
-                    <strong style={{ color: 'var(--color-primary)' }}>FREE</strong>
+                    <span>Delivery Fee</span>
+                    <strong style={{ color: 'var(--color-primary)' }}>
+                      {checkoutDeliveryFee > 0 ? `₹${checkoutDeliveryFee.toFixed(2)}` : '₹0.00'}
+                    </strong>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', fontSize: 17, fontWeight: 700, color: 'var(--color-primary)', borderTop: '2px solid var(--color-border)', marginTop: 8 }}>
                     <span>Total Payable:</span>
@@ -945,19 +1116,19 @@ export const Requests: React.FC<RequestsProps> = ({
                 <button
                   type="button"
                   className="btn-outline"
-                  onClick={() => onNavigate('requests')}
+                  onClick={() => { if (onBack) onBack(); else onNavigate('requests'); }}
                   style={{ width: '100%', marginTop: 10, padding: '10px', fontSize: 13 }}
                 >
                   Cancel
                 </button>
 
-                <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px dashed #E2E8F0', display: 'flex', flexDirection: 'column', gap: 8, fontSize: 11.5, color: '#64748B' }}>
+                <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px dashed var(--color-border)', display: 'flex', flexDirection: 'column', gap: 8, fontSize: 11.5, color: 'var(--color-text-muted)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <ShieldCheck size={14} color="#146C43" />
+                    <ShieldCheck size={14} color="var(--color-primary)" />
                     <span>State Licensed Pharmacy Dispensing</span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <Package size={14} color="#146C43" />
+                    <Package size={14} color="var(--color-primary)" />
                     <span>Tamper-Proof Medicine Safety Seal</span>
                   </div>
                 </div>
@@ -979,7 +1150,7 @@ export const Requests: React.FC<RequestsProps> = ({
             Track requests awaiting pharmacy review, estimates ready for your approval, and prescription updates.
           </p>
         </div>
-        <button type="button" className="btn-primary" style={{ width: 'auto' }} onClick={() => onNavigate('medicines')}>
+        <button type="button" className="btn-primary" style={{ width: 'auto' }} onClick={() => onNavigate('upload-rx')}>
           + New Medicine Request
         </button>
       </div>
@@ -989,10 +1160,10 @@ export const Requests: React.FC<RequestsProps> = ({
         {[
           { key: 'ALL', label: 'All Requests' },
           { key: 'PENDING', label: 'Pending Review' },
-          { key: 'ESTIMATED', label: `Quotation Ready (${pendingActionCount})` },
-          { key: 'AWAITING_PAYMENT', label: 'Awaiting Payment' },
+          { key: 'ESTIMATED', label: `Quotation Ready (${quotationReadyCount})` },
+          { key: 'AWAITING_PAYMENT', label: awaitingPaymentCount > 0 ? `Awaiting Payment (${awaitingPaymentCount})` : 'Awaiting Payment' },
           { key: 'PREPARING', label: 'Preparing / Active' },
-          { key: 'DELIVERED', label: 'Delivered' },
+          { key: 'DELIVERED', label: 'Delivery Completed' },
           { key: 'CANCELLED', label: 'Cancelled / Rejected' },
         ].map((flt) => (
           <button
@@ -1008,24 +1179,24 @@ export const Requests: React.FC<RequestsProps> = ({
 
       {/* Empty State for Clean New User Accounts */}
       {filteredRequests.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: '60px 20px', background: '#fff', borderRadius: 16, border: '1px solid #D9E2DC' }}>
-          <div style={{ width: 56, height: 56, borderRadius: '50%', background: '#EBF5EE', color: '#146C43', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+        <div className="empty-state-card">
+          <div className="empty-state-icon">
             <Clock size={28} />
           </div>
-          <h3 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 600, color: '#202824' }}>
+          <h3 className="empty-state-title">
             {orders.length === 0 ? 'No Medicine Requests Yet' : 'No Requests in this Category'}
           </h3>
-          <p style={{ margin: '0 auto 20px', maxWidth: 440, fontSize: 13.5, color: '#66716B', lineHeight: 1.5 }}>
+          <p className="empty-state-desc">
             {orders.length === 0
               ? 'When you submit a prescription or choose medicines from a neighborhood pharmacy, your quote requests and pharmacist estimates will appear here.'
               : 'Try selecting a different filter tab above or start a new medicine request.'}
           </p>
           <div style={{ display: 'flex', justifyContent: 'center', gap: 12 }}>
-            <button type="button" className="btn-primary" style={{ width: 'auto' }} onClick={() => onNavigate('medicines')}>
-              Browse Medicines
-            </button>
-            <button type="button" className="btn-outline" style={{ width: 'auto' }} onClick={() => onNavigate('upload-rx')}>
+            <button type="button" className="btn-primary" style={{ width: 'auto' }} onClick={() => onNavigate('upload-rx')}>
               Upload Prescription
+            </button>
+            <button type="button" className="btn-outline" style={{ width: 'auto' }} onClick={() => onNavigate('pharmacies')}>
+              Partner Shops
             </button>
           </div>
         </div>
@@ -1040,16 +1211,19 @@ export const Requests: React.FC<RequestsProps> = ({
               reqOrd.statusHistory?.[0]?.note,
               (reqOrd as any).prescriptionVerificationStatus
             );
-            const isEstimateReady =
-              cardDisplayStatus === 'Estimate Ready' ||
-              cardDisplayStatus === 'Estimate Sent' ||
-              reqOrd.status === 'ESTIMATED';
+            const isEstimateReady = isAwaitingCustomerQuotationReview(reqOrd);
+            const isAwaitingPayment = needsCustomerPayment(reqOrd);
+            const canTrack = isOrderTrackable(reqOrd);
+            const canCancel =
+              !isPaymentConfirmed(reqOrd) &&
+              !['CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'PHARMACY_UNAVAILABLE', 'UNAVAILABLE', 'FAILED_DELIVERY', 'DELIVERED'].includes(reqOrd.status);
 
             return (
               <div
                 key={reqOrd.id}
+                className={`request-list-card ${isEstimateReady ? 'estimate-ready' : ''}`}
                 style={{
-                  backgroundColor: '#ffffff',
+                  backgroundColor: 'var(--color-card)',
                   border: isEstimateReady ? '2px solid #f59e0b' : '1px solid var(--color-border)',
                   borderRadius: 14,
                   padding: 20,
@@ -1060,27 +1234,14 @@ export const Requests: React.FC<RequestsProps> = ({
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
                       <strong style={{ fontSize: 17, color: 'var(--color-primary)' }}>{reqOrd.publicId}</strong>
-                      <span
-                        className={`status-badge status-${reqOrd.status}`}
-                        style={{
-                          backgroundColor:
-                            isEstimateReady ? '#fef3c7' :
-                            cardDisplayStatus === 'Awaiting Payment' || cardDisplayStatus === 'Payment Pending' ? '#e0e7ff' :
-                            cardDisplayStatus === 'Pending Pharmacy Review' || cardDisplayStatus === 'Awaiting Pharmacy Review' ? '#fef3c7' :
-                            cardDisplayStatus === 'Accepted by Pharmacy' || cardDisplayStatus === 'Pharmacy Reviewing' ? '#dbeafe' :
-                            cardDisplayStatus === 'Rejected by Pharmacy' || cardDisplayStatus === 'Estimate Rejected' || cardDisplayStatus === 'Rejected' ? '#fee2e2' : '#dcfce7',
-                          color:
-                            isEstimateReady ? '#92400e' :
-                            cardDisplayStatus === 'Awaiting Payment' || cardDisplayStatus === 'Payment Pending' ? '#3730a3' :
-                            cardDisplayStatus === 'Pending Pharmacy Review' || cardDisplayStatus === 'Awaiting Pharmacy Review' ? '#92400e' :
-                            cardDisplayStatus === 'Accepted by Pharmacy' || cardDisplayStatus === 'Pharmacy Reviewing' ? '#1e40af' :
-                            cardDisplayStatus === 'Rejected by Pharmacy' || cardDisplayStatus === 'Estimate Rejected' || cardDisplayStatus === 'Rejected' ? '#991b1b' : '#166534',
-                        }}
-                      >
+                      <span className={`status-badge status-${reqOrd.status} ${getStatusPillClass(cardDisplayStatus)}`}>
                         {cardDisplayStatus}
                       </span>
                       {reqOrd.files && reqOrd.files.length > 0 && (
-                        <span style={{ fontSize: 11, background: '#ecfdf5', color: '#047857', padding: '2px 8px', borderRadius: 6, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                        <span
+                          className="status-badge status-pill-success"
+                          style={{ fontSize: 11, padding: '2px 8px', borderRadius: 6, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                        >
                           <FileText size={12} /> Rx Attached
                         </span>
                       )}
@@ -1090,11 +1251,11 @@ export const Requests: React.FC<RequestsProps> = ({
                     </div>
                   </div>
 
-                  {reqOrd.estimates?.[0] && (
+                  {hasAdminFinalQuotation(reqOrd) && (reqOrd.finalTotal || reqOrd.customerPayable || reqOrd.estimates?.[0]) && (
                     <div style={{ textAlign: 'right' }}>
                       <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Estimated Payable</span>
                       <div style={{ fontSize: 20, fontWeight: 600, color: 'var(--color-primary)' }}>
-                        ₹{reqOrd.estimates[0].total}
+                        ₹{Number(reqOrd.finalTotal || reqOrd.customerPayable || reqOrd.estimates?.[0]?.customerTotal || reqOrd.estimates?.[0]?.total || 0).toFixed(2)}
                       </div>
                     </div>
                   )}
@@ -1102,14 +1263,14 @@ export const Requests: React.FC<RequestsProps> = ({
 
                 {/* Clarification Callout if needed */}
                 {reqOrd.clarificationRequired && (
-                  <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: 10, marginBottom: 12, fontSize: 12.5, color: '#991b1b', display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <AlertTriangle size={15} color="#991b1b" />
+                  <div className="medigo-banner medigo-banner--danger medigo-banner--compact" style={{ borderRadius: 8, padding: 10, marginBottom: 12, gap: 6 }}>
+                    <AlertTriangle size={15} />
                     <span><strong>Pharmacist Notice:</strong> {reqOrd.clarificationReason}</span>
                   </div>
                 )}
 
                 {/* Items Preview */}
-                <div style={{ background: '#f9fbf9', borderRadius: 8, padding: '10px 14px', marginBottom: 14, fontSize: 13 }}>
+                <div className="request-items-preview" style={{ background: 'var(--color-surface)', borderRadius: 8, padding: '10px 14px', marginBottom: 14, fontSize: 13 }}>
                   {reqOrd.items?.map((it, idx) => (
                     <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0' }}>
                       <span>{it.description}</span>
@@ -1130,17 +1291,17 @@ export const Requests: React.FC<RequestsProps> = ({
                       <span>Review Quotation &amp; Decide</span>
                       <ArrowRight size={14} />
                     </button>
-                  ) : cardDisplayStatus === 'Awaiting Payment' || cardDisplayStatus === 'Payment Pending' ? (
+                  ) : isAwaitingPayment ? (
                     <button
                       type="button"
                       className="btn-primary"
                       style={{ padding: '8px 20px', width: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                      onClick={() => onReviewEstimate(reqOrd)}
+                      onClick={() => (onProceedToPayment ? onProceedToPayment(reqOrd) : onReviewEstimate(reqOrd))}
                     >
-                      <span>Proceed to Payment</span>
+                      <span>{cardDisplayStatus === 'Payment Failed' ? 'Retry Payment' : 'Proceed to Payment'}</span>
                       <ArrowRight size={14} />
                     </button>
-                  ) : ['Out for Delivery', 'Preparing Order', 'Payment Successful'].includes(cardDisplayStatus) ? (
+                  ) : canTrack ? (
                     <button
                       type="button"
                       className="btn-primary"
@@ -1161,10 +1322,11 @@ export const Requests: React.FC<RequestsProps> = ({
                     </button>
                   )}
 
-                  {(['Pending Pharmacy Review', 'Awaiting Pharmacy Review', 'Pharmacy Reviewing', 'Accepted by Pharmacy', 'Estimate Ready', 'Estimate Sent'].includes(cardDisplayStatus) || isEstimateReady) && (
+                  {canCancel && (
                     <button
                       type="button"
-                      style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid var(--color-danger)', background: '#fff', color: 'var(--color-danger)', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}
+                      className="btn-danger-outline"
+                      style={{ padding: '8px 14px', borderRadius: 8, fontSize: 12.5 }}
                       onClick={() => onCancelRequest(reqOrd.id)}
                     >
                       Cancel Request
@@ -1182,4 +1344,3 @@ export const Requests: React.FC<RequestsProps> = ({
 };
 
 export default Requests;
-

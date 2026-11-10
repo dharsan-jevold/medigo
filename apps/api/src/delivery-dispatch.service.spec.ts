@@ -9,7 +9,7 @@ describe('automatic delivery dispatch', () => {
     const order = options?.order || {
       id: 'order-1',
       publicId: 'MG-1',
-      status: 'APPROVED',
+      status: 'READY',
       address: { area: 'Adyar' },
       deliveryAssignments: [],
     };
@@ -37,7 +37,7 @@ describe('automatic delivery dispatch', () => {
     return { service: new DeliveryDispatchService(db as never, pushNotifications as never), tx, pushNotifications };
   };
 
-  it('offers a customer-approved order to an available partner in the delivery area', async () => {
+  it('offers a pharmacy-ready order to an available partner in the delivery area', async () => {
     const { service, tx, pushNotifications } = makeService();
 
     await service.broadcastOrderOffers('order-1');
@@ -56,6 +56,21 @@ describe('automatic delivery dispatch', () => {
       expect.any(String),
       { orderId: 'order-1', publicId: 'MG-1' },
     );
+  });
+
+  it.each(['APPROVED', 'PREPARING'])('does not offer an order before the pharmacy marks it ready (%s)', async (status) => {
+    const { service, tx, pushNotifications } = makeService({ order: {
+      id: 'order-1',
+      publicId: 'MG-1',
+      status,
+      address: { area: 'Adyar' },
+      deliveryAssignments: [],
+    } });
+
+    await service.broadcastOrderOffers('order-1');
+
+    expect(tx.deliveryAssignment.create).not.toHaveBeenCalled();
+    expect(pushNotifications.sendToPartner).not.toHaveBeenCalled();
   });
 
   it('broadcasts the offer to every eligible partner in the delivery area', async () => {

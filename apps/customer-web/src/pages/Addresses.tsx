@@ -38,12 +38,12 @@ export const Addresses: React.FC<AddressesProps> = ({
       </div>
 
       {savedAddresses.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: '60px 20px', background: '#fff', borderRadius: 16, border: '1px solid #D9E2DC' }}>
-          <div style={{ width: 56, height: 56, borderRadius: '50%', background: '#EBF5EE', color: '#146C43', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+        <div className="empty-state-card">
+          <div className="empty-state-icon">
             <MapPin size={28} />
           </div>
-          <h3 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 600, color: '#202824' }}>No Addresses Saved</h3>
-          <p style={{ margin: '0 auto 20px', maxWidth: 440, fontSize: 13.5, color: '#66716B', lineHeight: 1.5 }}>
+          <h3 className="empty-state-title">No Addresses Saved</h3>
+          <p className="empty-state-desc">
             Add your home, office, or parents address to enable express doorstep delivery from verified local pharmacies.
           </p>
           <button type="button" className="btn-primary" style={{ width: 'auto', margin: '0 auto' }} onClick={onOpenAddModal}>
@@ -58,7 +58,7 @@ export const Addresses: React.FC<AddressesProps> = ({
               <div
                 key={addr.id}
                 style={{
-                  backgroundColor: '#ffffff',
+                  backgroundColor: 'var(--color-card)',
                   border: isCurrent ? '2px solid var(--color-primary)' : '1px solid var(--color-border)',
                   borderRadius: 14,
                   padding: 18,

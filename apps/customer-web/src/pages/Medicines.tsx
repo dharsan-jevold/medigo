@@ -119,11 +119,11 @@ export const Medicines: React.FC<MedicinesProps> = ({
               <div key={med.id} className="medicine-card-modern">
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
-                    <span style={{ fontSize: 11, background: '#f4f9f6', color: 'var(--color-primary)', padding: '2px 8px', borderRadius: 6, fontWeight: 700 }}>
+                    <span style={{ fontSize: 11, background: 'var(--color-surface)', border: '1px solid var(--color-border-subtle)', color: 'var(--color-primary)', padding: '2px 8px', borderRadius: 6, fontWeight: 700 }}>
                       {med.category || 'General Medicine'}
                     </span>
                     {med.requiresPrescription && (
-                      <span style={{ fontSize: 10, background: '#fee2e2', color: '#991b1b', padding: '2px 6px', borderRadius: 4, fontWeight: 600 }}>
+                      <span className="status-badge status-pill-danger" style={{ fontSize: 10, padding: '2px 6px', borderRadius: 4, fontWeight: 600 }}>
                         Rx Required
                       </span>
                     )}
@@ -145,7 +145,7 @@ export const Medicines: React.FC<MedicinesProps> = ({
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, paddingTop: 10, borderTop: '1px solid #f5f8f5' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--color-border-subtle)' }}>
                   {qty > 0 ? (
                     <div className="qty-stepper">
                       <button type="button" className="qty-stepper-btn" onClick={() => onUpdateCartQuantity(med, -1)}>–</button>
@@ -164,7 +164,7 @@ export const Medicines: React.FC<MedicinesProps> = ({
                   )}
 
                   {qty > 0 && (
-                    <span style={{ fontSize: 12, color: '#16a34a', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <span style={{ fontSize: 12, color: 'var(--color-success-text)', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                       <Check size={12} />
                       <span>In Draft</span>
                     </span>
@@ -175,12 +175,12 @@ export const Medicines: React.FC<MedicinesProps> = ({
           })}
         </div>
       ) : (
-        <div style={{ background: '#FFFFFF', borderRadius: 14, border: '1px solid #D9E2DC', padding: '40px 20px', textAlign: 'center' }}>
-          <div style={{ width: 48, height: 48, borderRadius: 12, background: '#EBF5EE', color: '#146C43', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px' }}>
+        <div className="empty-state-card" style={{ borderRadius: 14, padding: '40px 20px' }}>
+          <div className="empty-state-icon empty-state-icon-square">
             <Search size={24} />
           </div>
-          <h3 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 600, color: '#202824' }}>No Medicines Found</h3>
-          <p style={{ margin: '0 0 16px', fontSize: 13, color: '#66716B' }}>
+          <h3 className="empty-state-title" style={{ margin: '0 0 6px', fontSize: 16 }}>No Medicines Found</h3>
+          <p className="empty-state-desc" style={{ margin: '0 0 16px', maxWidth: 'none', fontSize: 13 }}>
             {searchQuery ? `No medications match "${searchQuery}".` : `No items in "${selectedCategory}".`}
           </p>
           <button
@@ -204,7 +204,7 @@ export const Medicines: React.FC<MedicinesProps> = ({
             position: 'sticky',
             bottom: 20,
             marginTop: 30,
-            backgroundColor: '#ffffff',
+            backgroundColor: 'var(--color-card)',
             border: '2px solid var(--color-primary)',
             borderRadius: 16,
             padding: '16px 24px',
@@ -222,7 +222,7 @@ export const Medicines: React.FC<MedicinesProps> = ({
                 height: 44,
                 borderRadius: 10,
                 backgroundColor: 'var(--color-primary)',
-                color: '#ffffff',
+                color: 'var(--color-card)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',

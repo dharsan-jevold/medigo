@@ -28,6 +28,27 @@ enum OrderStatus {
   CANCELLED
   UNAVAILABLE
   FAILED_DELIVERY
+  PRESCRIPTION_SUBMITTED
+  ADMIN_REVIEW
+  PHARMACY_ASSIGNED
+  AWAITING_PHARMACY_QUOTATION
+  QUOTATION_RECEIVED
+  ADMIN_APPROVED_QUOTATION
+  AWAITING_CUSTOMER_APPROVAL
+  CUSTOMER_APPROVED
+  PAYMENT_PENDING
+  PAYMENT_SUCCESSFUL
+  READY_FOR_PICKUP
+  WAITING_FOR_DELIVERY_PARTNER
+  DELIVERY_ACCEPTED
+  PICKED_UP
+  OUT_FOR_DELIVERY
+  CUSTOMER_REJECTED
+  ADMIN_REJECTED
+  PHARMACY_UNAVAILABLE
+  PAYMENT_FAILED
+  REFUND_PENDING
+  REFUNDED
 }
 
 enum Decision {
@@ -164,8 +185,14 @@ model Pharmacy {
   openingTime               String?
   closingTime               String?
   active                    Boolean              @default(true)
+  defaultDiscountPercent    Decimal?             @default(20.00) @db.Decimal(5, 2)
+  logoUrl                   String?
+  latitude                  Decimal?             @db.Decimal(9, 6)
+  longitude                 Decimal?             @db.Decimal(9, 6)
   users                     User[]
   assignments               PharmacyAssignment[]
+  assignedOrders            Order[]              @relation("PharmacyAssignedOrders")
+  notifications             PharmacyNotification[]
 
   @@index([area, active])
 }
@@ -217,8 +244,12 @@ model DeliveryPartner {
   profilePhotoUpdatedAt        DateTime?
   active                       Boolean                        @default(true)
   available                    Boolean                        @default(true)
+  latitude                     Decimal?                       @db.Decimal(9, 6)
+  longitude                    Decimal?                       @db.Decimal(9, 6)
+  lastLocationUpdate           DateTime?
   user                         User?
   assignments                  DeliveryAssignment[]
+  assignedOrders               Order[]                        @relation("DeliveryPartnerAssignedOrders")
   notifications                DeliveryPartnerNotification[]
   supportTickets               DeliveryPartnerSupportTicket[]
   earnings                     DeliveryEarning[]
@@ -264,7 +295,7 @@ model Order {
   publicId                   String                @unique
   customerId                 String
   addressId                  String?
-  status                     OrderStatus           @default(NEW)
+  status                     OrderStatus           @default(PRESCRIPTION_SUBMITTED)
   source                     String                @default("WHATSAPP")
   currency                   String                @default("INR")
   idempotencyKey             String?               @unique
@@ -272,6 +303,24 @@ model Order {
   paymentStatus              String?               @default("PENDING")
   paymentRef                 String?
   customerNotes              String?
+  preferredPharmacy          String?
+  specialInstructions        String?
+  retailPrice                Decimal?              @db.Decimal(12, 2)
+  partnerDiscountPercent     Decimal?              @db.Decimal(5, 2)
+  partnerPrice               Decimal?              @db.Decimal(12, 2)
+  platformMargin             Decimal?              @db.Decimal(12, 2)
+  deliveryCharge             Decimal?              @db.Decimal(12, 2)
+  customerMedicinePrice      Decimal?              @db.Decimal(12, 2)
+  finalTotal                 Decimal?              @db.Decimal(12, 2)
+  pharmacySettlementAmount   Decimal?              @db.Decimal(12, 2)
+  pharmacySettlementStatus   String?               @default("PENDING")
+  platformRevenue            Decimal?              @db.Decimal(12, 2)
+  refundStatus               String?
+  refundAmount               Decimal?              @db.Decimal(12, 2)
+  assignedPharmacyId         String?
+  assignedPharmacy           Pharmacy?             @relation("PharmacyAssignedOrders", fields: [assignedPharmacyId], references: [id])
+  assignedDeliveryPartnerId  String?
+  assignedDeliveryPartner    DeliveryPartner?      @relation("DeliveryPartnerAssignedOrders", fields: [assignedDeliveryPartnerId], references: [id])
   customer                   Customer              @relation(fields: [customerId], references: [id])
   address                    Address?              @relation(fields: [addressId], references: [id])
   items                      OrderItem[]
@@ -299,6 +348,8 @@ model Order {
 
   @@index([status, createdAt])
   @@index([customerId, createdAt])
+  @@index([assignedPharmacyId])
+  @@index([assignedDeliveryPartnerId])
 }
 
 model OrderItem {
@@ -355,17 +406,23 @@ model PharmacyAssignment {
 }
 
 model Estimate {
-  id        String             @id @default(cuid())
-  orderId   String
-  version   Int
-  currency  String             @default("INR")
-  total     Decimal            @db.Decimal(12, 2)
-  expiresAt DateTime?
-  note      String?
-  items     EstimateItem[]
-  decisions CustomerDecision[]
-  order     Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  createdAt DateTime           @default(now())
+  id             String             @id @default(cuid())
+  orderId        String
+  version        Int
+  currency       String             @default("INR")
+  total          Decimal            @db.Decimal(12, 2)
+  retailTotal    Decimal?           @db.Decimal(12, 2)
+  partnerTotal   Decimal?           @db.Decimal(12, 2)
+  platformMargin Decimal?           @db.Decimal(12, 2)
+  deliveryCharge Decimal?           @db.Decimal(12, 2)
+  customerTotal  Decimal?           @db.Decimal(12, 2)
+  status         String?            @default("SUBMITTED_BY_PHARMACY")
+  expiresAt      DateTime?
+  note           String?
+  items          EstimateItem[]
+  decisions      CustomerDecision[]
+  order          Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  createdAt      DateTime           @default(now())
 
   @@unique([orderId, version])
 }
@@ -377,6 +434,10 @@ model EstimateItem {
   quantity    Int
   unitPrice   Decimal  @db.Decimal(12, 2)
   lineTotal   Decimal  @db.Decimal(12, 2)
+  retailPrice Decimal? @db.Decimal(12, 2)
+  discountPercent Decimal? @db.Decimal(5, 2)
+  partnerPrice Decimal? @db.Decimal(12, 2)
+  availability String?  @default("IN_STOCK")
   estimate    Estimate @relation(fields: [estimateId], references: [id], onDelete: Cascade)
 }
 
@@ -648,4 +709,19 @@ model PushSubscription {
   @@index([partnerId])
   @@index([customerId])
   @@index([userId])
+}
+
+model PharmacyNotification {
+  id           String    @id @default(cuid())
+  pharmacyId   String
+  type         String
+  title        String
+  message      String
+  resourceType String?
+  resourceId   String?
+  readAt       DateTime?
+  createdAt    DateTime  @default(now())
+  pharmacy     Pharmacy  @relation(fields: [pharmacyId], references: [id], onDelete: Cascade)
+
+  @@index([pharmacyId, readAt, createdAt])
 }

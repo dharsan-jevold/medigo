@@ -43,7 +43,7 @@ function getDatabaseConfig() {
   return { host, port };
 }
 
-function probePort(port, host, timeoutMs = 600) {
+function probePostgres(port, host, timeoutMs = 800) {
   return new Promise((resolve) => {
     const socket = new net.Socket();
     let settled = false;
@@ -51,10 +51,18 @@ function probePort(port, host, timeoutMs = 600) {
     socket.setTimeout(timeoutMs);
 
     socket.once('connect', () => {
+      // Send PostgreSQL SSLRequest packet (8 bytes: length 8, code 80877103 [0x04d2162f])
+      const sslReq = Buffer.from([0x00, 0x00, 0x00, 0x08, 0x04, 0xd2, 0x16, 0x2f]);
+      socket.write(sslReq);
+    });
+
+    socket.once('data', (data) => {
       if (!settled) {
         settled = true;
         socket.destroy();
-        resolve(true);
+        // A live PostgreSQL server responds with 'S' (SSL supported) or 'N' (SSL not supported)
+        const responseChar = data.length > 0 ? String.fromCharCode(data[0]) : '';
+        resolve(responseChar === 'S' || responseChar === 'N');
       }
     });
 
@@ -78,20 +86,20 @@ function probePort(port, host, timeoutMs = 600) {
   });
 }
 
-async function isPortOpen(port, host) {
+async function isPostgresReady(port, host) {
   if (host === 'localhost') {
     const [okIpv4, okIpv6] = await Promise.all([
-      probePort(port, '127.0.0.1'),
-      probePort(port, '::1'),
+      probePostgres(port, '127.0.0.1'),
+      probePostgres(port, '::1'),
     ]);
     return okIpv4 || okIpv6;
   }
-  return probePort(port, host);
+  return probePostgres(port, host);
 }
 
-async function waitForPort(port, host, maxRetries = 20, delayMs = 500) {
+async function waitForPostgres(port, host, maxRetries = 20, delayMs = 500) {
   for (let i = 0; i < maxRetries; i++) {
-    const ok = await isPortOpen(port, host);
+    const ok = await isPostgresReady(port, host);
     if (ok) return true;
     await new Promise((resolve) => setTimeout(resolve, delayMs));
   }
@@ -129,16 +137,16 @@ async function main() {
     return;
   }
 
-  const isRunning = await isPortOpen(port, host);
+  const isRunning = await isPostgresReady(port, host);
   if (isRunning) {
     console.log(`[medigo:db] PostgreSQL is already running on ${host}:${port}.`);
     return;
   }
 
-  console.log(`[medigo:db] PostgreSQL is not running on ${host}:${port}. Starting PostgreSQL...`);
+  console.log(`[medigo:db] PostgreSQL is not running or not responding on ${host}:${port}. Starting PostgreSQL...`);
   startLocalPostgres();
 
-  const isReady = await waitForPort(port, host, 20, 500);
+  const isReady = await waitForPostgres(port, host, 20, 500);
   if (isReady) {
     console.log(`[medigo:db] PostgreSQL is ready on ${host}:${port}.`);
   } else {

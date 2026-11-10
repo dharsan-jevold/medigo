@@ -64,7 +64,7 @@ export const Cart: React.FC<CartProps> = ({
           </p>
         </div>
         {medicineCart.length > 0 && (
-          <span style={{ fontSize: 13, background: '#ecfdf5', color: '#047857', padding: '6px 14px', borderRadius: 20, fontWeight: 700 }}>
+          <span className="status-badge status-pill-success" style={{ fontSize: 13, padding: '6px 14px', borderRadius: 20, fontWeight: 700 }}>
             {totalItemsCount} {totalItemsCount === 1 ? 'Item' : 'Items'} in Cart
           </span>
         )}
@@ -72,34 +72,34 @@ export const Cart: React.FC<CartProps> = ({
 
       {medicineCart.length === 0 ? (
         /* Empty Cart State */
-        <div style={{ textAlign: 'center', padding: '64px 20px', background: '#FFFFFF', borderRadius: 16, border: '1px solid #D9E2DC', boxShadow: '0 1px 4px rgba(0,0,0,0.03)' }}>
-          <div style={{ width: 64, height: 64, borderRadius: '50%', background: '#EBF5EE', color: '#146C43', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+        <div className="empty-state-card" style={{ padding: '64px 20px' }}>
+          <div className="empty-state-icon empty-state-icon-lg">
             <ShoppingBag size={32} />
           </div>
-          <h2 style={{ margin: '0 0 8px', fontSize: 20, fontWeight: 700, color: '#132E22' }}>
+          <h2 className="empty-state-title" style={{ fontSize: 20, fontWeight: 700 }}>
             Your Cart is Empty
           </h2>
-          <p style={{ margin: '0 auto 24px', maxWidth: 440, fontSize: 14, color: '#64748B', lineHeight: 1.5 }}>
+          <p className="empty-state-desc" style={{ margin: '0 auto 24px', fontSize: 14 }}>
             You haven't added any medicines yet. Choose medicines from our verified neighborhood pharmacy catalog or upload your prescription slip.
           </p>
           <div style={{ display: 'flex', justifyContent: 'center', gap: 14, flexWrap: 'wrap' }}>
             <button
               type="button"
               className="btn-primary"
-              style={{ width: 'auto', padding: '10px 24px', display: 'inline-flex', alignItems: 'center', gap: 8 }}
-              onClick={() => onNavigate('medicines')}
-            >
-              <Pill size={16} />
-              <span>Browse Medicines</span>
-            </button>
-            <button
-              type="button"
-              className="btn-outline"
               style={{ width: 'auto', padding: '10px 22px', display: 'inline-flex', alignItems: 'center', gap: 8 }}
               onClick={() => onNavigate('upload-rx')}
             >
               <FileUp size={16} />
               <span>Upload Prescription</span>
+            </button>
+            <button
+              type="button"
+              className="btn-outline"
+              style={{ width: 'auto', padding: '10px 24px', display: 'inline-flex', alignItems: 'center', gap: 8 }}
+              onClick={() => onNavigate('pharmacies')}
+            >
+              <Building2 size={16} />
+              <span>Partner Shops</span>
             </button>
           </div>
         </div>
@@ -109,7 +109,7 @@ export const Cart: React.FC<CartProps> = ({
           {/* Left Column: Cart items table & attached prescription */}
           <div>
             {/* 1. Cart Items Table */}
-            <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20, marginBottom: 20 }}>
+            <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20, marginBottom: 20 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
                 <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--color-text-primary)' }}>
                   Selected Medications ({medicineCart.length})
@@ -123,7 +123,7 @@ export const Cart: React.FC<CartProps> = ({
                 </button>
               </div>
 
-              <div style={{ background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: 10, padding: '10px 14px', marginBottom: 16, fontSize: 12.5, color: '#0369a1', lineHeight: 1.45 }}>
+              <div className="medigo-banner medigo-banner--info medigo-banner--compact" style={{ display: 'block', padding: '10px 14px', marginBottom: 16 }}>
                 <strong>Requested Quantity Flexibility:</strong> Need fewer tablets than your doctor wrote (e.g., 5 of 10 prescribed)? You can adjust your requested quantity below. Both prescribed and requested quantities will be sent for pharmacy review.
               </div>
 
@@ -138,12 +138,12 @@ export const Cart: React.FC<CartProps> = ({
                 </thead>
                 <tbody>
                   {medicineCart.map((item) => (
-                    <tr key={item.medicine.id} style={{ borderBottom: '1px solid #f5f8f5' }}>
+                    <tr key={item.medicine.id} style={{ borderBottom: '1px solid var(--color-border-subtle)' }}>
                       <td style={{ padding: '12px 0' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 3 }}>
                           <strong style={{ fontSize: 14, color: 'var(--color-text-primary)' }}>{item.medicine.name}</strong>
                           {item.medicine.requiresPrescription && (
-                            <span style={{ fontSize: 10, background: '#fee2e2', color: '#991b1b', padding: '1px 6px', borderRadius: 4, fontWeight: 600 }}>
+                            <span className="status-badge status-pill-danger" style={{ fontSize: 10, padding: '1px 6px', borderRadius: 4, fontWeight: 600 }}>
                               Rx Required
                             </span>
                           )}
@@ -157,19 +157,20 @@ export const Cart: React.FC<CartProps> = ({
                           </div>
                         )}
                         <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                          <span style={{ fontSize: 11, color: '#64748b' }}>Prescribed on Rx:</span>
+                          <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Prescribed on Rx:</span>
                           <input
                             type="number"
                             min={1}
                             max={1000}
                             value={item.prescribedQuantity || item.quantity}
                             onChange={(e) => onUpdatePrescribedQuantity?.(item.medicine, Math.max(1, parseInt(e.target.value, 10) || 1))}
-                            style={{ width: 48, padding: '2px 4px', fontSize: 11.5, borderRadius: 4, border: '1px solid #cbd5e1', textAlign: 'center' }}
+                            className="form-input"
+                            style={{ width: 48, padding: '2px 4px', fontSize: 11.5, borderRadius: 4, textAlign: 'center' }}
                             title="Prescribed quantity on doctor prescription"
                           />
-                          <span style={{ fontSize: 11, color: '#64748b' }}>Requested: <strong>{item.quantity}</strong></span>
+                          <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Requested: <strong>{item.quantity}</strong></span>
                           {item.prescribedQuantity && item.prescribedQuantity !== item.quantity && (
-                            <span style={{ fontSize: 10, background: '#fef3c7', color: '#b45309', padding: '1px 5px', borderRadius: 4, fontWeight: 600 }}>
+                            <span className="status-badge status-pill-amber" style={{ fontSize: 10, padding: '1px 5px', borderRadius: 4, fontWeight: 600 }}>
                               Partial Request ({item.quantity} of {item.prescribedQuantity})
                             </span>
                           )}
@@ -213,22 +214,12 @@ export const Cart: React.FC<CartProps> = ({
                 </tbody>
               </table>
 
-              <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid #f5f8f5', display: 'flex', justifyContent: 'flex-start' }}>
-                <button
-                  type="button"
-                  className="btn-outline"
-                  style={{ padding: '7px 16px', fontSize: 12.5, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                  onClick={() => onNavigate('medicines')}
-                >
-                  <Pill size={14} />
-                  <span>+ Add More Medicines</span>
-                </button>
-              </div>
+
             </div>
 
             {/* 2. Prescription Slip Section */}
             {prescriptionFile ? (
-              <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 20 }}>
+              <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 20 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                   <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-primary)', letterSpacing: 0.5 }}>ATTACHED PRESCRIPTION</span>
                   <button
@@ -252,14 +243,14 @@ export const Cart: React.FC<CartProps> = ({
                 </div>
               </div>
             ) : (
-              <div style={{ backgroundColor: '#f0fdf4', border: '1px dashed #86efac', borderRadius: 14, padding: 18, marginBottom: 20, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14 }}>
+              <div className="medigo-banner medigo-banner--dashed-success" style={{ justifyContent: 'space-between', marginBottom: 20 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                  <div style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: '#dcfce7', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#166534', flexShrink: 0 }}>
+                  <div className="medigo-banner-icon">
                     <FileUp size={20} />
                   </div>
                   <div>
-                    <strong style={{ fontSize: 13.5, color: '#166534' }}>Have a doctor's prescription slip?</strong>
-                    <p style={{ margin: '2px 0 0', fontSize: 12.5, color: '#4b6357' }}>
+                    <strong className="medigo-banner-title" style={{ fontSize: 13.5 }}>Have a doctor's prescription slip?</strong>
+                    <p style={{ margin: '2px 0 0', fontSize: 12.5, opacity: 0.9 }}>
                       Attaching your Rx helps the pharmacist fulfill restricted and Rx-required medications.
                     </p>
                   </div>
@@ -267,7 +258,7 @@ export const Cart: React.FC<CartProps> = ({
                 <button
                   type="button"
                   className="btn-outline"
-                  style={{ padding: '8px 16px', fontSize: 12.5, whiteSpace: 'nowrap', borderColor: '#166534', color: '#166534' }}
+                  style={{ padding: '8px 16px', fontSize: 12.5, whiteSpace: 'nowrap' }}
                   onClick={() => onNavigate('upload-rx')}
                 >
                   Upload Rx
@@ -279,7 +270,7 @@ export const Cart: React.FC<CartProps> = ({
           {/* Right Column: Pharmacy, Delivery Address, and Checkout Actions */}
           <div>
             {/* Fulfillment Pharmacy Card */}
-            <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 16 }}>
+            <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 16 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-primary)', letterSpacing: 0.5 }}>FULFILLMENT STORE</span>
                 <button
@@ -306,7 +297,7 @@ export const Cart: React.FC<CartProps> = ({
             </div>
 
             {/* Delivery Destination Card */}
-            <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 16 }}>
+            <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 16 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-primary)', letterSpacing: 0.5 }}>DELIVERING TO</span>
                 <button
@@ -337,21 +328,21 @@ export const Cart: React.FC<CartProps> = ({
             </div>
 
             {/* Summary & Submit Request Action */}
-            <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20 }}>
+            <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20 }}>
               <h4 style={{ margin: '0 0 10px', fontSize: 14, fontWeight: 700, color: 'var(--color-text-primary)' }}>
-                Pharmacy Request &amp; Quote Process
+                Request &amp; Final Quotation Process
               </h4>
               <p style={{ margin: '0 0 14px', fontSize: 12.5, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
-                Submitting your cart creates a verified medicine request for <strong>{selectedPharmacy.name}</strong>. The pharmacist checks medicine availability, confirms stock quantities, and sends an itemized quotation.
+                Submitting your request sends your selected items and preferred store ({selectedPharmacy.name}) to MediGo Admin for verification and pharmacy assignment. Once Admin prepares and approves your final quotation, you can review it before paying.
               </p>
 
-              <div style={{ padding: '10px 12px', backgroundColor: '#f0fdf4', borderRadius: 10, border: '1px solid #bbf7d0', marginBottom: 16 }}>
-                <span style={{ fontSize: 12, fontWeight: 700, color: '#166534', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div className="medigo-banner medigo-banner--success medigo-banner--compact" style={{ display: 'block', padding: '10px 12px', marginBottom: 16 }}>
+                <span style={{ fontSize: 12, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
                   <ShieldCheck size={15} />
                   <span>No payment required now</span>
                 </span>
-                <p style={{ margin: '3px 0 0', fontSize: 11.5, color: '#15803d', lineHeight: 1.4 }}>
-                  You review and approve the pharmacy's price estimate before making any payment.
+                <p style={{ margin: '3px 0 0', fontSize: 11.5, lineHeight: 1.4, opacity: 0.9 }}>
+                  You only pay after MediGo Admin sends your final quotation and you choose to approve it.
                 </p>
               </div>
 
@@ -361,12 +352,12 @@ export const Cart: React.FC<CartProps> = ({
                   Optional Instructions for Pharmacist
                 </label>
                 <textarea
+                  className="form-input"
                   rows={2}
                   style={{
                     width: '100%',
                     padding: '8px 10px',
                     fontSize: 12.5,
-                    border: '1px solid var(--color-border)',
                     borderRadius: 8,
                     resize: 'vertical',
                     fontFamily: 'inherit',
@@ -399,7 +390,7 @@ export const Cart: React.FC<CartProps> = ({
                   else onNavigate('request-review');
                 }}
               >
-                <span>{busy ? 'Sending Request to Pharmacy…' : 'Send Request to Pharmacy'}</span>
+                <span>{busy ? 'Submitting Request…' : 'Submit Medicine Request'}</span>
                 <ArrowRight size={16} />
               </button>
 
@@ -407,9 +398,9 @@ export const Cart: React.FC<CartProps> = ({
                 type="button"
                 className="btn-outline"
                 style={{ width: '100%', padding: '10px 16px', fontSize: 13 }}
-                onClick={() => onNavigate('medicines')}
+                onClick={() => onNavigate('pharmacies')}
               >
-                Continue Browsing Medicines
+                View Partner Shops
               </button>
             </div>
           </div>
@@ -419,47 +410,47 @@ export const Cart: React.FC<CartProps> = ({
       {/* Confirmation Modal upon Successful Request Submission */}
       {submittedOrder && (
         <div className="modal-backdrop" style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 20 }}>
-          <div style={{ backgroundColor: '#ffffff', borderRadius: 16, maxWidth: 480, width: '100%', padding: 28, boxShadow: '0 20px 40px rgba(0,0,0,0.15)', textAlign: 'center' }}>
-            <div style={{ width: 64, height: 64, borderRadius: '50%', backgroundColor: '#ecfdf5', color: '#047857', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+          <div style={{ backgroundColor: 'var(--color-card)', borderRadius: 16, maxWidth: 480, width: '100%', padding: 28, boxShadow: '0 20px 40px rgba(0,0,0,0.15)', textAlign: 'center' }}>
+            <div className="status-badge status-pill-success" style={{ width: 64, height: 64, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
               <CheckCircle2 size={36} />
             </div>
 
-            <span style={{ fontSize: 12, fontWeight: 700, color: '#047857', letterSpacing: 0.5, textTransform: 'uppercase' }}>
+            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-success-text)', letterSpacing: 0.5, textTransform: 'uppercase' }}>
               Request Sent Successfully
             </span>
             <h2 style={{ margin: '6px 0 8px', fontSize: 20, fontWeight: 700, color: 'var(--color-text-primary)' }}>
               Medicine Request Submitted
             </h2>
             <p style={{ margin: '0 0 16px', fontSize: 13.5, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
-              Your medicine request has been sent to <strong>{selectedPharmacy.name}</strong>.
+              Your medicine request has been submitted to MediGo Admin for verification and partner pharmacy assignment.
             </p>
 
-            <div style={{ backgroundColor: '#f8fafc', borderRadius: 12, padding: 16, border: '1px solid #e2e8f0', marginBottom: 20, textAlign: 'left' }}>
+            <div className="themed-surface-box" style={{ padding: 16, marginBottom: 20, textAlign: 'left' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <span style={{ fontSize: 12, color: '#64748b' }}>Request / Order ID:</span>
-                <strong style={{ fontSize: 15, color: '#0f172a', fontFamily: 'monospace', letterSpacing: 0.5 }}>{submittedOrder.publicId}</strong>
+                <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>Request / Order ID:</span>
+                <strong style={{ fontSize: 15, color: 'var(--color-text-primary)', fontFamily: 'monospace', letterSpacing: 0.5 }}>{submittedOrder.publicId}</strong>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <span style={{ fontSize: 12, color: '#64748b' }}>Status:</span>
-                <span style={{ fontSize: 12, fontWeight: 700, backgroundColor: '#fef3c7', color: '#92400e', padding: '3px 10px', borderRadius: 20 }}>
-                  Pending Pharmacy Review
+                <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>Status:</span>
+                <span className="status-badge status-pill-amber" style={{ fontSize: 12, fontWeight: 700, padding: '3px 10px', borderRadius: 20 }}>
+                  Pending Admin Review
                 </span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: 12, color: '#64748b' }}>Selected Pharmacy:</span>
-                <strong style={{ fontSize: 13, color: '#334155' }}>{selectedPharmacy.name}</strong>
+                <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>Preferred Pharmacy:</span>
+                <strong style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>{selectedPharmacy.name}</strong>
               </div>
             </div>
 
-            <div style={{ padding: '12px 14px', backgroundColor: '#f0fdf4', borderRadius: 10, border: '1px solid #bbf7d0', marginBottom: 22, textAlign: 'left' }}>
-              <strong style={{ fontSize: 12.5, color: '#166534', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div className="medigo-banner medigo-banner--success medigo-banner--compact" style={{ display: 'block', padding: '12px 14px', marginBottom: 22, textAlign: 'left' }}>
+              <strong className="medigo-banner-title" style={{ fontSize: 12.5, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Clock size={15} />
                 <span>What happens next?</span>
               </strong>
-              <ol style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 12, color: '#15803d', lineHeight: 1.5 }}>
-                <li>The pharmacy checks medicine availability &amp; confirms quantities.</li>
-                <li>The pharmacy submits an itemized price estimate to you.</li>
-                <li>You review the estimate and choose to accept or decline. Payment is only collected after estimate approval.</li>
+              <ol style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 12, lineHeight: 1.5 }}>
+                <li>MediGo Admin reviews your request and assigns an authorized partner pharmacy.</li>
+                <li>The pharmacy submits its quote to Admin, who prepares and sends your final quotation.</li>
+                <li>Once Admin submits the final quotation, you can accept or reject it—and live tracking activates after payment confirmation.</li>
               </ol>
             </div>
 

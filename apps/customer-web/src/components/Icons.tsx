@@ -452,4 +452,101 @@ export function GoogleIcon({ size = 18, className, ...props }: { size?: number |
   );
 }
 
+export function Camera({ size = 18, color = 'currentColor', strokeWidth = 2, className, ...props }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className} {...props}>
+      <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+      <circle cx="12" cy="13" r="3" />
+    </svg>
+  );
+}
 
+export function Sun({ size = 18, color = 'currentColor', strokeWidth = 2, className, ...props }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className} {...props}>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2" />
+      <path d="M12 20v2" />
+      <path d="m4.93 4.93 1.41 1.41" />
+      <path d="m17.66 17.66 1.41 1.41" />
+      <path d="M2 12h2" />
+      <path d="M20 12h2" />
+      <path d="m6.34 17.66-1.41 1.41" />
+      <path d="m19.07 4.93-1.41 1.41" />
+    </svg>
+  );
+}
+
+export function Moon({ size = 18, color = 'currentColor', strokeWidth = 2, className, ...props }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className} {...props}>
+      <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+    </svg>
+  );
+}
+
+export function NavHomeIcon({ size = 19, color = 'currentColor', className, ...props }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill={color} className={className} {...props}>
+      <path d="M10 19.5V14h4v5.5c0 .55.45 1 1 1h3.25c.69 0 1.25-.56 1.25-1.25V11.5h1.25c.54 0 .8-.66.4-1.02l-8.48-7.63a1 1 0 0 0-1.34 0l-8.48 7.63c-.4.36-.14 1.02.4 1.02H4.5v7.75c0 .69.56 1.25 1.25 1.25H9c.55 0 1-.45 1-1Z" />
+    </svg>
+  );
+}
+
+export function NavShopIcon({ size = 19, color = 'currentColor', className, ...props }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill={color} className={className} {...props}>
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M6.2 3.5h11.6a1.5 1.5 0 0 1 1.43 1.05l1.38 4.4A1.6 1.6 0 0 1 19.08 11H19v8.25A1.75 1.75 0 0 1 17.25 21H6.75A1.75 1.75 0 0 1 5 19.25V11h-.08A1.6 1.6 0 0 1 3.39 8.95l1.38-4.4A1.5 1.5 0 0 1 6.2 3.5Zm1.55 8a.75.75 0 0 0-.75.75v3.5c0 .41.34.75.75.75h8.5a.75.75 0 0 0 .75-.75v-3.5a.75.75 0 0 0-.75-.75h-8.5Z"
+      />
+    </svg>
+  );
+}
+
+export function NavRequestsIcon({ size = 19, color = 'currentColor', className, ...props }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill={color} className={className} {...props}>
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M6 2.5h7.75v4.75A1.5 1.5 0 0 0 15.25 8.75h4.25V20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4.5a2 2 0 0 1 2-2Zm1.75 8.75a.75.75 0 0 0 0 1.5h4.5a.75.75 0 0 0 0-1.5h-4.5Zm0 3.25a.75.75 0 0 0 0 1.5h8.5a.75.75 0 0 0 0-1.5h-8.5Zm0 3.25a.75.75 0 0 0 0 1.5h8.5a.75.75 0 0 0 0-1.5h-8.5Z"
+      />
+      <path d="M14.75 2.75 19.25 7.25H15.5a.75.75 0 0 1-.75-.75V2.75Z" fillOpacity="0.5" />
+    </svg>
+  );
+}
+
+export function NavOrdersIcon({ size = 19, color = 'currentColor', className, ...props }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill={color} className={className} {...props}>
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M18 7h-2a4 4 0 0 0-8 0H6a2 2 0 0 0-2 2v10.5A2.5 2.5 0 0 0 6.5 22h11a2.5 2.5 0 0 0 2.5-2.5V9a2 2 0 0 0-2-2Zm-6-2a2 2 0 0 1 2 2h-4a2 2 0 0 1 2-2ZM9 11a1 1 0 1 1 0-2 1 1 0 0 1 0 2Zm6 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"
+      />
+    </svg>
+  );
+}
+
+export function NavPaymentsIcon({ size = 19, color = 'currentColor', className, ...props }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill={color} className={className} {...props}>
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M4 21.5V2.5l1.6 1.4L7.2 2.5l1.6 1.4 1.6-1.4L12 3.9l1.6-1.4 1.6 1.4 1.6-1.4 1.6 1.4L20 2.5v19l-1.6-1.4-1.6 1.4-1.6-1.4-1.6 1.4-1.6-1.4-1.6 1.4-1.6-1.4-1.6 1.4-1.6-1.4L4 21.5Zm3.5-13a.75.75 0 0 0 0 1.5h9a.75.75 0 0 0 0-1.5h-9Zm0 3.25a.75.75 0 0 0 0 1.5h9a.75.75 0 0 0 0-1.5h-9Zm0 3.25a.75.75 0 0 0 0 1.5h9a.75.75 0 0 0 0-1.5h-9Z"
+      />
+    </svg>
+  );
+}
+
+export function NavSupportIcon({ size = 19, color = 'currentColor', className, ...props }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill={color} className={className} {...props}>
+      <path d="M12 2.5A8.5 8.5 0 0 0 3.5 11v4.75A2.25 2.25 0 0 0 5.75 18H7.5A1.5 1.5 0 0 0 9 16.5v-4A1.5 1.5 0 0 0 7.5 11H5.5a6.5 6.5 0 0 1 13 0h-2a1.5 1.5 0 0 0-1.5 1.5v4a1.5 1.5 0 0 0 1.5 1.5H19v.25A1.75 1.75 0 0 1 17.25 20H14.5v1.5h2.75A3.25 3.25 0 0 0 20.5 18.25V11A8.5 8.5 0 0 0 12 2.5Z" />
+      <rect x="9.75" y="19.25" width="5" height="3" rx="1.5" />
+    </svg>
+  );
+}

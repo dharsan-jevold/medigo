@@ -39,6 +39,7 @@ export const Help: React.FC<HelpProps> = ({
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 24 }}>
         <a
           href="tel:1800633446"
+          className="support-contact-card"
           style={{
             textDecoration: 'none',
             backgroundColor: '#f0f6f2',
@@ -58,6 +59,7 @@ export const Help: React.FC<HelpProps> = ({
 
         <a
           href="https://wa.me/919876543210"
+          className="support-contact-card whatsapp-contact-card"
           target="_blank"
           rel="noreferrer"
           style={{
@@ -74,12 +76,12 @@ export const Help: React.FC<HelpProps> = ({
           <MessageCircle size={24} color="#166534" />
           <strong style={{ fontSize: 14, color: '#166534' }}>WhatsApp Care Chat</strong>
           <span style={{ fontSize: 14, color: '#16a34a', fontWeight: 600 }}>+91 98765 43210</span>
-          <span style={{ fontSize: 12, color: '#4ade80' }}>Instant Pharmacist Response</span>
+          <span style={{ fontSize: 12, color: '#15803d' }}>Instant Pharmacist Response</span>
         </a>
       </div>
 
       {/* Inquiry Ticket Form */}
-      <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 22, marginBottom: 24 }}>
+      <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 22, marginBottom: 24 }}>
         <h3 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 600 }}>Submit Support Inquiry</h3>
 
         {supportSuccessNotice && (
@@ -120,7 +122,7 @@ export const Help: React.FC<HelpProps> = ({
       </div>
 
       {/* FAQ Accordion */}
-      <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 22 }}>
+      <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 22 }}>
         <h3 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 600 }}>Frequently Asked Questions</h3>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: 13.5 }}>
           <div>

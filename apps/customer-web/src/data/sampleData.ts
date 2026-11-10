@@ -45,7 +45,8 @@ export const PATH_TO_NAV: Record<string, NavItem> = {
   '/': 'dashboard',
   '/pharmacy': 'pharmacies',
   '/pharmacies': 'pharmacies',
-  '/medicines': 'medicines',
+  '/medicines': 'dashboard',
+  '/medicine': 'dashboard',
   '/pharmact/upload-prescription': 'upload-rx',
   '/upload-prescription': 'upload-rx',
   '/requests': 'requests',
@@ -104,9 +105,9 @@ export function parseRoute(pathname: string): RouteInfo {
     return { nav: 'pharmacy-detail', path: clean, param: decodeURIComponent(pharmacyMatch[1]) };
   }
 
-  // Medicines
+  // Medicines (Removed - Redirect to Dashboard)
   if (clean === '/medicines' || clean === '/medicine') {
-    return { nav: 'medicines', path: '/medicines' };
+    return { nav: 'dashboard', path: '/' };
   }
 
   // Cart / Request Review
@@ -510,6 +511,7 @@ export const SAMPLE_ORDERS: Order[] = [
       {
         id: 'est-1',
         version: 1,
+        status: 'ADMIN_APPROVED',
         total: '205.00',
         createdAt: new Date(Date.now() - 1800000).toISOString(),
         note: 'Augmentin 625 is currently out of stock. We have proposed Clavam 625 (same Amoxicillin + Clavulanic Acid 500mg/125mg formulation) from Alkem.',
@@ -578,6 +580,7 @@ export const SAMPLE_ORDERS: Order[] = [
     paymentMethod: 'ONLINE',
     paymentStatus: 'PAID',
     paymentRef: 'UPI-RAZORPAY-882194',
+    trackingActive: true,
     isSample: true,
     pharmacyAssignments: [{ pharmacy: SAMPLE_PHARMACIES[1] }],
     deliveryAssignments: [
@@ -658,7 +661,7 @@ export const SAMPLE_NOTIFICATIONS: CustomerNotification[] = [
     title: 'Free Delivery on Generic Medicines',
     message: 'Enjoy zero delivery fees on verified generic alternative medicines this week across Adyar and Besant Nagar.',
     createdAt: new Date(Date.now() - 172800000).toISOString(),
-    targetNav: 'medicines',
+    targetNav: 'requests',
   },
 ];
 
