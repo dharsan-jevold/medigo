@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import '../portals.css';
+import { InlineIcon } from '../components/InlineIcon';
 
-type Session = { accessToken: string; user: { id: string; email: string; role: string; registrationRequired?: boolean; registration?: { name: string; phone: string } } };
+type Session = { accessToken: string; user: { id: string; email: string; role: string; homeNurse?: { id: string; name: string; phone: string }; registrationRequired?: boolean; registration?: { name: string; phone: string } } };
 type VehicleType = 'CYCLE' | 'E_BIKE' | 'TWO_WHEELER';
 type RegistrationFields = {
   addressLine1: string;
@@ -114,7 +115,8 @@ type Profile = {
 };
 type DeliveryNotification = { id: string; type: string; title: string; message: string; readAt?: string | null; resourceType?: string | null; resourceId?: string | null; createdAt: string };
 type Tab = 'home' | 'deliveries' | 'history' | 'earnings' | 'support' | 'notifications' | 'profile';
-type SupportTicket = { id: string; category: string; message: string; status: string; response?: string | null; createdAt: string; resourceId?: string | null };
+type SupportAttachment = { id: string; fileName: string; mimeType: string; size: number; createdAt?: string };
+type SupportTicket = { id: string; category: string; message: string; status: string; response?: string | null; createdAt: string; resourceId?: string | null; attachments?: SupportAttachment[] };
 type PayoutRecord = { id: string; payoutReference: string; amount: number; currency: string; status: string; settlementReference?: string | null; paidAt?: string | null; createdAt: string };
 type DisputeRecord = { id: string; reason: string; description: string; status: string; resolutionNotes?: string | null; earningId?: string | null; payoutId?: string | null; createdAt: string; resolvedAt?: string | null };
 type EarningsRecord = { id: string; orderReference: string; amount: number; currency: string; status: string; note?: string | null; payoutId?: string | null; payoutReference?: string | null; payoutStatus?: string | null; settlementReference?: string | null; createdAt: string; settledAt?: string | null };
@@ -142,6 +144,7 @@ type SidebarTab = 'home' | 'deliveries' | 'history' | 'earnings' | 'support' | '
 const sidebarTabs: SidebarTab[] = ['home', 'deliveries', 'history', 'earnings', 'support', 'profile'];
 const mascotLogo = new URL('../assets/medigo-mascot.png', import.meta.url).href;
 const tokenKey = 'medigo-delivery-web-token';
+const portalRoleKey = 'medigo-delivery-web-role';
 const registrationSetupKey = 'medigo-delivery-registration-setup';
 const text = (value: unknown, fallback = '—') => typeof value === 'string' && value.trim() ? value : fallback;
 const statusLabel = (status: unknown) => {
@@ -195,6 +198,7 @@ async function request<T>(path: string, token: string, options: RequestInit = {}
 export default function DeliveryPortal() {
   const [splashVisible, setSplashVisible] = useState(true);
   const [token, setToken] = useState(() => localStorage.getItem(tokenKey) || '');
+  const [portalRole, setPortalRole] = useState<'DELIVERY' | 'HOME_NURSE'>(() => localStorage.getItem(portalRoleKey) === 'HOME_NURSE' ? 'HOME_NURSE' : 'DELIVERY');
   const [registrationSetup, setRegistrationSetup] = useState(() => localStorage.getItem(registrationSetupKey) === 'true');
   const [registrationSubmitted, setRegistrationSubmitted] = useState(false);
   const [email, setEmail] = useState('');
@@ -223,6 +227,7 @@ export default function DeliveryPortal() {
   const savedPhotoPreview = useRef('');
   const lastRegistrationStatus = useRef<{ token: string; status: string } | null>(null);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [loginRole, setLoginRole] = useState<'DELIVERY' | 'HOME_NURSE'>('DELIVERY');
   const [showPassword, setShowPassword] = useState(false);
   const [orders, setOrders] = useState<Order[]>([]);
   const [notifications, setNotifications] = useState<DeliveryNotification[]>([]);
@@ -233,10 +238,15 @@ export default function DeliveryPortal() {
   const notificationMenuRef = useRef<HTMLDivElement>(null);
   const [supportTickets, setSupportTickets] = useState<SupportTicket[]>([]);
   const [supportSearch, setSupportSearch] = useState('');
+  const [supportStatusFilter, setSupportStatusFilter] = useState<'ALL' | 'OPEN' | 'IN_PROGRESS' | 'RESOLVED'>('ALL');
   const [supportPage, setSupportPage] = useState(1);
   const [expandedSupportTicketId, setExpandedSupportTicketId] = useState<string | null>(null);
-  const [supportCategory, setSupportCategory] = useState('DELIVERY_PROBLEM');
+  const [supportCategory, setSupportCategory] = useState('');
+  const [supportOrderId, setSupportOrderId] = useState('');
   const [supportMessage, setSupportMessage] = useState('');
+  const [supportFiles, setSupportFiles] = useState<File[]>([]);
+  const [supportFilesDragging, setSupportFilesDragging] = useState(false);
+  const supportFileInput = useRef<HTMLInputElement>(null);
   const [earningsStatus, setEarningsStatus] = useState<EarningsStatus | null>(null);
   const [earningsLoading, setEarningsLoading] = useState(false);
   const [earningsError, setEarningsError] = useState('');
@@ -340,8 +350,10 @@ export default function DeliveryPortal() {
   useEffect(() => {
     const handleExpired = () => {
       localStorage.removeItem(tokenKey);
+      localStorage.removeItem(portalRoleKey);
       localStorage.removeItem(registrationSetupKey);
       setToken('');
+      setPortalRole('DELIVERY');
       setRegistrationSetup(false);
       setError('Your session has expired. Please sign in again.');
     };
@@ -350,14 +362,14 @@ export default function DeliveryPortal() {
   }, []);
 
   useEffect(() => {
-    if (token) {
+    if (token && portalRole === 'DELIVERY') {
       if (!registrationSetup) {
         void load();
         void loadNotifications();
       }
       void request<Profile>('/delivery/profile', token).then(setProfile).catch((cause) => setError(cause.message));
     }
-  }, [token, registrationSetup]);
+  }, [token, registrationSetup, portalRole]);
 
   useEffect(() => {
     const status = profile?.registrationStatus;
@@ -373,14 +385,14 @@ export default function DeliveryPortal() {
   }, [profile?.registrationStatus, registrationSetup, token]);
 
   useEffect(() => {
-    if (!token || !registrationSetup) return;
+    if (!token || portalRole !== 'DELIVERY' || !registrationSetup) return;
     const timer = window.setInterval(() => {
       void request<Profile>('/delivery/profile', token)
         .then(setProfile)
         .catch((cause) => setError(cause instanceof Error ? cause.message : 'Could not refresh application status'));
     }, 30_000);
     return () => window.clearInterval(timer);
-  }, [token, registrationSetup]);
+  }, [token, registrationSetup, portalRole]);
 
   useEffect(() => {
     if (!notificationMenuOpen) return;
@@ -423,21 +435,21 @@ export default function DeliveryPortal() {
   }, [registrationSetup]);
 
   useEffect(() => {
-    if (!token || registrationSetup) return;
+    if (!token || portalRole !== 'DELIVERY' || registrationSetup) return;
     void loadNotifications();
     const timer = window.setInterval(() => void loadNotifications(), 10_000);
     return () => window.clearInterval(timer);
-  }, [token, registrationSetup]);
+  }, [token, registrationSetup, portalRole]);
 
   useEffect(() => {
-    if (!token || registrationSetup || !['home', 'deliveries'].includes(tab)) return;
+    if (!token || portalRole !== 'DELIVERY' || registrationSetup || !['home', 'deliveries'].includes(tab)) return;
     const timer = window.setInterval(() => void load(), 5_000);
     return () => window.clearInterval(timer);
-  }, [token, tab, registrationSetup]);
+  }, [token, tab, registrationSetup, portalRole]);
 
   useEffect(() => {
-    if (token && !registrationSetup && tab === 'support') void loadSupportTickets();
-  }, [token, tab, registrationSetup]);
+    if (token && portalRole === 'DELIVERY' && !registrationSetup && tab === 'support') void loadSupportTickets();
+  }, [token, tab, registrationSetup, portalRole]);
 
   const loadEarnings = async () => {
     if (!token) return;
@@ -456,14 +468,17 @@ export default function DeliveryPortal() {
   };
 
   useEffect(() => {
-    if (!token || registrationSetup || tab !== 'earnings') return;
+    if (!token || portalRole !== 'DELIVERY' || registrationSetup || !['home', 'earnings'].includes(tab)) return;
     void loadEarnings();
-  }, [token, tab, registrationSetup]);
+  }, [token, tab, registrationSetup, portalRole]);
 
   useEffect(() => {
     const restoreTabFromPath = () => {
       const { pathname } = window.location;
-      if (!isDeliveryPath(pathname)) {
+      if (portalRole === 'HOME_NURSE') {
+        window.history.replaceState(null, '', `${deliveryBasePath}nursing`);
+        setTab('home');
+      } else if (!isDeliveryPath(pathname)) {
         window.history.replaceState(null, '', `${deliveryBasePath}home`);
         setTab('home');
       } else {
@@ -473,12 +488,12 @@ export default function DeliveryPortal() {
     };
 
     window.addEventListener('popstate', restoreTabFromPath);
-    if (token && !registrationSetup && window.location.pathname === deliveryBasePath) {
+    if (token && portalRole === 'DELIVERY' && !registrationSetup && window.location.pathname === deliveryBasePath) {
       window.history.replaceState(null, '', `${deliveryBasePath}home`);
       setTab('home');
     }
     return () => window.removeEventListener('popstate', restoreTabFromPath);
-  }, [token, registrationSetup]);
+  }, [token, registrationSetup, portalRole]);
 
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
@@ -530,24 +545,74 @@ export default function DeliveryPortal() {
     }
   }
 
+  function addSupportFiles(files: FileList | null) {
+    if (!files?.length) return;
+    const selected = Array.from(files);
+    if (supportFileInput.current) supportFileInput.current.value = '';
+    if (supportFiles.length + selected.length > 3) {
+      setError('Attach up to 3 files per request.');
+      return;
+    }
+    const allowedTypes = new Set(['application/pdf', 'image/jpeg', 'image/png']);
+    const invalidFile = selected.find((file) => !allowedTypes.has(file.type) || file.size > 5 * 1024 * 1024 || file.size === 0);
+    if (invalidFile) {
+      setError(`${invalidFile.name} must be a non-empty PDF, JPG, or PNG file no larger than 5 MB.`);
+      return;
+    }
+    setError('');
+    setSupportFiles((current) => [...current, ...selected]);
+  }
+
   async function submitSupportTicket(event: FormEvent) {
     event.preventDefault();
-    if (!token || supportMessage.trim().length < 5 || busy) return;
+    if (!token || !supportCategory || supportMessage.trim().length < 5 || busy) return;
     setBusy(true);
     setError('');
     setNotice('');
     try {
+      const form = new FormData();
+      form.append('category', supportCategory);
+      form.append('message', supportMessage.trim());
+      if (supportOrderId) form.append('orderId', supportOrderId);
+      supportFiles.forEach((file) => form.append('attachments', file));
       await request('/delivery/support', token, {
         method: 'POST',
-        body: JSON.stringify({ category: supportCategory, message: supportMessage.trim() }),
+        body: form,
       });
       setSupportMessage('');
+      setSupportOrderId('');
+      setSupportCategory('');
+      setSupportFiles([]);
       setNotice('Support request saved. You can track its status below.');
       await loadSupportTickets();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save support ticket');
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function downloadSupportAttachment(ticketId: string, attachment: SupportAttachment) {
+    if (!token) return;
+    try {
+      const response = await fetch(
+        `${apiUrl}/delivery/support/${encodeURIComponent(ticketId)}/attachments/${encodeURIComponent(attachment.id)}`,
+        { headers: { authorization: `Bearer ${token}` } },
+      );
+      if (response.status === 401) {
+        localStorage.removeItem(tokenKey);
+        window.dispatchEvent(new CustomEvent('medigo:session-expired'));
+        throw new Error('Your session has expired. Please sign in again.');
+      }
+      if (!response.ok) throw new Error('Could not download this support attachment.');
+      const blobUrl = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = attachment.fileName;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not download this support attachment.');
     }
   }
 
@@ -669,8 +734,24 @@ export default function DeliveryPortal() {
         method: 'POST',
         body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
       });
-      if (session.user.role !== 'DELIVERY') throw new Error('Use a delivery partner account to access this portal.');
+      if (session.user.role !== loginRole) throw new Error(loginRole === 'HOME_NURSE'
+        ? 'This account is not registered as a home nurse. Choose Delivery partner if that is your account type.'
+        : 'This account is not registered as a delivery partner. Choose Home nurse if that is your account type.');
+      if (loginRole === 'HOME_NURSE') {
+        if (!session.user.homeNurse?.id) throw new Error('This nurse account is not linked to an active nursing profile. Contact MediGo operations.');
+        localStorage.setItem(tokenKey, session.accessToken);
+        localStorage.setItem(portalRoleKey, 'HOME_NURSE');
+        localStorage.removeItem(registrationSetupKey);
+        setPortalRole('HOME_NURSE');
+        setRegistrationSetup(false);
+        setToken(session.accessToken);
+        setPassword('');
+        window.history.replaceState(null, '', `${deliveryBasePath}nursing`);
+        return;
+      }
       localStorage.setItem(tokenKey, session.accessToken);
+      localStorage.setItem(portalRoleKey, 'DELIVERY');
+      setPortalRole('DELIVERY');
       if (session.user.registrationRequired) {
         localStorage.setItem(registrationSetupKey, 'true');
         setRegistrationSetup(true);
@@ -744,8 +825,10 @@ export default function DeliveryPortal() {
     } finally {
       stopTracking();
       localStorage.removeItem(tokenKey);
+      localStorage.removeItem(portalRoleKey);
       localStorage.removeItem(registrationSetupKey);
       setToken('');
+      setPortalRole('DELIVERY');
       setRegistrationSetup(false);
       setPassword('');
       setTab('home');
@@ -1235,8 +1318,21 @@ export default function DeliveryPortal() {
     const query = supportSearch.trim().toLowerCase();
     return [...supportTickets]
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-      .filter((ticket) => !query || [ticket.category, ticket.status, ticket.message, ticket.response || ''].some((value) => value.toLowerCase().includes(query)));
-  }, [supportSearch, supportTickets]);
+      .filter((ticket) => supportStatusFilter === 'ALL' || ticket.status.toUpperCase() === supportStatusFilter)
+      .filter((ticket) => {
+        if (!query) return true;
+        const relatedOrder = orders.find((order) => order.id === ticket.resourceId);
+        return [
+          ticket.id,
+          ticket.category,
+          ticket.status,
+          ticket.message,
+          ticket.response || '',
+          ticket.resourceId || '',
+          relatedOrder?.publicId || '',
+        ].some((value) => value.toLowerCase().includes(query));
+      });
+  }, [orders, supportSearch, supportStatusFilter, supportTickets]);
   const supportPageCount = Math.max(1, Math.ceil(filteredSupportTickets.length / supportPageSize));
   const currentSupportPage = Math.min(supportPage, supportPageCount);
   const visibleSupportTickets = filteredSupportTickets.slice((currentSupportPage - 1) * supportPageSize, currentSupportPage * supportPageSize);
@@ -1340,6 +1436,11 @@ export default function DeliveryPortal() {
               {authMode === 'login' ? 'Sign in to continue to your account.' : 'Register to deliver essential medicines safely in your city.'}
             </p>
 
+            {authMode === 'login' && <div className="portal-role-picker" role="group" aria-label="Choose portal role">
+              <button type="button" className={loginRole === 'DELIVERY' ? 'selected' : ''} aria-pressed={loginRole === 'DELIVERY'} onClick={() => { setLoginRole('DELIVERY'); setError(''); }}>Delivery partner</button>
+              <button type="button" className={loginRole === 'HOME_NURSE' ? 'selected' : ''} aria-pressed={loginRole === 'HOME_NURSE'} onClick={() => { setLoginRole('HOME_NURSE'); setError(''); }}>Home nurse</button>
+            </div>}
+
             {error && <p className="delivery-error" role="alert">{error}</p>}
             {notice && <p className="delivery-success" role="status">{notice}</p>}
 
@@ -1431,8 +1532,10 @@ export default function DeliveryPortal() {
               >
                 {busy ? 'PROCESSING…' : authMode === 'login' ? 'SIGN IN' : 'SUBMIT REGISTRATION'}
               </button>
-              <div className="medigo-switch-row">
-                {authMode === 'login' ? (
+            <div className="medigo-switch-row">
+                {loginRole === 'HOME_NURSE' ? (
+                  <span>Nurse accounts are provisioned by MediGo operations.</span>
+                ) : authMode === 'login' ? (
                   <>
                     <span>New to MediGo? </span>
                     <button
@@ -1477,6 +1580,8 @@ export default function DeliveryPortal() {
     );
   }
 
+  if (portalRole === 'HOME_NURSE') return <HomeNurseWorkspace token={token} onSignOut={() => void signOut()} />;
+
   const pickupCount = activeOrders.filter((order) => ['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER'].includes(order.status)).length;
   const inProgressCount = assignedOrders.filter((order) => ['DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status)).length;
   const completedToday = orders.filter((order) => order.status === 'DELIVERED' && new Date(order.updatedAt).toDateString() === new Date().toDateString()).length;
@@ -1498,7 +1603,7 @@ export default function DeliveryPortal() {
             <button key={item} className={tab === item ? 'active' : ''} aria-current={tab === item ? 'page' : undefined} onClick={() => navigateTo(item)}>
               <span>{({ home: '⌂', deliveries: '▣', history: '◷', earnings: '₹', support: '?', profile: '●' })[item]}</span>
               {({ home: 'Home', deliveries: 'Deliveries', history: 'History', earnings: 'Earnings', support: 'Help & support', profile: 'Profile' })[item]}
-              {registrationSetup && item !== 'profile' && <span className="delivery-nav-lock" aria-label="Locked">🔒</span>}
+              {registrationSetup && item !== 'profile' && <span className="delivery-nav-lock" aria-label="Locked"><InlineIcon name="lock" size={13} /></span>}
             </button>
           ))}
         </nav>
@@ -1566,7 +1671,7 @@ export default function DeliveryPortal() {
           </div>
         </header>
         <div className={`delivery-content${registrationSetup && tab !== 'profile' ? ' is-feature-locked' : ''}`}>
-          <div className="delivery-content-inner" inert={registrationSetup && tab !== 'profile'}>
+          <div className={`delivery-content-inner${tab === 'support' ? ' delivery-content-inner-support' : ''}`} inert={registrationSetup && tab !== 'profile'}>
           {error && <p className="delivery-error delivery-message" role="alert">{error}<button onClick={() => void load()}>Retry</button></p>}
           {notice && <p className="delivery-success delivery-message" role="status">{notice}</p>}
           {!online && <p className="delivery-offline-note">You’re offline. Showing the latest assignments loaded in this session. Actions need a connection.</p>}
@@ -1575,30 +1680,38 @@ export default function DeliveryPortal() {
             <div className="delivery-home">
               <section className="delivery-home-hero">
                 <div className="delivery-home-welcome">
+                  <span className="delivery-home-eyebrow">YOUR DELIVERY DASHBOARD</span>
                   <h1>{greeting}, {profile?.name || 'Partner'}</h1>
                   <p>Your daily overview and next delivery are here.</p>
                 </div>
-                <div className="delivery-home-hero-actions">
+                <div className="delivery-home-hero-tools">
                   <span className="delivery-home-date">{todayLabel}</span>
-                </div>
-              </section>
-              <section className={`delivery-availability delivery-home-availability${profile?.available ? ' is-available' : ''}`}>
-                <div>
-                  <span className={`delivery-online-dot ${profile?.available ? 'is-online' : ''}`} />
-                  <div>
-                    <b>{profile?.available ? 'You’re online' : 'You’re offline'}</b>
-                    <small>{!profile?.active ? 'Your account is inactive. Contact support for help.' : profile?.available ? 'You’re visible and can receive new delivery offers.' : 'Go online when you’re ready to receive delivery offers.'}</small>
+                  <button
+                    type="button"
+                    className="delivery-secondary delivery-home-refresh"
+                    onClick={() => {
+                      void load();
+                      void loadNotifications();
+                    }}
+                    disabled={loading}
+                  >
+                    <span aria-hidden="true" className={loading ? 'is-refreshing' : ''}>↻</span>
+                    {loading ? 'Refreshing…' : 'Refresh'}
+                  </button>
+                  <div className="delivery-home-duty">
+                    <span className={`delivery-online-dot ${profile?.available ? 'is-online' : ''}`} />
+                    <span>{profile?.available ? 'Online' : 'Offline'}</span>
+                    <button
+                      className={profile?.available ? 'delivery-toggle is-on' : 'delivery-toggle'}
+                      aria-label={profile?.available ? 'Go offline' : 'Go online'}
+                      aria-pressed={!!profile?.available}
+                      disabled={busy || !profile?.active}
+                      onClick={() => void setAvailability(!profile?.available)}
+                    >
+                      <i />
+                    </button>
                   </div>
                 </div>
-                <button
-                  className={profile?.available ? 'delivery-toggle is-on' : 'delivery-toggle'}
-                  aria-label={profile?.available ? 'Go offline' : 'Go online'}
-                  aria-pressed={!!profile?.available}
-                  disabled={busy || !profile?.active}
-                  onClick={() => void setAvailability(!profile?.available)}
-                >
-                  <i />
-                </button>
               </section>
               <section className="delivery-home-stats" aria-label="Today’s delivery summary">
                 {[[pickupCount, 'Ready for pickup', 'Current assigned orders'], [inProgressCount, 'In progress', 'Currently on the way'], [completedToday, 'Completed today', 'Confirmed handoffs'], [attentionCount, 'Needs attention', 'Failed deliveries']].map(([value, label, hint]) => (
@@ -1630,7 +1743,7 @@ export default function DeliveryPortal() {
                 <section className="delivery-panel">
                   <div className="delivery-panel-heading">
                     <div>
-                      <h2>Continue a delivery</h2>
+                      <h2>Active delivery</h2>
                     </div>
                     <button className="delivery-text-button" onClick={() => navigateTo('deliveries')}>All deliveries →</button>
                   </div>
@@ -1644,7 +1757,7 @@ export default function DeliveryPortal() {
                     </div>
                   ) : (
                     <div className="delivery-empty">
-                      <span>✓</span>
+                      <span><InlineIcon name="check" size={18} /></span>
                       <b>You’re all caught up</b>
                       <p>Accepted deliveries will appear here so you can pick up where you left off.</p>
                       <button className="delivery-secondary" onClick={() => navigateTo('deliveries')}>Browse deliveries</button>
@@ -1780,7 +1893,7 @@ export default function DeliveryPortal() {
                           >
                             <td>
                               <span className="delivery-table-order-id">{order.publicId}</span>
-                              {order.requiresTemperatureControl && <span className="coldchain-badge" style={{ marginLeft: 6 }}>❄ Cold</span>}
+                              {order.requiresTemperatureControl && <span className="coldchain-badge" style={{ marginLeft: 6 }}><InlineIcon name="thermometer" size={14} /> Cold</span>}
                             </td>
                             <td>
                               <span className={`delivery-status ${isIgnored ? 'status-ignored' : `status-${order.status.toLowerCase()}`}`}>
@@ -1870,6 +1983,8 @@ export default function DeliveryPortal() {
                     </article>
                   </section>
                   <p className="delivery-muted">{earningsStatus.message}</p>
+
+                  <EarningsWeekChart records={earningsStatus.records} currency={earningsStatus.currency} />
 
                   <section className="delivery-panel" style={{ marginBottom: 20 }}>
                     <div className="delivery-panel-heading">
@@ -2077,18 +2192,20 @@ export default function DeliveryPortal() {
               <div className="delivery-page-heading delivery-support-page-heading">
                 <div>
                   <h1>Help & support</h1>
-                  <p>Report a delivery, package, vehicle, or operational issue.</p>
+                  <p>Get help with a delivery, payment, or account issue and keep track of your active support requests.</p>
                 </div>
               </div>
               <div className="delivery-support-layout">
                 <section className="delivery-support-compose" aria-labelledby="delivery-support-compose-title">
                   <div className="delivery-support-section-heading">
+                    <span className="delivery-support-eyebrow">CONTACT SUPPORT</span>
                     <h2 id="delivery-support-compose-title">Send us a message</h2>
-                    <p>Tell us what happened and we’ll get back to you here.</p>
+                    <p>Choose a topic and share enough detail so our team can resolve it quickly.</p>
                   </div>
-                  <form className="delivery-profile-card delivery-support-form" onSubmit={(event) => void submitSupportTicket(event)}>
-                    <label>Issue type
-                      <select value={supportCategory} onChange={(event) => setSupportCategory(event.target.value)}>
+                  <form id="delivery-support-request-form" className="delivery-profile-card delivery-support-form" onSubmit={(event) => void submitSupportTicket(event)}>
+                    <label><span>Issue type <span className="delivery-support-required">*</span></span>
+                      <select required value={supportCategory} onChange={(event) => setSupportCategory(event.target.value)}>
+                        <option value="" disabled>Select the type of issue</option>
                         <option value="DELIVERY_PROBLEM">Delivery problem</option>
                         <option value="PACKAGE_DAMAGED_OR_MISSING">Damaged or missing package</option>
                         <option value="VEHICLE_ISSUE">Vehicle issue</option>
@@ -2096,54 +2213,134 @@ export default function DeliveryPortal() {
                         <option value="OTHER">Other</option>
                       </select>
                     </label>
-                    <label htmlFor="delivery-support-details">Details</label>
-                    <textarea
-                      id="delivery-support-details"
-                      required
-                      minLength={5}
-                      maxLength={2000}
-                      value={supportMessage}
-                      onChange={(event) => setSupportMessage(event.target.value)}
-                      placeholder="Describe what happened and include an order reference if relevant."
-                      aria-describedby="delivery-support-details-hint delivery-support-character-count"
-                    />
-                    <div className="delivery-support-form-meta">
-                      <span id="delivery-support-details-hint">Include an order reference and when it happened, if relevant.</span>
-                      <span id="delivery-support-character-count" aria-live="polite">{supportMessage.length}/2000</span>
+                    <label><span>Related delivery <span className="delivery-support-optional">(optional)</span></span>
+                      <select value={supportOrderId} onChange={(event) => setSupportOrderId(event.target.value)}>
+                        <option value="">None selected</option>
+                        {assignedOrders.map((order) => (
+                          <option key={order.id} value={order.id}>{order.publicId} · {statusLabel(order.status)}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="delivery-support-details-label" htmlFor="delivery-support-details">
+                      <span className="delivery-support-details-heading">
+                        <span>Details <span className="delivery-support-required">*</span></span>
+                        <span id="delivery-support-character-count" aria-live="polite">{supportMessage.length} / 2000</span>
+                      </span>
+                      <textarea
+                        id="delivery-support-details"
+                        required
+                        minLength={5}
+                        maxLength={2000}
+                        value={supportMessage}
+                        onChange={(event) => setSupportMessage(event.target.value)}
+                        placeholder="Describe what happened and include an order reference if relevant."
+                        aria-describedby="delivery-support-details-hint delivery-support-character-count"
+                      />
+                      <span id="delivery-support-details-hint" className="delivery-support-form-hint">
+                        Provide at least 5 characters to submit.
+                      </span>
+                    </label>
+                    <div className="delivery-support-attachments">
+                      <span className="delivery-support-attachment-label">Attachments <span className="delivery-support-optional">(optional)</span></span>
+                      <label
+                        className={`delivery-support-dropzone${supportFilesDragging ? ' is-dragging' : ''}`}
+                        onDragOver={(event) => {
+                          event.preventDefault();
+                          setSupportFilesDragging(true);
+                        }}
+                        onDragLeave={(event) => {
+                          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setSupportFilesDragging(false);
+                        }}
+                        onDrop={(event) => {
+                          event.preventDefault();
+                          setSupportFilesDragging(false);
+                          addSupportFiles(event.dataTransfer.files);
+                        }}
+                      >
+                        <input
+                          ref={supportFileInput}
+                          type="file"
+                          accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
+                          multiple
+                          aria-label="Attach JPG, PNG, or PDF files"
+                          onChange={(event) => addSupportFiles(event.target.files)}
+                        />
+                        <span className="delivery-support-dropzone-icon" aria-hidden="true">⇧</span>
+                        <span className="delivery-support-dropzone-copy">
+                          <strong>Click to upload or drag files here</strong>
+                          <small>JPG, PNG, or PDF · up to 5 MB each · 3 files max</small>
+                        </span>
+                      </label>
+                      {supportFiles.length > 0 && (
+                        <ul className="delivery-support-file-list" aria-label="Selected attachments">
+                          {supportFiles.map((file, index) => (
+                            <li key={`${file.name}-${file.lastModified}-${index}`}>
+                              <span>{file.name} <small>{(file.size / (1024 * 1024)).toFixed(1)} MB</small></span>
+                              <button
+                                type="button"
+                                aria-label={`Remove ${file.name}`}
+                                onClick={() => setSupportFiles((current) => current.filter((_, fileIndex) => fileIndex !== index))}
+                              >
+                                Remove
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                     </div>
-                    <button className="delivery-primary" disabled={busy || supportMessage.trim().length < 5}>
-                      {busy ? 'Submitting…' : 'Submit support request'}
+                    <button className="delivery-primary delivery-support-submit" disabled={busy || !supportCategory || supportMessage.trim().length < 5}>
+                      {busy ? 'Submitting…' : <><span aria-hidden="true">↗</span> Submit support request</>}
                     </button>
                   </form>
                 </section>
                 <section className="delivery-support-requests" aria-labelledby="delivery-support-requests-title">
                   <div className="delivery-support-list-heading">
                     <div className="delivery-support-section-heading">
+                      <span className="delivery-support-eyebrow">REQUEST ACTIVITY</span>
                       <h2 id="delivery-support-requests-title">My support requests</h2>
                     </div>
                     <span>{supportTickets.length} request{supportTickets.length === 1 ? '' : 's'}</span>
                   </div>
                   {supportTickets.length ? (
                     <>
-                      {supportTickets.length > supportPageSize && (
-                        <div className="delivery-support-browse">
-                          <input
-                            type="search"
-                            value={supportSearch}
-                            onChange={(event) => {
-                              setSupportSearch(event.target.value);
+                      <div className="delivery-support-browse">
+                        <input
+                          type="search"
+                          value={supportSearch}
+                          onChange={(event) => {
+                            setSupportSearch(event.target.value);
+                            setSupportPage(1);
+                          }}
+                          placeholder="Search by topic, message, ID or detail..."
+                          aria-label="Search support requests"
+                        />
+                      </div>
+                      <div className="delivery-support-filters" role="group" aria-label="Filter support requests by status">
+                        {([
+                          ['ALL', 'All'],
+                          ['OPEN', 'Open'],
+                          ['IN_PROGRESS', 'In Progress'],
+                          ['RESOLVED', 'Resolved'],
+                        ] as const).map(([value, label]) => (
+                          <button
+                            type="button"
+                            key={value}
+                            className={supportStatusFilter === value ? 'is-active' : ''}
+                            aria-pressed={supportStatusFilter === value}
+                            onClick={() => {
+                              setSupportStatusFilter(value);
                               setSupportPage(1);
                             }}
-                            placeholder="Search requests"
-                            aria-label="Search support requests"
-                          />
-                          {filteredSupportTickets.length > 0 && (
-                            <span>
-                              Showing {(currentSupportPage - 1) * supportPageSize + 1}–{Math.min(currentSupportPage * supportPageSize, filteredSupportTickets.length)} of {filteredSupportTickets.length}
-                            </span>
-                          )}
-                        </div>
-                      )}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                        {filteredSupportTickets.length > 0 && (
+                          <span className="delivery-support-result-count">
+                            Showing {(currentSupportPage - 1) * supportPageSize + 1}–{Math.min(currentSupportPage * supportPageSize, filteredSupportTickets.length)} of {filteredSupportTickets.length}
+                          </span>
+                        )}
+                      </div>
                       {visibleSupportTickets.length ? (
                         <div className="delivery-order-list delivery-support-list">
                           {visibleSupportTickets.map((ticket) => (
@@ -2156,38 +2353,88 @@ export default function DeliveryPortal() {
                                 onClick={() => setExpandedSupportTicketId((current) => current === ticket.id ? null : ticket.id)}
                               >
                                 <span className="delivery-order-top">
-                                  <strong>{statusLabel(ticket.category)}</strong>
-                                  <span className="delivery-support-toggle-meta">
+                                  <span className="delivery-support-ticket-heading">
+                                    <strong>{statusLabel(ticket.category)}</strong>
+                                    <span className="delivery-support-ticket-id">#{ticket.id.slice(0, 8).toUpperCase()}</span>
+                                  </span>
+                                  <span className="delivery-support-ticket-meta">
                                     <span className={`delivery-support-status ${ticket.status.toLowerCase()}`}>{statusLabel(ticket.status)}</span>
-                                    <span className="delivery-support-toggle-label">{expandedSupportTicketId === ticket.id ? 'Hide details' : 'View details'}</span>
+                                    <time dateTime={ticket.createdAt}>{dateTime(ticket.createdAt)}</time>
                                   </span>
                                 </span>
                               </button>
-                              <p>{text(ticket.message, 'No details provided.')}</p>
-                              {ticket.response && <div className="delivery-support-response"><strong>Support response</strong><p>{ticket.response}</p></div>}
-                              <small>{dateTime(ticket.createdAt)}</small>
-                              <dl
-                                className="delivery-support-ticket-details"
+                              <p className="delivery-support-ticket-preview">{text(ticket.message, 'No details provided.')}</p>
+                              <div className="delivery-support-ticket-footer">
+                                {ticket.resourceId ? (
+                                  <span className="delivery-support-order-ref">
+                                    <span aria-hidden="true">◇</span>
+                                    {orders.find((order) => order.id === ticket.resourceId)?.publicId || ticket.resourceId}
+                                    {orders.find((order) => order.id === ticket.resourceId) && (
+                                      <> · {statusLabel(orders.find((order) => order.id === ticket.resourceId)?.status)}</>
+                                    )}
+                                  </span>
+                                ) : <span className="delivery-support-order-ref">No delivery linked</span>}
+                                <button
+                                  type="button"
+                                  className="delivery-support-view-details"
+                                  aria-expanded={expandedSupportTicketId === ticket.id}
+                                  aria-controls={`delivery-support-details-${ticket.id}`}
+                                  onClick={() => setExpandedSupportTicketId((current) => current === ticket.id ? null : ticket.id)}
+                                >
+                                  {expandedSupportTicketId === ticket.id ? 'Hide details' : 'View details'} <span aria-hidden="true">›</span>
+                                </button>
+                              </div>
+                              <div
+                                className="delivery-support-ticket-expanded"
                                 id={`delivery-support-details-${ticket.id}`}
                                 hidden={expandedSupportTicketId !== ticket.id}
                               >
-                                <div><dt>Request ID</dt><dd>{ticket.id}</dd></div>
-                                <div><dt>Submitted</dt><dd>{dateTime(ticket.createdAt)}</dd></div>
-                                {ticket.resourceId && <div><dt>Related delivery</dt><dd>{ticket.resourceId}</dd></div>}
-                              </dl>
+                                <div className="delivery-support-ticket-message">
+                                  <strong>Your message</strong>
+                                  <p>{text(ticket.message, 'No details provided.')}</p>
+                                </div>
+                                {ticket.response && <div className="delivery-support-response"><strong>Support response</strong><p>{ticket.response}</p></div>}
+                                {!!ticket.attachments?.length && (
+                                  <div className="delivery-support-ticket-attachments">
+                                    <strong>Attachments</strong>
+                                    {ticket.attachments.map((attachment) => (
+                                      <button
+                                        type="button"
+                                        key={attachment.id}
+                                        onClick={() => void downloadSupportAttachment(ticket.id, attachment)}
+                                      >
+                                        {attachment.fileName} <span>({(attachment.size / (1024 * 1024)).toFixed(1)} MB)</span>
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                                <dl className="delivery-support-ticket-details">
+                                  <div><dt>Request ID</dt><dd>{ticket.id}</dd></div>
+                                  {ticket.resourceId && <div><dt>Related delivery</dt><dd>{orders.find((order) => order.id === ticket.resourceId)?.publicId || ticket.resourceId}</dd></div>}
+                                </dl>
+                              </div>
                             </article>
                           ))}
                         </div>
                       ) : (
                         <div className="delivery-support-no-results">
-                          <p>No requests match “{supportSearch}”.</p>
-                          <button className="delivery-text-button" onClick={() => setSupportSearch('')}>Clear search</button>
+                          <p>{supportSearch ? `No requests match “${supportSearch}”.` : `No ${supportStatusFilter === 'IN_PROGRESS' ? 'in progress' : supportStatusFilter.toLowerCase()} requests found.`}</p>
+                          <button
+                            type="button"
+                            className="delivery-text-button"
+                            onClick={() => {
+                              setSupportSearch('');
+                              setSupportStatusFilter('ALL');
+                              setSupportPage(1);
+                            }}
+                          >
+                            Clear filters
+                          </button>
                         </div>
                       )}
                       {supportPageCount > 1 && (
                         <nav className="delivery-support-pagination" aria-label="Support request pages">
                           <button type="button" className="delivery-secondary" onClick={() => setSupportPage((page) => Math.max(1, page - 1))} disabled={currentSupportPage === 1}>Previous</button>
-                          <span>Page {currentSupportPage} of {supportPageCount}</span>
                           <button type="button" className="delivery-secondary" onClick={() => setSupportPage((page) => Math.min(supportPageCount, page + 1))} disabled={currentSupportPage === supportPageCount}>Next</button>
                         </nav>
                       )}
@@ -2255,13 +2502,13 @@ export default function DeliveryPortal() {
                 </div>
               </div>
               {registrationSetup ? (profile?.registrationStatus === 'APPROVED' ? <div className="delivery-profile-card delivery-registration-pending" role="status">
-                <span aria-hidden="true">✓</span>
+                <span aria-hidden="true"><InlineIcon name="check" size={18} /></span>
                 <div><h2>Delivery partner verification approved</h2><p>Your account is ready. Sign out and sign in again to access delivery features.</p><button className="delivery-secondary" type="button" onClick={() => void signOut()}>Sign in to continue</button></div>
               </div> : profile?.registrationStatus === 'REJECTED' ? <div className="delivery-profile-card delivery-registration-pending" role="status">
                 <span aria-hidden="true">!</span>
                 <div><h2>Delivery partner verification declined</h2><p>Please contact MediGo support for assistance.</p></div>
               </div> : registrationSubmitted || profile?.registrationRequired === false ? <div className="delivery-profile-card delivery-registration-pending" role="status">
-                <span aria-hidden="true">✓</span>
+                <span aria-hidden="true"><InlineIcon name="check" size={18} /></span>
                 <div><h2>Application submitted</h2><p>Your profile and documents are being reviewed by our team. We’ll notify you here when your application has been reviewed.</p></div>
               </div> : registrationSetupForm) : <form className="delivery-profile-card delivery-profile-form" onSubmit={(event) => { event.preventDefault(); void saveProfile(); }}>
                 <div className="delivery-profile-heading">
@@ -2525,7 +2772,7 @@ export default function DeliveryPortal() {
 
                 {handoverOrder.requiresTemperatureControl && (
                   <div className="coldchain-badge">
-                    ❄ Cold Chain Item · Temperature Monitoring Required
+                    <InlineIcon name="thermometer" size={15} /> Cold Chain Item · Temperature Monitoring Required
                   </div>
                 )}
 
@@ -2668,7 +2915,7 @@ export default function DeliveryPortal() {
                 )}
                 {resendOtpSuccess && (
                   <p className="delivery-notice delivery-message" role="status" style={{ margin: '10px 0', background: '#ecfdf5', borderColor: '#a7f3d0', color: '#065f46' }}>
-                    ✓ {resendOtpSuccess}
+                    <InlineIcon name="check" size={15} /> {resendOtpSuccess}
                   </p>
                 )}
 
@@ -2723,7 +2970,7 @@ export default function DeliveryPortal() {
                           textDecoration: 'underline',
                         }}
                       >
-                        {refreshingOtp ? 'Sending code…' : '🔄 Resend OTP to customer'}
+                        {refreshingOtp ? 'Sending code…' : <><InlineIcon name="refresh" size={13} /> Resend OTP to customer</>}
                       </button>
                     </div>
                   </label>
@@ -2877,11 +3124,11 @@ export default function DeliveryPortal() {
           </div>
           {registrationSetup && tab !== 'profile' && (
             <div className="delivery-feature-lock" role="status" aria-label="Feature locked until profile approval">
-              <span className="delivery-feature-lock-icon" aria-hidden="true">🔒</span>
+              <span className="delivery-feature-lock-icon" aria-hidden="true"><InlineIcon name="lock" size={18} /></span>
               <strong>Feature locked</strong>
               <p>Complete your profile and wait for verification to unlock delivery features.</p>
               <button className="delivery-primary" onClick={() => navigateTo('profile')}>Go to profile</button>
-              <span className="delivery-feature-watermark" aria-hidden="true">🔒</span>
+              <span className="delivery-feature-watermark" aria-hidden="true"><InlineIcon name="lock" size={18} /></span>
             </div>
           )}
         </div>
@@ -2890,7 +3137,7 @@ export default function DeliveryPortal() {
             <button key={item} className={tab === item ? 'active' : ''} aria-current={tab === item ? 'page' : undefined} onClick={() => navigateTo(item)}>
               <span>{({ home: '⌂', deliveries: '▣', history: '◷', earnings: '₹', support: '?', profile: '●' })[item]}</span>
               {({ home: 'Home', deliveries: 'Deliveries', history: 'History', earnings: 'Earn', support: 'Help', profile: 'Profile' })[item]}
-              {registrationSetup && item !== 'profile' && <span className="delivery-nav-lock" aria-label="Locked">🔒</span>}
+              {registrationSetup && item !== 'profile' && <span className="delivery-nav-lock" aria-label="Locked"><InlineIcon name="lock" size={13} /></span>}
             </button>
           ))}
         </nav>
@@ -2904,6 +3151,87 @@ export default function DeliveryPortal() {
       )}
     </div>
   );
+}
+
+type NursingVisit = {
+  id: string;
+  serviceType: string;
+  scheduledAt: string;
+  durationMinutes: number;
+  status: 'REQUESTED' | 'CONFIRMED' | 'ASSIGNED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+  customerNotes?: string | null;
+  addressSnapshot: { line1?: string; area?: string; city?: string; postalCode?: string };
+  quotedPrice?: string | number | null;
+  customer: { name?: string | null; phone: string };
+};
+type NurseProfile = { id: string; name: string; phone: string; email?: string; specialties: string[]; serviceAreas: string[] };
+
+function HomeNurseWorkspace({ token, onSignOut }: { token: string; onSignOut: () => void }) {
+  const [profile, setProfile] = useState<NurseProfile | null>(null);
+  const [visits, setVisits] = useState<NursingVisit[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    let mounted = true;
+    const loadVisits = async (showLoading = false) => {
+      if (showLoading) setLoading(true);
+      try {
+        const [nurse, assignedVisits] = await Promise.all([
+          request<NurseProfile>('/nursing/profile', token),
+          request<NursingVisit[]>('/nursing/bookings', token),
+        ]);
+        if (mounted) { setProfile(nurse); setVisits(assignedVisits); setError(''); }
+      } catch (cause) {
+        if (mounted) setError(cause instanceof Error ? cause.message : 'Could not load nursing visits.');
+      } finally { if (mounted) setLoading(false); }
+    };
+    void loadVisits(true);
+    const timer = window.setInterval(() => void loadVisits(), 15_000);
+    return () => { mounted = false; window.clearInterval(timer); };
+  }, [token]);
+
+  async function updateVisit(visit: NursingVisit) {
+    if (busyId) return;
+    const status = visit.status === 'ASSIGNED' ? 'IN_PROGRESS' : 'COMPLETED';
+    setBusyId(visit.id); setError(''); setNotice('');
+    try {
+      await request(`/nursing/bookings/${visit.id}/status`, token, { method: 'PATCH', body: JSON.stringify({ status }) });
+      setVisits((current) => current.map((item) => item.id === visit.id ? { ...item, status } : item));
+      setNotice(status === 'IN_PROGRESS' ? 'Visit marked as started.' : 'Visit marked as completed.');
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not update visit status.'); }
+    finally { setBusyId(''); }
+  }
+
+  const activeVisits = visits.filter((visit) => !['COMPLETED', 'CANCELLED'].includes(visit.status));
+  const visitHistory = visits.filter((visit) => ['COMPLETED', 'CANCELLED'].includes(visit.status));
+  const addressText = (visit: NursingVisit) => [visit.addressSnapshot?.line1, visit.addressSnapshot?.area, visit.addressSnapshot?.city, visit.addressSnapshot?.postalCode].filter(Boolean).join(', ');
+  const renderVisit = (visit: NursingVisit) => <article className="nurse-visit-card" key={visit.id}>
+    <div className="nurse-visit-main"><div className="nurse-visit-title"><h3>{visit.serviceType.replaceAll('_', ' ')}</h3><span className={`nurse-visit-status ${visit.status.toLowerCase()}`}>{visit.status.replaceAll('_', ' ')}</span></div>
+      <p className="nurse-visit-datetime">{new Date(visit.scheduledAt).toLocaleString()} · {visit.durationMinutes} minutes</p>
+      <div className="nurse-visit-patient"><strong>{visit.customer.name || 'Customer'}</strong><a href={`tel:${visit.customer.phone}`}>{visit.customer.phone}</a></div>
+      <p className="nurse-visit-address">{addressText(visit) || 'Address unavailable'}</p>
+      {visit.customerNotes && <p className="nurse-visit-notes">{visit.customerNotes}</p>}
+    </div>
+    {visit.status === 'ASSIGNED' && <button className="delivery-primary" disabled={busyId === visit.id} onClick={() => void updateVisit(visit)}>{busyId === visit.id ? 'Saving…' : 'Start visit'}</button>}
+    {visit.status === 'IN_PROGRESS' && <button className="delivery-primary" disabled={busyId === visit.id} onClick={() => void updateVisit(visit)}>{busyId === visit.id ? 'Saving…' : 'Complete visit'}</button>}
+  </article>;
+
+  return <main className="nurse-workspace">
+    <header className="nurse-topbar"><div className="nurse-brand"><img src={mascotLogo} alt="" /><span><strong>MEDIGO</strong><small>HOME NURSING</small></span></div><div className="nurse-account"><span>{profile?.name || 'Home nurse'}</span><button className="delivery-secondary" onClick={onSignOut}>Sign out</button></div></header>
+    <div className="nurse-content"><section className="nurse-welcome"><div><span className="nurse-eyebrow">NURSING WORKSPACE</span><h1>Your care visits</h1><p>Review only the visits assigned to your account and update their progress.</p></div><div className="nurse-welcome-icon" aria-hidden="true">✚</div></section>
+      {error && <p className="nurse-alert error" role="alert">{error}</p>}{notice && <p className="nurse-alert success" role="status">{notice}</p>}
+      <section className="nurse-profile-strip"><div><span>Specialties</span><strong>{profile?.specialties.join(' · ') || 'Nursing care'}</strong></div><div><span>Service areas</span><strong>{profile?.serviceAreas.join(' · ') || 'Assigned areas'}</strong></div><div><span>Active visits</span><strong>{activeVisits.length}</strong></div></section>
+      <section className="nurse-visits-section"><div className="nurse-section-heading"><div><h2>Assigned visits</h2><p>Visit details are limited to work assigned to you.</p></div><button className="delivery-secondary" onClick={() => window.location.reload()}>Refresh</button></div>
+        {loading ? <p className="nurse-empty">Loading your visits…</p> : activeVisits.length ? <div className="nurse-visit-list">{activeVisits.map(renderVisit)}</div> : <p className="nurse-empty">No active visits are assigned to you right now.</p>}
+      </section>
+      <section className="nurse-visits-section"><div className="nurse-section-heading"><div><h2>Visit history</h2><p>Completed and cancelled visits assigned to you.</p></div></div>
+        {loading ? <p className="nurse-empty">Loading visit history…</p> : visitHistory.length ? <div className="nurse-visit-list">{visitHistory.map(renderVisit)}</div> : <p className="nurse-empty">No visit history yet.</p>}
+      </section>
+    </div>
+  </main>;
 }
 
 function ProfilePhotoCropper({
@@ -3037,7 +3365,7 @@ function ProfilePhotoCropper({
 function Empty({ title, copy }: { title: string; copy: string }) {
   return (
     <div className="delivery-empty">
-      <span>✓</span>
+      <span><InlineIcon name="check" size={18} /></span>
       <b>{title}</b>
       <p>{copy}</p>
     </div>
@@ -3053,7 +3381,7 @@ function OrderDetails({ order }: { order: Order }) {
     <>
       {order.requiresTemperatureControl && (
         <div className="coldchain-badge">
-          ❄ Temperature-Controlled Delivery
+          <InlineIcon name="thermometer" size={15} /> Temperature-Controlled Delivery
         </div>
       )}
       {order.handlingInstructions && (
@@ -3097,6 +3425,72 @@ function OrderDetails({ order }: { order: Order }) {
   );
 }
 
+function EarningsWeekChart({
+  records,
+  currency,
+  weekTotal,
+  compact = false,
+}: {
+  records: EarningsRecord[];
+  currency: string;
+  weekTotal?: number;
+  compact?: boolean;
+}) {
+  const days = useMemo(() => {
+    const today = new Date();
+    const firstDay = new Date(today);
+    firstDay.setHours(0, 0, 0, 0);
+    firstDay.setDate(firstDay.getDate() - 6);
+    const buckets = Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(firstDay);
+      date.setDate(firstDay.getDate() + index);
+      return {
+        date,
+        label: new Intl.DateTimeFormat(undefined, { weekday: 'short' }).format(date),
+        amount: 0,
+      };
+    });
+
+    for (const record of records) {
+      const date = new Date(record.createdAt);
+      if (Number.isNaN(date.getTime())) continue;
+      const bucket = buckets.find((day) => day.date.toDateString() === date.toDateString());
+      if (bucket) bucket.amount += record.amount;
+    }
+
+    return buckets;
+  }, [records]);
+  const maxAmount = Math.max(0, ...days.map((day) => day.amount));
+
+  return (
+    <section className={`delivery-panel delivery-earnings-chart${compact ? ' is-compact' : ''}`} aria-labelledby="delivery-earnings-chart-title">
+      <div className="delivery-panel-heading">
+        <div>
+          <h2 id="delivery-earnings-chart-title">{compact ? 'Earnings this week' : 'Last 7 days'}</h2>
+          <p>Daily delivery credits</p>
+        </div>
+        {compact && weekTotal !== undefined
+          ? <strong className="delivery-earnings-chart-total">{currency} {weekTotal.toFixed(2)}</strong>
+          : <span className="delivery-earnings-chart-currency">{currency}</span>}
+      </div>
+      <div className="delivery-earnings-chart-grid" role="img" aria-label="Daily delivery credits for the last seven days">
+        {days.map((day) => {
+          const barHeight = maxAmount ? Math.max(3, (day.amount / maxAmount) * 100) : 3;
+          return (
+            <div className="delivery-earnings-chart-day" key={day.date.toISOString()} title={`${day.label}: ${currency} ${day.amount.toFixed(2)}`}>
+              <span className="delivery-earnings-chart-value">{day.amount > 0 ? day.amount.toFixed(0) : '—'}</span>
+              <div className="delivery-earnings-chart-track">
+                <span className="delivery-earnings-chart-bar" style={{ height: `${barHeight}%` }} />
+              </div>
+              <span className="delivery-earnings-chart-label">{day.label}</span>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 function OrderCard({
   order,
   busy,
@@ -3133,6 +3527,13 @@ function OrderCard({
   const isOpenPoolRequest = ['READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY'].includes(order.status) && assignmentStatus !== 'ACCEPTED';
   const deliveryFee = order.deliveryCharge ?? order.deliveryFee ?? 40;
   const distance = order.deliveryDistanceKm ? `${order.deliveryDistanceKm} km` : '2.4 km (est.)';
+  const deliveryProgressStep = ['OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status)
+    ? 2
+    : order.status === 'PICKED_UP'
+      ? 1
+      : order.status === 'DELIVERED'
+        ? 3
+        : 0;
 
   return (
     <article className="delivery-order-card">
@@ -3141,7 +3542,7 @@ function OrderCard({
           <h3>{order.publicId}</h3>
         </div>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-          {order.requiresTemperatureControl && <span className="coldchain-badge">❄ Cold</span>}
+          {order.requiresTemperatureControl && <span className="coldchain-badge"><InlineIcon name="thermometer" size={14} /> Cold</span>}
           <span className={`delivery-status status-${order.status.toLowerCase()}`}>{statusLabel(order.status)}</span>
         </div>
       </div>
@@ -3181,6 +3582,16 @@ function OrderCard({
           <b>{dropoffAddress || 'Customer address unavailable'}</b>
         </div>
       </div>
+      {!history && hasAssignment && !['FAILED_DELIVERY', 'CANCELLED'].includes(order.status) && (
+        <ol className="delivery-card-progress" aria-label="Delivery progress">
+          {['Assigned', 'Picked up', 'Out for delivery', 'Delivered'].map((step, index) => (
+            <li key={step} className={index <= deliveryProgressStep ? 'is-complete' : ''} aria-current={index === deliveryProgressStep ? 'step' : undefined}>
+              <span aria-hidden="true">{index < deliveryProgressStep ? '✓' : index + 1}</span>
+              <small>{step}</small>
+            </li>
+          ))}
+        </ol>
+      )}
       <div className="delivery-card-actions">
         {(hasAssignment || !['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER'].includes(order.status)) && (
           <button className="delivery-secondary" onClick={onOpen}>

@@ -2197,10 +2197,12 @@ html, body {
 }
 
 .dashboard-hero-title {
-  font-size: 24px;
+  font-size: 34px;
   font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.8px;
   color: #146C43;
-  margin: 0 0 6px;
+  margin: 0 0 8px;
 }
 
 .dashboard-hero-desc {
@@ -4662,6 +4664,46 @@ strong, b {
   color: var(--color-primary);
 }
 
+.service-switcher { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 16px; align-items: center; margin: 0 0 22px; padding: 16px; border: 1px solid var(--color-border); border-radius: 20px; background: var(--color-card); box-shadow: 0 8px 26px rgba(27, 54, 40, .05); }
+.service-module-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 12px 12px 0; padding: 4px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-bg); flex: 0 0 auto; }
+.service-module-switch button { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 36px; padding: 6px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--color-text-secondary); font: 700 11px inherit; cursor: pointer; outline: none; transition: background .16s ease, color .16s ease, border-color .16s ease, box-shadow .16s ease; }
+.service-module-switch button.active { border-color: #d4e8dc; background: var(--color-card); color: #187248; box-shadow: 0 2px 7px rgba(28, 74, 48, .08); }
+.service-module-switch button:hover:not(.active) { color: #187248; }
+.service-module-switch button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.service-switcher-heading { display: flex; align-items: center; gap: 11px; }
+.service-switcher-heading strong, .service-switcher-heading small { display: block; }
+.service-switcher-heading strong { color: var(--color-text-primary); font-size: 14px; }
+.service-switcher-heading small { margin-top: 4px; color: var(--color-text-secondary); font-size: 12px; }
+.service-switcher-mark { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 13px; background: #e9f5ee; color: #16804d; font-size: 18px; font-weight: 800; }
+.service-switcher-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.service-switcher-option { display: flex; align-items: center; gap: 11px; min-width: 0; padding: 11px 13px; text-align: left; border: 1px solid var(--color-border); border-radius: 15px; background: var(--color-bg); color: var(--color-text-primary); cursor: pointer; transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
+.service-switcher-option:hover { transform: translateY(-1px); border-color: #69b888; box-shadow: 0 5px 16px rgba(27, 95, 57, .09); }
+.service-switcher-option.selected { border-color: #6db98a; background: #f1faf4; }
+.service-switcher-option > span:nth-child(2) { flex: 1; min-width: 0; }
+.service-switcher-option strong, .service-switcher-option small { display: block; }
+.service-switcher-option strong { font-size: 13px; }
+.service-switcher-option small { margin-top: 3px; color: var(--color-text-secondary); font-size: 11px; }
+.service-switcher-icon { display: grid; place-items: center; flex: 0 0 34px; height: 34px; border-radius: 11px; background: white; color: #238251; font-size: 21px; }
+.service-switcher-arrow { color: #16804d; font-size: 15px; font-weight: 700; }
+.nursing-page { width: 100%; max-width: 100%; margin: 0; padding: 0; }
+.nursing-hero { position: relative; overflow: hidden; padding: 26px 30px; border-radius: 16px; background: radial-gradient(circle at 82% 25%, rgba(255,255,255,.34), transparent 23%), linear-gradient(120deg, #e4f6eb, #f4f8e8 58%, #e8f3ee); }
+.nursing-eyebrow { color: #187248; font-size: 11px; font-weight: 800; letter-spacing: .12em; }
+.nursing-hero h1 { max-width: 680px; margin: 8px 0 8px; color: #153e2c; font-size: clamp(26px, 3vw, 34px); line-height: 1.12; letter-spacing: -0.8px; }
+.nursing-hero p { max-width: 620px; margin: 0; color: #426251; font-size: 13.5px; line-height: 1.55; }
+.nursing-service-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin: 18px 0; }
+.nursing-service-card { padding: 18px 20px; border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-card); }
+.nursing-service-card > span { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 11px; background: #edf7f0; color: #20804d; font-size: 20px; }
+.nursing-service-card h2 { margin: 12px 0 6px; color: var(--color-text-primary); font-size: 15px; }
+.nursing-service-card p { margin: 0; color: var(--color-text-secondary); font-size: 12.5px; line-height: 1.55; }
+.nursing-booking-card { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 18px 24px; border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-card); }
+.nursing-booking-card h2 { margin: 5px 0 4px; color: var(--color-text-primary); font-size: 19px; }
+.nursing-booking-card p { margin: 0; color: var(--color-text-secondary); font-size: 13px; line-height: 1.45; }
+.nursing-booking-card > button, .nursing-booking-submit { flex: 0 0 auto; padding: 11px 18px; border: 0; border-radius: 10px; background: #21824f; color: white; font-weight: 700; font-size: 13.5px; cursor: pointer; }
+.nursing-booking-submit:disabled { opacity: .55; cursor: not-allowed; }
+.nursing-back-link { margin-top: 14px; padding: 6px 0; border: 0; background: none; color: #25754b; font-weight: 700; font-size: 13.5px; cursor: pointer; }
+@media (max-width: 900px) { .nursing-service-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .nursing-hero { padding: 20px 18px; border-radius: 14px; } .nursing-service-grid { grid-template-columns: 1fr; gap: 10px; } .nursing-service-card { padding: 14px 16px; } .nursing-booking-card { align-items: flex-start; flex-direction: column; padding: 16px 18px; gap: 14px; } }
+
 [data-theme="dark"] .swiggy-phase-label {
   color: var(--color-text-muted);
 }
@@ -6235,4 +6277,231 @@ body,
   border-color: #F5F5F5;
   color: #F5F5F5;
   box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.12);
+}
+[data-theme="dark"] .service-module-switch {
+  border-color: #292929;
+  background: #141417;
+}
+[data-theme="dark"] .service-module-switch button {
+  color: #94A0B8;
+}
+[data-theme="dark"] .service-module-switch button:hover:not(.active) {
+  background: rgba(255, 255, 255, 0.06);
+  color: #F5F5F5;
+}
+[data-theme="dark"] .service-module-switch button.active {
+  border-color: #FFFFFF;
+  background: #FFFFFF;
+  color: #111111;
+  box-shadow: 0 2px 10px rgba(255, 255, 255, 0.08);
+}
+[data-theme="dark"] .service-module-switch button:focus-visible {
+  outline: 2px solid #FACC15;
+  outline-offset: 2px;
+}
+[data-theme="dark"] .nursing-hero {
+  background: radial-gradient(circle at 82% 25%, rgba(255, 255, 255, 0.05), transparent 28%), linear-gradient(120deg, #171717, #111111 60%, #16161a);
+  border: 1px solid #292929;
+}
+[data-theme="dark"] .nursing-eyebrow { color: #FACC15; }
+[data-theme="dark"] .nursing-hero h1 { color: var(--color-text-primary); }
+[data-theme="dark"] .nursing-hero p { color: var(--color-text-secondary); }
+[data-theme="dark"] .nursing-service-card > span {
+  background: #1B1B20;
+  color: #F5F5F5;
+  border: 1px solid #292929;
+}
+[data-theme="dark"] .nursing-booking-card > button,
+[data-theme="dark"] .nursing-booking-submit {
+  background: #FACC15;
+  color: #111111;
+}
+[data-theme="dark"] .nursing-booking-card > button:hover,
+[data-theme="dark"] .nursing-booking-submit:hover:not(:disabled) {
+  background: #EAB308;
+}
+[data-theme="dark"] .nursing-back-link { color: #F5F5F5; }
+
+/* Upload Prescription Page — Unified Theme & Viewport Fit */
+.upload-rx-page {
+  width: 100%;
+  margin: 0;
+}
+
+.upload-rx-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  border-radius: 14px;
+  background: #F4F9F6;
+  border: 1px solid #D9E2DC;
+  color: #36473E;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.upload-rx-banner strong {
+  display: block;
+  color: #104D35;
+  font-size: 13.5px;
+  margin-bottom: 1px;
+}
+
+.upload-rx-banner-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #E6F4EC;
+  color: #146C43;
+  flex-shrink: 0;
+}
+
+.upload-rx-dropzone {
+  border: 2px dashed #93C5AA;
+  border-radius: 16px;
+  padding: 20px;
+  text-align: center;
+  background-color: var(--color-card);
+  margin-bottom: 14px;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.upload-rx-dropzone:hover {
+  border-color: #146C43;
+}
+
+.upload-rx-dropzone-icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  margin: 0 auto 8px;
+  border-radius: 12px;
+  background: #EBF5EE;
+  color: #146C43;
+}
+
+.upload-rx-dropzone h3 {
+  margin: 0 0 4px;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.upload-rx-dropzone p {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+}
+
+.upload-rx-dropzone-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.upload-rx-file-badge {
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+  background-color: var(--color-primary-light);
+  color: var(--color-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.upload-rx-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
+  margin-bottom: 16px;
+}
+
+.upload-rx-card {
+  background-color: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  padding: 16px 20px;
+}
+
+.upload-rx-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.upload-rx-card-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.upload-rx-card-tools {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.upload-rx-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+}
+
+[data-theme="dark"] .upload-rx-banner {
+  background: #111111;
+  border-color: #292929;
+  color: var(--color-text-secondary);
+}
+
+[data-theme="dark"] .upload-rx-banner strong {
+  color: #F5F5F5;
+}
+
+[data-theme="dark"] .upload-rx-banner-icon {
+  background: #1B1B20;
+  border: 1px solid #292929;
+  color: #FACC15;
+}
+
+[data-theme="dark"] .upload-rx-dropzone {
+  background-color: #111111;
+  border: 1.5px dashed #35353A;
+}
+
+[data-theme="dark"] .upload-rx-dropzone:hover {
+  border-color: #FACC15;
+  background-color: #141417;
+}
+
+[data-theme="dark"] .upload-rx-dropzone-icon {
+  background: #1B1B20;
+  border: 1px solid #292929;
+  color: #FACC15;
+}
+
+[data-theme="dark"] .upload-rx-card .form-input:focus,
+[data-theme="dark"] .upload-rx-card textarea:focus {
+  border-color: #FACC15 !important;
+  box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.14) !important;
+}
+
+@media (max-width: 900px) {
+  .upload-rx-grid {
+    grid-template-columns: 1fr;
+  }
 }

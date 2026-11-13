@@ -20,6 +20,7 @@ export interface RouteInfo {
 
 export const NAV_TO_PATH: Record<NavItem, string> = {
   dashboard: '/',
+  nursing: '/home-nursing',
   pharmacies: '/pharmacy',
   'pharmacy-detail': '/pharmacy',
   medicines: '/medicines',
@@ -43,6 +44,7 @@ export const NAV_TO_PATH: Record<NavItem, string> = {
 
 export const PATH_TO_NAV: Record<string, NavItem> = {
   '/': 'dashboard',
+  '/home-nursing': 'nursing',
   '/pharmacy': 'pharmacies',
   '/pharmacies': 'pharmacies',
   '/medicines': 'dashboard',
@@ -200,6 +202,7 @@ export function getPathForNav(nav: NavItem, param?: string): string {
 
   const map: Record<NavItem, string> = {
     dashboard: '/',
+    nursing: '/home-nursing',
     pharmacies: '/pharmacy',
     'pharmacy-detail': '/pharmacy',
     medicines: '/medicines',

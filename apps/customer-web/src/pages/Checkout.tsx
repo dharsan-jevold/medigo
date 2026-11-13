@@ -20,6 +20,8 @@ import {
   ArrowRight,
   ShieldCheck,
   Package,
+  X,
+  AlertTriangle,
 } from '../components/Icons';
 
 export interface CheckoutProps {
@@ -81,7 +83,7 @@ export const Checkout: React.FC<CheckoutProps> = ({
         </div>
         <div className="themed-card" style={{ textAlign: 'center', padding: '60px 24px', borderRadius: 16, maxWidth: 680, margin: '20px auto' }}>
           <div className="status-badge status-pill-danger" style={{ width: 64, height: 64, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 18px', fontSize: 28 }}>
-            ✕
+            <X size={30} />
           </div>
           <h2 style={{ margin: '0 0 10px', fontSize: 20, fontWeight: 700, color: 'var(--color-danger)' }}>
             Prescription Rejected — Payment Disabled
@@ -120,7 +122,7 @@ export const Checkout: React.FC<CheckoutProps> = ({
         </div>
         <div className="themed-card" style={{ textAlign: 'center', padding: '60px 24px', borderRadius: 16, maxWidth: 680, margin: '20px auto' }}>
           <div className="status-badge status-pill-amber" style={{ width: 64, height: 64, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 18px', fontSize: 28 }}>
-            ⚠️
+            <AlertTriangle size={30} />
           </div>
           <h2 style={{ margin: '0 0 10px', fontSize: 20, fontWeight: 700, color: 'var(--color-warning)' }}>
             Pharmacist Verification Required — Payment Locked

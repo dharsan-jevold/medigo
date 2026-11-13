@@ -19,6 +19,12 @@ import {
   CheckCircle2,
   Building2,
   House,
+  X,
+  Star,
+  DoorOpen,
+  BellOff,
+  Shield,
+  PawPrint,
 } from '../components/Icons';
 
 export interface OrdersProps {
@@ -264,7 +270,7 @@ export const Orders: React.FC<OrdersProps> = ({
               onClick={() => setFeedbackNotice(null)}
               style={{ background: 'transparent', border: 'none', color: '#fff', cursor: 'pointer', fontSize: 16 }}
             >
-              ✕
+              <X size={18} />
             </button>
           </div>
         )}
@@ -279,13 +285,13 @@ export const Orders: React.FC<OrdersProps> = ({
             <div>
               <div className="swiggy-live-tag">
                 <span className="swiggy-radar-dot" />
-                <span>Live GPS Tracking · Express Pharmacy ⚡</span>
+                <span>Live GPS Tracking · Express Pharmacy</span>
               </div>
               <h1 className="swiggy-eta-heading">
                 {!hasPartner && effectiveTrackingOrder.status !== 'DELIVERED' ? (
                   <span>Finding a Delivery Partner</span>
                 ) : effectiveTrackingOrder.status === 'DELIVERED' ? (
-                  <span>Delivery Completed 🎉</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><CheckCircle2 size={20} /> Delivery Completed</span>
                 ) : (
                   <>
                     <span>Arriving in {etaMinutes} mins</span>
@@ -371,7 +377,7 @@ export const Orders: React.FC<OrdersProps> = ({
                   setFeedbackNotice('Map centered on delivery partner route.');
                 }}
               >
-                🎯
+                <Navigation size={18} color="currentColor" />
               </button>
               <button
                 type="button"
@@ -461,7 +467,7 @@ export const Orders: React.FC<OrdersProps> = ({
 
               {/* Landmark & Street Name Labels */}
               <text x="125" y="54" fontSize="10.5" className="map-park-label" fontWeight="600" opacity="0.9">
-                Adyar Eco Park 🌿
+                Adyar Eco Park
               </text>
               <text x="240" y="105" fontSize="9.5" className="map-street-label" fontWeight="600" letterSpacing="0.4">
                 SARDAR PATEL ROAD
@@ -501,7 +507,7 @@ export const Orders: React.FC<OrdersProps> = ({
                 {/* Store Label */}
                 <rect x="-70" y="-34" width="140" height="20" rx="10" className="map-label-pill" filter="url(#mapShadow)" />
                 <text x="0" y="-20" textAnchor="middle" fontSize="10.5" fontWeight="700" className="map-label-pharmacy">
-                  🏥 {pharmacyName.length > 18 ? `${pharmacyName.slice(0, 16)}…` : pharmacyName}
+                  {pharmacyName.length > 18 ? `${pharmacyName.slice(0, 16)}…` : pharmacyName}
                 </text>
               </g>
 
@@ -513,7 +519,7 @@ export const Orders: React.FC<OrdersProps> = ({
                 {/* Home Label */}
                 <rect x="-55" y="-34" width="110" height="20" rx="10" className="map-label-pill" filter="url(#mapShadow)" />
                 <text x="0" y="-20" textAnchor="middle" fontSize="10.5" fontWeight="700" className="map-label-home">
-                  📍 Home (Delivery)
+                  Home (Delivery)
                 </text>
               </g>
 
@@ -546,7 +552,7 @@ export const Orders: React.FC<OrdersProps> = ({
                   <rect x="-80" y="-12" width="160" height="22" rx="11" className="map-rider-bubble-bg" strokeWidth="1.5" filter="url(#mapShadow)" />
                   <polygon points="0,14 -5,10 5,10" className="map-rider-bubble-tail" />
                   <text x="0" y="3" textAnchor="middle" fontSize="10" fontWeight="700" className="map-rider-bubble-text">
-                    🛵 {hasPartner ? partner.name.trim() : 'Dispatching Rider'} · {etaMinutes}m ETA
+                    {hasPartner ? partner.name.trim() : 'Dispatching Rider'} · {etaMinutes}m ETA
                   </text>
                 </g>
               </g>
@@ -577,7 +583,7 @@ export const Orders: React.FC<OrdersProps> = ({
             <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
               <div className="swiggy-rider-avatar">
                 <Truck size={26} color="currentColor" />
-                <span className="swiggy-rider-verified" title="Verified Delivery Partner">✓</span>
+                <span className="swiggy-rider-verified" title="Verified Delivery Partner"><Check size={12} color="#ffffff" /></span>
               </div>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -585,7 +591,7 @@ export const Orders: React.FC<OrdersProps> = ({
                     {hasPartner ? partner.name.trim() : 'Assigning Delivery Partner'}
                   </strong>
                   <span className="swiggy-rating-chip">
-                    {hasPartner ? '★ 4.9 (1,420+ deliveries)' : 'Express Dispatch'}
+                    {hasPartner ? <><Star size={13} color="#f59e0b" /> 4.9 (1,420+ deliveries)</> : 'Express Dispatch'}
                   </span>
                 </div>
                 <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)', marginTop: 2 }}>
@@ -613,13 +619,14 @@ export const Orders: React.FC<OrdersProps> = ({
             </div>
             <div className="swiggy-instruction-chips">
               {[
-                { id: 'doorstep', label: '🚪 Leave at doorstep' },
-                { id: 'no-bell', label: '🔕 Do not ring bell' },
-                { id: 'guard', label: '👮 Leave with security / guard' },
-                { id: 'call-gate', label: '📞 Call upon arriving at gate' },
-                { id: 'pet', label: '🐕 Pet at home, be cautious' },
+                { id: 'doorstep', label: 'Leave at doorstep', Icon: DoorOpen },
+                { id: 'no-bell', label: 'Do not ring bell', Icon: BellOff },
+                { id: 'guard', label: 'Leave with security / guard', Icon: Shield },
+                { id: 'call-gate', label: 'Call upon arriving at gate', Icon: Phone },
+                { id: 'pet', label: 'Pet at home, be cautious', Icon: PawPrint },
               ].map((item) => {
                 const isSelected = activeInstructions.includes(item.id);
+                const InstructionIcon = item.Icon;
                 return (
                   <button
                     key={item.id}
@@ -635,7 +642,7 @@ export const Orders: React.FC<OrdersProps> = ({
                       }
                     }}
                   >
-                    <span>{item.label}</span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><InstructionIcon size={14} />{item.label}</span>
                     {isSelected && <Check size={12} />}
                   </button>
                 );
@@ -1060,4 +1067,3 @@ export const Orders: React.FC<OrdersProps> = ({
 };
 
 export default Orders;
-

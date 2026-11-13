@@ -81,6 +81,7 @@ function getStatusPillClass(displayStatus: string): string {
     displayStatus === 'Rejected by Pharmacy' ||
     displayStatus === 'Estimate Rejected' ||
     displayStatus === 'Expired' ||
+    displayStatus === 'Cancelled' ||
     displayStatus === 'Payment Failed'
   ) {
     return 'status-pill-danger';
@@ -353,7 +354,9 @@ export const Requests: React.FC<RequestsProps> = ({
         ? (activeEstimateOrder && (isAwaitingCustomerQuotationReview(activeEstimateOrder) || needsCustomerPayment(activeEstimateOrder))
             ? activeEstimateOrder
             : orders.find((o) => isAwaitingCustomerQuotationReview(o) || needsCustomerPayment(o)) || null)
-        : activeEstimateOrder || (!isAuthenticated ? SAMPLE_ORDERS[0] : null));
+        : selectedRequestId
+          ? null
+          : activeEstimateOrder || (!isAuthenticated ? SAMPLE_ORDERS[0] : null));
 
     if (!effectiveOrder) {
       return (
@@ -485,16 +488,31 @@ export const Requests: React.FC<RequestsProps> = ({
                 </div>
               )}
             </div>
-            {!hasEstimate && (effectiveOrder as any).issueDateUnconfirmed && (
+            {!hasEstimate && effectiveOrder.status !== 'CANCELLED' && (effectiveOrder as any).issueDateUnconfirmed && (
               <div style={{ marginTop: 8, fontSize: 12, color: 'var(--color-warning)', fontWeight: 600 }}>
-                ⚠️ Issue date was flagged as missing/unclear on upload — pharmacy verification in progress
+                <AlertTriangle size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Issue date was flagged as missing/unclear on upload — pharmacy verification in progress
               </div>
             )}
           </div>
         )}
 
+        {effectiveOrder.status === 'CANCELLED' && (
+          <div className="medigo-banner medigo-banner--danger">
+            <div className="medigo-banner-icon">
+              <X size={22} />
+            </div>
+            <div>
+              <strong className="medigo-banner-title">Order Cancelled</strong>
+              <p className="medigo-banner-body">
+                This medicine order was cancelled and will not proceed.
+                {effectiveOrder.statusHistory?.[0]?.note ? ` ${effectiveOrder.statusHistory[0].note}` : ''}
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Verification Required Banner */}
-        {!hasEstimate && (displayStatus === 'Verification Required' || (effectiveOrder as any).prescriptionVerificationStatus === 'VERIFICATION_REQUIRED') && (
+        {effectiveOrder.status !== 'CANCELLED' && !hasEstimate && (displayStatus === 'Verification Required' || (effectiveOrder as any).prescriptionVerificationStatus === 'VERIFICATION_REQUIRED') && (
           <div className="medigo-banner medigo-banner--warning">
             <div className="medigo-banner-icon">
               <Clock size={22} />

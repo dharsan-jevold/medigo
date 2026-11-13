@@ -126,7 +126,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
                   <h1 style={{ margin: 0, fontSize: 24, fontWeight: 800, color: 'var(--color-text-primary)' }}>{detailPharm.name}</h1>
                   {isSelected && (
                     <span className="status-badge status-pill-success" style={{ fontSize: 11, padding: '3px 10px', borderRadius: 12, fontWeight: 700 }}>
-                      ✓ Currently Selected
+                      <Check size={14} /> Currently Selected
                     </span>
                   )}
                 </div>
@@ -156,7 +156,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
                 style={{ width: 'auto', padding: '10px 22px', fontSize: 13.5 }}
                 onClick={() => onSelectPharmacy(detailPharm)}
               >
-                {isSelected ? '✓ Confirmed as Selected' : 'Select as Fulfillment Pharmacy'}
+                {isSelected ? <><Check size={16} /> Confirmed as Selected</> : 'Select as Fulfillment Pharmacy'}
               </button>
             </div>
           </div>

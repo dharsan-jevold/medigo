@@ -1,10 +1,10 @@
-import { Body, Controller, Delete, Get, Header, Logger, Optional, Param, Patch, Post, Query, Req, UnauthorizedException, NotFoundException, BadRequestException, ForbiddenException, HttpException, HttpStatus, ServiceUnavailableException, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
+import { Body, Controller, Delete, Get, Header, Logger, Optional, Param, Patch, Post, Query, Req, UnauthorizedException, NotFoundException, BadRequestException, ForbiddenException, HttpException, HttpStatus, ServiceUnavailableException, StreamableFile, UploadedFile, UploadedFiles, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import { JwtService } from '@nestjs/jwt';
-import { Prisma, OrderStatus, Role } from '@prisma/client';
+import { Prisma, OrderStatus, NursingBookingStatus, Role } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'crypto';
-import { IsArray, IsBoolean, IsEmail, IsEnum, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+import { IsArray, IsBoolean, IsDateString, IsEmail, IsEnum, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { PrismaService } from './prisma.service';
 import { JobsService } from './jobs.service';
@@ -90,6 +90,61 @@ class UpdateDeliveryProfileDto {
  @IsOptional() @IsString() @MinLength(2) @MaxLength(100) state?:string;
  @IsOptional() @IsString() @Matches(/^\d{6}$/) postalCode?:string;
  @IsOptional() @IsIn(['CYCLE','E_BIKE','TWO_WHEELER']) vehicleType?:'CYCLE'|'E_BIKE'|'TWO_WHEELER';
+}
+class AdminNursingBookingUpdateDto {
+ @IsOptional() @IsEnum(NursingBookingStatus) status?:NursingBookingStatus;
+ @IsOptional() @IsString() @MaxLength(80) homeNurseId?:string|null;
+ @IsOptional() @Type(()=>Number) @IsNumber({maxDecimalPlaces:2}) @Min(0) quotedPrice?:number|null;
+}
+class CreateNursingBookingDto {
+ @IsString() @MinLength(2) @MaxLength(100) serviceType:string;
+ @IsString() @MinLength(1) @MaxLength(80) addressId:string;
+ @IsString() @IsDateString() scheduledAt:string;
+ @IsOptional() @IsString() @MaxLength(1000) customerNotes?:string;
+}
+class AdminNursingNurseCreateDto {
+ @IsString() @MinLength(2) @MaxLength(120) name:string;
+ @IsString() @Matches(/^\+?[0-9 ()-]{7,20}$/) phone:string;
+ @IsOptional() @IsEmail() email?:string;
+ @IsString() @MinLength(3) @MaxLength(80) licenseRef:string;
+ @IsArray() @IsString({each:true}) @MaxLength(80,{each:true}) specialties:string[];
+ @IsArray() @IsString({each:true}) @MaxLength(100,{each:true}) serviceAreas:string[];
+}
+class AdminNursingNurseUpdateDto {
+ @IsOptional() @IsBoolean() active?:boolean;
+ @IsOptional() @IsBoolean() verified?:boolean;
+}
+class AdminServiceAreaCreateDto {
+ @IsString() @MinLength(2) @MaxLength(120) name:string;
+ @IsString() @MinLength(2) @MaxLength(100) city:string;
+ @IsString() @MinLength(2) @MaxLength(100) locality:string;
+ @IsString() @Matches(/^\d{6}$/) postalCode:string;
+ @IsOptional() @IsBoolean() active?:boolean;
+ @IsOptional() @IsArray() @IsString({each:true}) pharmacyIds?:string[];
+ @IsOptional() @IsArray() @IsString({each:true}) deliveryPartnerIds?:string[];
+ @IsOptional() @IsArray() @IsString({each:true}) homeNurseIds?:string[];
+}
+class AdminServiceAreaUpdateDto {
+ @IsOptional() @IsString() @MinLength(2) @MaxLength(120) name?:string;
+ @IsOptional() @IsString() @MinLength(2) @MaxLength(100) city?:string;
+ @IsOptional() @IsString() @MinLength(2) @MaxLength(100) locality?:string;
+ @IsOptional() @IsString() @Matches(/^\d{6}$/) postalCode?:string;
+ @IsOptional() @IsBoolean() active?:boolean;
+ @IsOptional() @IsArray() @IsString({each:true}) pharmacyIds?:string[];
+ @IsOptional() @IsArray() @IsString({each:true}) deliveryPartnerIds?:string[];
+ @IsOptional() @IsArray() @IsString({each:true}) homeNurseIds?:string[];
+}
+class AdminRefundUpdateDto {
+ @IsIn(['PENDING','REFUNDED','REJECTED']) status:'PENDING'|'REFUNDED'|'REJECTED';
+ @Type(()=>Number) @IsNumber({maxDecimalPlaces:2}) @Min(0) amount:number;
+ @IsOptional() @IsString() @MaxLength(120) reference?:string;
+ @IsString() @MinLength(3) @MaxLength(1000) note:string;
+}
+class AdminOrderCancellationDto {
+ @IsString() @MinLength(5) @MaxLength(500) reason:string;
+}
+class NurseVisitStatusDto {
+ @IsIn(['IN_PROGRESS','COMPLETED']) status:'IN_PROGRESS'|'COMPLETED';
 }
 class ItemDto { @IsString() description:string; @IsInt() @Min(1) quantity:number; @Type(()=>Number) @IsNumber({maxDecimalPlaces:2}) @Min(0) unitPrice:number }
 class EstimateDto { @IsArray() @ValidateNested({each:true}) @Type(()=>ItemDto) items:ItemDto[]; @IsOptional() @IsString() note?:string }
@@ -206,6 +261,10 @@ class CreatePayoutDto {
 }
 class SettlePayoutDto {
  @IsString() @MinLength(3) @MaxLength(100) settlementReference:string;
+ @IsOptional() @IsString() @MaxLength(500) notes?:string;
+}
+class SettlePharmacyDto {
+ @IsString() @MinLength(3) @MaxLength(120) settlementReference:string;
  @IsOptional() @IsString() @MaxLength(500) notes?:string;
 }
 class FailPayoutDto {
@@ -630,6 +689,9 @@ function profileImageMime(contents:Buffer):string|undefined{
  if(contents.length>=12&&contents.toString('ascii',0,4)==='RIFF'&&contents.toString('ascii',8,12)==='WEBP')return 'image/webp';
  return undefined;
 }
+function supportAttachmentFileName(fileName:string):string{
+ return fileName.replace(/[\/\\\r\n"]/g,'_').slice(0,120)||'support-attachment';
+}
 @Controller()
 export class AppController {
  private readonly logger=new Logger(AppController.name);
@@ -830,20 +892,22 @@ export class AppController {
  }
  @Public() @Throttle({default:{limit:30,ttl:60000}}) @Post('auth/login') async login(@Body() dto:LoginDto){
   const user=await this.db.user.findUnique({where:{email:dto.email.toLowerCase()},select:{
-   id:true,email:true,passwordHash:true,role:true,active:true,pharmacyId:true,customerId:true,deliveryPartnerId:true,avatarUrl:true,
+   id:true,email:true,passwordHash:true,role:true,active:true,pharmacyId:true,customerId:true,deliveryPartnerId:true,homeNurseId:true,avatarUrl:true,
    customer:{select:{avatarUrl:true}},
+   homeNurse:{select:{id:true,name:true,phone:true,active:true,verifiedAt:true}},
    registration:{select:{role:true,status:true,name:true,phone:true,addressLine1:true,area:true,city:true,state:true,postalCode:true,identityDocumentType:true,identityDocumentRefEncrypted:true,panNumberEncrypted:true,drivingLicenseRefEncrypted:true,identityDocumentFileKey:true,panDocumentFileKey:true,drivingLicenseFileKey:true,ageConfirmed:true,vehicleType:true}}
   }});
   if(!user||!(await bcrypt.compare(dto.password,user.passwordHash)))throw new UnauthorizedException('Invalid email or password');
+  if(user.role===Role.HOME_NURSE&&(!user.homeNurseId||user.homeNurseId!==user.homeNurse?.id||!user.homeNurse.active||!user.homeNurse.verifiedAt))throw new UnauthorizedException('Invalid email or password');
   const registrationSetup=!user.active&&user.role===Role.DELIVERY&&user.registration?.role===Role.DELIVERY&&user.registration.status==='PENDING';
   if(!user.active&&!registrationSetup)throw new UnauthorizedException('Invalid email or password');
   const accessToken=await this.jwt.signAsync({
    sub:user.id,email:user.email,role:user.role,pwdv:createHash('sha256').update(user.passwordHash).digest('hex'),pharmacyId:user.pharmacyId,customerId:user.customerId,
-   deliveryPartnerId:user.deliveryPartnerId,...(registrationSetup?{registrationSetup:true}:{})
+   deliveryPartnerId:user.deliveryPartnerId,homeNurseId:user.homeNurseId,...(registrationSetup?{registrationSetup:true}:{})
   },{expiresIn:dto.rememberMe&&user.role===Role.ADMIN?'30d':'8h'});
   await this.db.auditLog.create({data:{actorId:user.id,action:registrationSetup?'REGISTRATION_SETUP_LOGIN':'AUTH_LOGIN',resourceType:'User',resourceId:user.id}});
   const resolvedAvatarUrl=user.avatarUrl||user.customer?.avatarUrl||null;
-  return {accessToken,user:{id:user.id,email:user.email,role:user.role,customerId:user.customerId,avatarUrl:resolvedAvatarUrl,...(registrationSetup?{registrationRequired:true,registration:{name:user.registration!.name,phone:user.registration!.phone}}:{})}};
+  return {accessToken,user:{id:user.id,email:user.email,role:user.role,customerId:user.customerId,avatarUrl:resolvedAvatarUrl,...(user.role===Role.HOME_NURSE&&user.homeNurse?{homeNurse:{id:user.homeNurse.id,name:user.homeNurse.name,phone:user.homeNurse.phone}}:{}),...(registrationSetup?{registrationRequired:true,registration:{name:user.registration!.name,phone:user.registration!.phone}}:{})}};
  }
  @Public() @Throttle({default:{limit:3,ttl:300000}}) @Post('auth/admin-password-reset/send') async sendAdminPasswordReset(@Body() dto:EmailOtpDto){
   const email=dto.email.trim().toLowerCase();
@@ -903,7 +967,7 @@ export class AppController {
   return {updated:result.count};
  }
  @Get('auth/me') me(@Req() req:any){return {id:req.user.sub,role:req.user.role,email:req.user.email}}
-  @RegistrationSetup() @Post('auth/logout') @Roles('ADMIN','PHARMACY','DELIVERY','CUSTOMER') async logout(@Req() req:any){
+  @RegistrationSetup() @Post('auth/logout') @Roles('ADMIN','PHARMACY','DELIVERY','HOME_NURSE','CUSTOMER') async logout(@Req() req:any){
    const p=principal(req);
    await this.db.$transaction(async tx=>{
    await tx.auditLog.create({data:{actorId:p.sub,action:'AUTH_LOGOUT',resourceType:'User',resourceId:p.sub}});
@@ -1057,6 +1121,277 @@ export class AppController {
    if((error as any)?.code==='P2002')throw new BadRequestException('A profile with this phone number already exists');
    throw error;
   }
+ }
+ @Public() @Get('service-areas/availability') async serviceAreaAvailability(@Query('postalCode') postalCode:string){
+  if(!postalCode?.trim())throw new BadRequestException('PIN code is required.');
+  const areas=await this.findActiveServiceAreas(this.db,{postalCode});
+  const area=areas[0];
+  const pharmacies=[...new Set(areas.flatMap((serviceArea)=>serviceArea.pharmacies.map(({pharmacyId})=>pharmacyId)))];
+  const deliveryPartners=[...new Set(areas.flatMap((serviceArea)=>serviceArea.deliveryPartners.map(({deliveryPartnerId})=>deliveryPartnerId)))];
+  const homeNurses=[...new Set(areas.flatMap((serviceArea)=>serviceArea.homeNurses.map(({homeNurseId})=>homeNurseId)))];
+  return {
+   serviceable:areas.length>0,
+   area:area?{id:area.id,name:area.name,city:area.city,locality:area.locality,postalCode:area.postalCode}:null,
+   services:{
+    medicine:pharmacies.length>0,
+    delivery:deliveryPartners.length>0,
+    homeNursing:homeNurses.length>0
+   },
+   providers:{
+    pharmacies:pharmacies.length,
+    deliveryPartners:deliveryPartners.length,
+    homeNurses:homeNurses.length
+   }
+  };
+ }
+ @Get('admin/service-areas') @Roles('ADMIN') async adminServiceAreas(){
+  return this.db.serviceArea.findMany({
+   orderBy:[{city:'asc'},{locality:'asc'},{postalCode:'asc'}],
+   include:{
+    pharmacies:{include:{pharmacy:{select:{id:true,name:true,active:true}}}},
+    deliveryPartners:{include:{deliveryPartner:{select:{id:true,name:true,active:true}}}},
+    homeNurses:{include:{homeNurse:{select:{id:true,name:true,active:true,verifiedAt:true}}}}
+   }
+  });
+ }
+ @Post('admin/service-areas') @Roles('ADMIN') async createAdminServiceArea(@Body() dto:AdminServiceAreaCreateDto,@Req() req:any){
+  try{
+   return await this.db.$transaction(async(tx)=>{
+    const area=await tx.serviceArea.create({data:{name:dto.name.trim(),city:dto.city.trim(),locality:dto.locality.trim(),postalCode:dto.postalCode,active:dto.active??true}});
+    await this.setAdminServiceAreaAssignments(tx,area.id,dto);
+    await tx.auditLog.create({data:{actorId:principal(req).sub,action:'SERVICE_AREA_CREATE',resourceType:'ServiceArea',resourceId:area.id}});
+    return tx.serviceArea.findUniqueOrThrow({where:{id:area.id},include:{pharmacies:{include:{pharmacy:{select:{id:true,name:true,active:true}}}},deliveryPartners:{include:{deliveryPartner:{select:{id:true,name:true,active:true}}}},homeNurses:{include:{homeNurse:{select:{id:true,name:true,active:true,verifiedAt:true}}}}}});
+   });
+  }catch(error){
+   if((error as any)?.code==='P2002')throw new BadRequestException('A service area already exists for this city, locality, and PIN code.');
+   throw error;
+  }
+ }
+ @Patch('admin/service-areas/:id') @Roles('ADMIN') async updateAdminServiceArea(@Param('id') id:string,@Body() dto:AdminServiceAreaUpdateDto,@Req() req:any){
+  try{
+   return await this.db.$transaction(async(tx)=>{
+    const current=await tx.serviceArea.findUnique({where:{id},select:{id:true}});
+    if(!current)throw new NotFoundException('Service area not found.');
+    await tx.serviceArea.update({where:{id},data:{...(dto.name!==undefined?{name:dto.name.trim()}:{}),...(dto.city!==undefined?{city:dto.city.trim()}:{}),...(dto.locality!==undefined?{locality:dto.locality.trim()}:{}),...(dto.postalCode!==undefined?{postalCode:dto.postalCode}:{}),...(dto.active!==undefined?{active:dto.active}:{})}});
+    await this.setAdminServiceAreaAssignments(tx,id,dto);
+    await tx.auditLog.create({data:{actorId:principal(req).sub,action:'SERVICE_AREA_UPDATE',resourceType:'ServiceArea',resourceId:id,metadata:{updatedFields:Object.keys(dto)}}});
+    return tx.serviceArea.findUniqueOrThrow({where:{id},include:{pharmacies:{include:{pharmacy:{select:{id:true,name:true,active:true}}}},deliveryPartners:{include:{deliveryPartner:{select:{id:true,name:true,active:true}}}},homeNurses:{include:{homeNurse:{select:{id:true,name:true,active:true,verifiedAt:true}}}}}});
+   });
+  }catch(error){
+   if((error as any)?.code==='P2002')throw new BadRequestException('A service area already exists for this city, locality, and PIN code.');
+   throw error;
+  }
+ }
+ private async setAdminServiceAreaAssignments(tx:Prisma.TransactionClient,serviceAreaId:string,dto:{pharmacyIds?:string[];deliveryPartnerIds?:string[];homeNurseIds?:string[]}){
+  const pharmacyIds=[...new Set(dto.pharmacyIds||[])];
+  const deliveryPartnerIds=[...new Set(dto.deliveryPartnerIds||[])];
+  const homeNurseIds=[...new Set(dto.homeNurseIds||[])];
+  if(dto.pharmacyIds!==undefined){
+   if(await tx.pharmacy.count({where:{id:{in:pharmacyIds}}})!==pharmacyIds.length)throw new BadRequestException('One or more selected pharmacies no longer exist.');
+   await tx.pharmacyServiceArea.deleteMany({where:{serviceAreaId}});
+   if(pharmacyIds.length)await tx.pharmacyServiceArea.createMany({data:pharmacyIds.map(pharmacyId=>({serviceAreaId,pharmacyId}))});
+  }
+  if(dto.deliveryPartnerIds!==undefined){
+   if(await tx.deliveryPartner.count({where:{id:{in:deliveryPartnerIds}}})!==deliveryPartnerIds.length)throw new BadRequestException('One or more selected delivery partners no longer exist.');
+   await tx.deliveryPartnerServiceArea.deleteMany({where:{serviceAreaId}});
+   if(deliveryPartnerIds.length)await tx.deliveryPartnerServiceArea.createMany({data:deliveryPartnerIds.map(deliveryPartnerId=>({serviceAreaId,deliveryPartnerId}))});
+  }
+  if(dto.homeNurseIds!==undefined){
+   if(await tx.homeNurse.count({where:{id:{in:homeNurseIds}}})!==homeNurseIds.length)throw new BadRequestException('One or more selected home nurses no longer exist.');
+   await tx.homeNurseServiceArea.deleteMany({where:{serviceAreaId}});
+   if(homeNurseIds.length)await tx.homeNurseServiceArea.createMany({data:homeNurseIds.map(homeNurseId=>({serviceAreaId,homeNurseId}))});
+  }
+ }
+ private async findActiveServiceAreas(db:Prisma.TransactionClient|PrismaService,location:{postalCode?:string|null}){
+  const postalCode=location.postalCode?.trim();
+  if(!postalCode)return [];
+  return db.serviceArea.findMany({
+   where:{
+    active:true,
+    postalCode
+   },
+   include:{
+    pharmacies:{where:{pharmacy:{is:{active:true}}},select:{pharmacyId:true}},
+    deliveryPartners:{where:{deliveryPartner:{is:{active:true,available:true,user:{is:{active:true}}}}},select:{deliveryPartnerId:true}},
+    homeNurses:{where:{homeNurse:{is:{active:true,verifiedAt:{not:null}}}},select:{homeNurseId:true}}
+   }
+  });
+ }
+ @Get('admin/refunds') @Roles('ADMIN') async adminRefunds(){
+  const cancelableStatuses=(Object.entries(transitions) as [OrderStatus,OrderStatus[]][])
+   .filter(([,nextStatuses])=>nextStatuses.includes('CANCELLED'))
+   .map(([status])=>status);
+  return this.db.order.findMany({
+   where:{status:{in:[...cancelableStatuses,'CANCELLED','CUSTOMER_REJECTED','ADMIN_REJECTED','REFUND_PENDING','REFUNDED']}},
+   orderBy:{updatedAt:'desc'},
+   take:250,
+   select:{id:true,publicId:true,status:true,paymentStatus:true,paymentMethod:true,paymentRef:true,refundStatus:true,refundAmount:true,refundReference:true,refundNote:true,finalTotal:true,createdAt:true,updatedAt:true,customer:{select:{name:true,phone:true}},statusHistory:{orderBy:{createdAt:'desc'},take:1,select:{note:true,createdAt:true}}}
+  });
+ }
+  @Get('admin/transactions') @Roles('ADMIN') async adminTransactions(){
+   return this.db.order.findMany({
+    where:{paymentStatus:{notIn:['PENDING']}},
+    orderBy:{updatedAt:'desc'},
+    take:250,
+    select:{
+     id:true,publicId:true,status:true,paymentStatus:true,paymentMethod:true,paymentRef:true,
+     finalTotal:true,createdAt:true,updatedAt:true,
+     customer:{select:{name:true,phone:true}},
+     statusHistory:{where:{toStatus:{in:['PAYMENT_SUCCESSFUL','PAYMENT_FAILED','PREPARING']}},orderBy:{createdAt:'desc'},take:1,select:{toStatus:true,createdAt:true,note:true}}
+    }
+   });
+  }
+  @Get('admin/pharmacy-settlements') @Roles('ADMIN') async adminPharmacySettlements(){
+   return this.db.pharmacySettlementRecord.findMany({
+    orderBy:{createdAt:'desc'},take:250,
+    include:{order:{select:{id:true,publicId:true,customer:{select:{name:true}},pharmacyAssignments:{where:{active:true},include:{pharmacy:{select:{id:true,name:true}}}}}}}
+   });
+  }
+ @Post('admin/orders/:id/cancel') @Roles('ADMIN') async cancelAdminOrder(@Param('id') id:string,@Body() dto:AdminOrderCancellationDto,@Req() req:any){
+  return this.db.$transaction(async(tx)=>{
+   const order=await tx.order.findUnique({where:{id},select:{id:true,status:true,customerId:true}});
+   if(!order)throw new NotFoundException('Order not found.');
+   return this.move(tx,order,'CANCELLED',principal(req).sub,`Cancelled by admin: ${dto.reason.trim()}`);
+  });
+ }
+ @Patch('admin/orders/:id/refund') @Roles('ADMIN') async updateAdminRefund(@Param('id') id:string,@Body() dto:AdminRefundUpdateDto,@Req() req:any){
+  if(dto.status!=='REJECTED'&&dto.amount<=0)throw new BadRequestException('Enter a refund amount greater than zero.');
+  if(dto.status==='REFUNDED'&&!dto.reference?.trim())throw new BadRequestException('Enter the external refund reference before recording completion.');
+  return this.db.$transaction(async(tx)=>{
+   const order=await tx.order.findUnique({where:{id},select:{id:true,publicId:true,status:true,paymentStatus:true,finalTotal:true}});
+   if(!order)throw new NotFoundException('Order not found.');
+   if(!['CANCELLED','CUSTOMER_REJECTED','ADMIN_REJECTED'].includes(order.status))throw new BadRequestException('Only cancelled or rejected orders can be refunded.');
+   if(order.paymentStatus!=='PAID')throw new BadRequestException('A refund can only be recorded for an order with confirmed online payment.');
+   const total=Number(order.finalTotal||0);
+   if(dto.status!=='REJECTED'&&(!total||dto.amount>total))throw new BadRequestException('Refund amount must not exceed the confirmed order total.');
+   const updated=await tx.order.update({where:{id},data:{refundStatus:dto.status,refundAmount:new Prisma.Decimal(dto.amount),refundReference:dto.status==='REFUNDED'?dto.reference!.trim():null,refundNote:dto.note.trim()},select:{id:true,publicId:true,refundStatus:true,refundAmount:true,refundReference:true,refundNote:true,updatedAt:true}});
+   await tx.auditLog.create({data:{actorId:principal(req).sub,action:'ORDER_REFUND_UPDATE',resourceType:'Order',resourceId:id,metadata:{status:dto.status,amount:dto.amount,hasExternalReference:dto.status==='REFUNDED',note:dto.note.trim()}}});
+   return updated;
+  });
+ }
+ @Post('customer/nursing/bookings') @Roles('CUSTOMER') async createCustomerNursingBooking(@Body() dto:CreateNursingBookingDto,@Req() req:any){
+  const customerId=principal(req).customerId;
+  if(!customerId)throw new NotFoundException('Customer profile not found.');
+  const scheduledAt=new Date(dto.scheduledAt);
+  if(!Number.isFinite(scheduledAt.getTime())||scheduledAt.getTime()<=Date.now())throw new BadRequestException('Choose a future visit date and time.');
+  return this.db.$transaction(async(tx)=>{
+   const address=await tx.address.findFirst({where:{id:dto.addressId,customerId}});
+   if(!address)throw new NotFoundException('Choose one of your saved delivery addresses.');
+   const serviceAreas=await this.findActiveServiceAreas(tx,address);
+   if(!serviceAreas.some((serviceArea)=>serviceArea.homeNurses.length))throw new BadRequestException('Home nursing is not currently available at this PIN code.');
+   const booking=await tx.nursingBooking.create({data:{
+    customerId,
+    serviceType:dto.serviceType.trim(),
+    scheduledAt,
+    customerNotes:dto.customerNotes?.trim()||null,
+    addressSnapshot:{
+     label:address.label,
+     line1:address.line1,
+     area:address.area,
+     city:address.city,
+     postalCode:address.postalCode
+    }
+   }});
+   await tx.auditLog.create({data:{actorId:principal(req).sub,action:'CUSTOMER_NURSING_BOOKING_CREATE',resourceType:'NursingBooking',resourceId:booking.id}});
+   await this.notifyAdminsOnce(tx,{
+    type:'HOME_NURSING_BOOKING_REQUESTED',
+    title:'New home nursing visit request',
+    message:`A customer requested ${dto.serviceType.trim()} in ${address.area}, ${address.city}.`,
+    resourceType:'NursingBooking',
+    resourceId:booking.id
+   });
+   return booking;
+  });
+ }
+ @Get('admin/nursing/bookings') @Roles('ADMIN') async adminNursingBookings(@Query('status') status?:string){
+  const where=status&&Object.values(NursingBookingStatus).includes(status as NursingBookingStatus)?{status:status as NursingBookingStatus}:{};
+  return this.db.nursingBooking.findMany({where,orderBy:[{scheduledAt:'asc'},{createdAt:'desc'}],include:{customer:{select:{id:true,name:true,phone:true}},homeNurse:{select:{id:true,name:true,phone:true,active:true,verifiedAt:true}}}});
+ }
+ @Get('nursing/profile') @Roles('HOME_NURSE') async homeNurseProfile(@Req() req:any){
+  const nurseId=principal(req).homeNurseId;
+  if(!nurseId)throw new NotFoundException('Home nurse profile not found.');
+  const nurse=await this.db.homeNurse.findUnique({where:{id:nurseId},select:{id:true,name:true,phone:true,email:true,specialties:true,serviceAreas:true,active:true,verifiedAt:true}});
+  if(!nurse||!nurse.active||!nurse.verifiedAt)throw new ForbiddenException('Home nurse access is not active.');
+  return nurse;
+ }
+ @Get('nursing/bookings') @Roles('HOME_NURSE') async homeNurseBookings(@Req() req:any){
+  const nurseId=principal(req).homeNurseId;
+  if(!nurseId)throw new NotFoundException('Home nurse profile not found.');
+  return this.db.nursingBooking.findMany({where:{homeNurseId:nurseId},orderBy:[{scheduledAt:'asc'},{createdAt:'desc'}],take:100,select:{id:true,serviceType:true,scheduledAt:true,durationMinutes:true,status:true,customerNotes:true,addressSnapshot:true,quotedPrice:true,createdAt:true,updatedAt:true,customer:{select:{id:true,name:true,phone:true}}}});
+ }
+ @Patch('nursing/bookings/:id/status') @Roles('HOME_NURSE') async updateHomeNurseVisitStatus(@Param('id') id:string,@Body() dto:NurseVisitStatusDto,@Req() req:any){
+  const nurseId=principal(req).homeNurseId;
+  if(!nurseId)throw new NotFoundException('Home nurse profile not found.');
+  const fromStatus=dto.status==='IN_PROGRESS'?NursingBookingStatus.ASSIGNED:NursingBookingStatus.IN_PROGRESS;
+  const result=await this.db.nursingBooking.updateMany({where:{id,homeNurseId:nurseId,status:fromStatus},data:{status:dto.status}});
+  if(!result.count){
+   const assigned=await this.db.nursingBooking.findFirst({where:{id,homeNurseId:nurseId},select:{status:true}});
+   if(!assigned)throw new NotFoundException('Assigned visit not found.');
+   throw new BadRequestException(`This visit cannot move from ${assigned.status.toLowerCase().replaceAll('_',' ')} to ${dto.status.toLowerCase().replaceAll('_',' ')}.`);
+  }
+  await this.db.auditLog.create({data:{actorId:principal(req).sub,action:'HOME_NURSE_VISIT_STATUS_UPDATE',resourceType:'NursingBooking',resourceId:id,metadata:{fromStatus,toStatus:dto.status}}});
+  return this.db.nursingBooking.findUnique({where:{id},select:{id:true,status:true,updatedAt:true}});
+ }
+ @Get('admin/nursing/nurses') @Roles('ADMIN') async adminNursingNurses(){
+  const nurses=await this.db.homeNurse.findMany({orderBy:[{active:'desc'},{name:'asc'}],include:{_count:{select:{bookings:true}},assignedServiceAreas:{include:{serviceArea:{select:{name:true,city:true,locality:true,postalCode:true}}}}}});
+  return nurses.map(({assignedServiceAreas,...nurse})=>({
+   ...nurse,
+   serviceAreas:[...new Set([...nurse.serviceAreas,...assignedServiceAreas.map(({serviceArea})=>`${serviceArea.name} · ${serviceArea.locality}, ${serviceArea.city} ${serviceArea.postalCode}`)])]
+  }));
+ }
+ @Post('admin/nursing/nurses') @Roles('ADMIN') async createNursingNurse(@Body() dto:AdminNursingNurseCreateDto,@Req() req:any){
+  try{
+   const nurse=await this.db.homeNurse.create({data:{name:dto.name.trim(),phone:dto.phone.trim(),email:dto.email?.trim().toLowerCase(),licenseRef:dto.licenseRef.trim(),specialties:dto.specialties.map(value=>value.trim()).filter(Boolean),serviceAreas:dto.serviceAreas.map(value=>value.trim()).filter(Boolean),active:false}});
+   await this.db.auditLog.create({data:{actorId:principal(req).sub,action:'HOME_NURSE_CREATE',resourceType:'HomeNurse',resourceId:nurse.id,metadata:{credentialReviewRequired:true}}});
+   return nurse;
+  }catch(error){if((error as any)?.code==='P2002')throw new BadRequestException('A nurse with this phone number or email already exists.');throw error;}
+ }
+ @Patch('admin/nursing/nurses/:id') @Roles('ADMIN') async updateNursingNurse(@Param('id') id:string,@Body() dto:AdminNursingNurseUpdateDto,@Req() req:any){
+  const current=await this.db.homeNurse.findUnique({where:{id},select:{id:true,verifiedAt:true}});
+  if(!current)throw new NotFoundException('Home nurse not found.');
+  const verifiedAt=dto.verified===undefined?current.verifiedAt:dto.verified?current.verifiedAt||new Date():null;
+  if(dto.active===true&&!verifiedAt)throw new BadRequestException('Verify the nurse credentials before activating this profile.');
+  const updated=await this.db.homeNurse.update({where:{id},data:{...(dto.active!==undefined?{active:dto.active}:{}),verifiedAt},include:{_count:{select:{bookings:true}}}});
+  await this.db.auditLog.create({data:{actorId:principal(req).sub,action:'HOME_NURSE_UPDATE',resourceType:'HomeNurse',resourceId:id,metadata:{active:dto.active??null,verified:dto.verified??null}}});
+  return updated;
+ }
+ @Patch('admin/nursing/bookings/:id') @Roles('ADMIN') async updateNursingBooking(@Param('id') id:string,@Body() dto:AdminNursingBookingUpdateDto,@Req() req:any){
+  const current=await this.db.nursingBooking.findUnique({where:{id},select:{id:true,status:true,homeNurseId:true,addressSnapshot:true}});
+  if(!current)throw new NotFoundException('Nursing booking not found.');
+  if(current.status==='COMPLETED'||current.status==='CANCELLED')throw new BadRequestException('A completed or cancelled booking cannot be changed.');
+  const transitions:Record<NursingBookingStatus,NursingBookingStatus[]>={
+   REQUESTED:[NursingBookingStatus.CONFIRMED,NursingBookingStatus.ASSIGNED,NursingBookingStatus.CANCELLED],
+   CONFIRMED:[NursingBookingStatus.ASSIGNED,NursingBookingStatus.IN_PROGRESS,NursingBookingStatus.CANCELLED],
+   ASSIGNED:[NursingBookingStatus.IN_PROGRESS,NursingBookingStatus.CANCELLED],
+   IN_PROGRESS:[NursingBookingStatus.COMPLETED,NursingBookingStatus.CANCELLED],
+   COMPLETED:[],CANCELLED:[]
+  };
+  if(dto.status!==undefined&&dto.status!==current.status&&!transitions[current.status].includes(dto.status))throw new BadRequestException(`Cannot move a ${current.status.toLowerCase().replaceAll('_',' ')} visit to ${dto.status.toLowerCase().replaceAll('_',' ')}.`);
+  const effectiveNurseId=dto.homeNurseId===undefined?current.homeNurseId:dto.homeNurseId;
+  const nurseRequiredStatuses:NursingBookingStatus[]=[NursingBookingStatus.ASSIGNED,NursingBookingStatus.IN_PROGRESS,NursingBookingStatus.COMPLETED];
+  if(dto.status&&nurseRequiredStatuses.includes(dto.status)&&!effectiveNurseId)throw new BadRequestException('Assign an active, verified nurse before progressing this visit.');
+  const data:Prisma.NursingBookingUpdateInput={};
+  if(dto.status!==undefined)data.status=dto.status;
+  if(dto.quotedPrice!==undefined)data.quotedPrice=dto.quotedPrice===null?null:new Prisma.Decimal(dto.quotedPrice);
+  if(dto.homeNurseId!==undefined){
+   if(dto.homeNurseId===null){data.homeNurse={disconnect:true};}
+   else{
+    const nurse=await this.db.homeNurse.findUnique({where:{id:dto.homeNurseId},select:{id:true,active:true,verifiedAt:true}});
+    if(!nurse||!nurse.active||!nurse.verifiedAt)throw new BadRequestException('Choose an active, verified home nurse.');
+    const snapshot=current.addressSnapshot;
+    if(!snapshot||typeof snapshot!=='object'||Array.isArray(snapshot))throw new BadRequestException('This booking has no valid service address for nurse assignment.');
+    const address=snapshot as Record<string,unknown>;
+    const serviceAreas=await this.findActiveServiceAreas(this.db,{
+     postalCode:typeof address.postalCode==='string'?address.postalCode:null
+    });
+    if(!serviceAreas.some((serviceArea)=>serviceArea.homeNurses.some((assignment)=>assignment.homeNurseId===nurse.id)))throw new BadRequestException('This nurse is not currently assigned to an active service area covering the visit PIN code.');
+    data.homeNurse={connect:{id:nurse.id}};
+    if(dto.status===undefined)data.status=NursingBookingStatus.ASSIGNED;
+   }
+  }
+  const updated=await this.db.nursingBooking.update({where:{id},data,include:{customer:{select:{id:true,name:true,phone:true}},homeNurse:{select:{id:true,name:true,phone:true}}}});
+  await this.db.auditLog.create({data:{actorId:principal(req).sub,action:'NURSING_BOOKING_UPDATE',resourceType:'NursingBooking',resourceId:id,metadata:{status:dto.status??null,nurseChanged:dto.homeNurseId!==undefined,priceChanged:dto.quotedPrice!==undefined}}});
+  return updated;
  }
  @RegistrationSetup() @Get('delivery/profile') @Roles('DELIVERY') async deliveryProfile(@Req() req:any){
   if(principal(req).registrationSetup){
@@ -1297,6 +1632,24 @@ export class AppController {
  @Get('admin/payouts') @Roles('ADMIN') async listAdminPayouts(@Query('status') status?:string,@Query('partnerId') partnerId?:string){
   return this.db.deliveryPayout.findMany({where:{...(status?{status}:{}),...(partnerId?{partnerId}:{})},orderBy:{createdAt:'desc'},take:100,include:{partner:{select:{id:true,name:true,phone:true}},_count:{select:{earnings:true,disputes:true}}}});
  }
+ @Get('admin/earnings/pending') @Roles('ADMIN') async listPendingDeliveryEarnings(){
+  const rows=await this.db.deliveryEarning.groupBy({
+   by:['partnerId','currency'],
+   where:{status:'PENDING_MANUAL_SETTLEMENT',payoutId:null},
+   _sum:{amount:true},
+   _count:{_all:true}
+  });
+  const partners=await this.db.deliveryPartner.findMany({
+   where:{id:{in:rows.map((row)=>row.partnerId)}},
+   select:{id:true,name:true,phone:true}
+  });
+  return rows.map((row)=>({
+   partner:partners.find((partner)=>partner.id===row.partnerId),
+   currency:row.currency,
+   amount:Number(row._sum.amount||0),
+   earningsCount:row._count._all
+  })).filter((row)=>row.partner);
+ }
  @Post('admin/payouts') @Roles('ADMIN') async createAdminPayout(@Body() dto:CreatePayoutDto,@Req() req:any){
   const p=principal(req);
   return this.db.$transaction(async tx=>{
@@ -1425,16 +1778,68 @@ export class AppController {
   });
  }
  @Get('delivery/support') @Roles('DELIVERY') async deliverySupportTickets(@Req() req:any){
-  return this.db.deliveryPartnerSupportTicket.findMany({where:{partnerId:principal(req).deliveryPartnerId},orderBy:{createdAt:'desc'},take:50});
+  return this.db.deliveryPartnerSupportTicket.findMany({
+   where:{partnerId:principal(req).deliveryPartnerId},
+   orderBy:{createdAt:'desc'},
+   take:50,
+   include:{attachments:{select:{id:true,fileName:true,mimeType:true,size:true,createdAt:true}}}
+  });
  }
- @Post('delivery/support') @Roles('DELIVERY') async createDeliverySupportTicket(@Body() dto:DeliverySupportDto,@Req() req:any){
+ @Post('delivery/support') @Roles('DELIVERY') @Throttle({default:{limit:5,ttl:60000}})
+ @UseInterceptors(FilesInterceptor('attachments',3,{
+  limits:{files:3,fileSize:5*1024*1024},
+  fileFilter:(_req,file,callback)=>{
+   if(['application/pdf','image/jpeg','image/png'].includes(file.mimetype))callback(null,true);
+   else callback(new BadRequestException('Attachments must be a PDF, JPG, or PNG file.'),false);
+  }
+ }))
+ async createDeliverySupportTicket(@Body() dto:DeliverySupportDto,@Req() req:any,@UploadedFiles() files:UploadedPrescription[]=[]){
   const p=principal(req);
   if(!p.deliveryPartnerId)throw new NotFoundException('Delivery partner profile not found');
   if(dto.orderId){
    const assignment=await this.db.deliveryAssignment.findFirst({where:{orderId:dto.orderId,partnerId:p.deliveryPartnerId}});
    if(!assignment)throw new NotFoundException('Delivery order not found');
   }
-  const ticket=await this.db.deliveryPartnerSupportTicket.create({data:{partnerId:p.deliveryPartnerId!,category:dto.category,message:dto.message.trim(),resourceType:dto.orderId?'Order':null,resourceId:dto.orderId||null}});
+  const attachments:Array<{id:string;storageKey:string;fileName:string;mimeType:string;size:number}>=[];
+  try{
+   for(const file of files){
+    if(!file.size)throw new BadRequestException('Choose non-empty support attachments (maximum 5 MB each).');
+    const actualMime=registrationDocumentMime(file.buffer);
+    if(!actualMime||actualMime!==file.mimetype)throw new BadRequestException('An attachment does not contain a valid PDF, JPG, or PNG file.');
+    const storageKey=randomBytes(16).toString('hex');
+    await this.prescriptionStorage.write(storageKey,file.buffer);
+    attachments.push({
+     id:randomBytes(12).toString('hex'),
+     storageKey,
+     fileName:supportAttachmentFileName(file.originalname),
+     mimeType:actualMime,
+     size:file.size
+    });
+   }
+  }catch(error){
+   for(const attachment of attachments){
+    try{await this.prescriptionStorage.remove(attachment.storageKey);}
+    catch(cleanupError){this.logger.error('Unable to remove an unreferenced support attachment',cleanupError);}
+   }
+   throw error;
+  }
+  let ticket:Prisma.DeliveryPartnerSupportTicketGetPayload<{}>;
+  try{
+   ticket=await this.db.deliveryPartnerSupportTicket.create({data:{
+    partnerId:p.deliveryPartnerId!,
+    category:dto.category,
+    message:dto.message.trim(),
+    resourceType:dto.orderId?'Order':null,
+    resourceId:dto.orderId||null,
+    ...(attachments.length?{attachments:{create:attachments}}:{})
+   }});
+  }catch(error){
+   for(const attachment of attachments){
+    try{await this.prescriptionStorage.remove(attachment.storageKey);}
+    catch(cleanupError){this.logger.error('Unable to remove an unreferenced support attachment',cleanupError);}
+   }
+   throw error;
+  }
   await this.db.auditLog.create({data:{actorId:p.sub,action:'DELIVERY_SUPPORT_CREATE',resourceType:'DeliveryPartnerSupportTicket',resourceId:ticket.id}});
   await this.notifyAdmins(this.db,{
    type:'DELIVERY_SUPPORT_TICKET',
@@ -1443,10 +1848,42 @@ export class AppController {
    resourceType:'DeliveryPartnerSupportTicket',
    resourceId:ticket.id
   });
-  return ticket;
+  return attachments.length
+   ?{...ticket,attachments:attachments.map(({storageKey:_storageKey,...attachment})=>attachment)}
+   :ticket;
+ }
+ @Get('delivery/support/:ticketId/attachments/:attachmentId') @Roles('DELIVERY')
+ async downloadDeliverySupportAttachment(@Param('ticketId') ticketId:string,@Param('attachmentId') attachmentId:string,@Req() req:any){
+  const attachment=await this.db.deliveryPartnerSupportAttachment.findFirst({
+   where:{id:attachmentId,ticketId,ticket:{partnerId:principal(req).deliveryPartnerId}},
+   select:{storageKey:true,fileName:true,mimeType:true}
+  });
+  if(!attachment)throw new NotFoundException('Support attachment not found.');
+  const contents=await this.prescriptionStorage.read(attachment.storageKey);
+  if(!contents)throw new NotFoundException('Support attachment is no longer available.');
+  return new StreamableFile(contents,{type:attachment.mimeType,disposition:`attachment; filename="${attachment.fileName}"`});
  }
  @Get('admin/delivery-support') @Roles('ADMIN') async listDeliverySupportTickets(@Query('status') status?:string,@Query('id') id?:string){
-  return this.db.deliveryPartnerSupportTicket.findMany({where:{...(status?{status}:{}),...(id?{id}:{})},orderBy:{createdAt:'desc'},take:id?1:100,include:{partner:{select:{id:true,name:true,phone:true,user:{select:{email:true}}}}}});
+  return this.db.deliveryPartnerSupportTicket.findMany({
+   where:{...(status?{status}:{}),...(id?{id}:{})},
+   orderBy:{createdAt:'desc'},
+   take:id?1:100,
+   include:{
+    partner:{select:{id:true,name:true,phone:true,user:{select:{email:true}}}},
+    attachments:{select:{id:true,fileName:true,mimeType:true,size:true,createdAt:true}}
+   }
+  });
+ }
+ @Get('admin/delivery-support/:ticketId/attachments/:attachmentId') @Roles('ADMIN')
+ async downloadAdminDeliverySupportAttachment(@Param('ticketId') ticketId:string,@Param('attachmentId') attachmentId:string){
+  const attachment=await this.db.deliveryPartnerSupportAttachment.findFirst({
+   where:{id:attachmentId,ticketId},
+   select:{storageKey:true,fileName:true,mimeType:true}
+  });
+  if(!attachment)throw new NotFoundException('Support attachment not found.');
+  const contents=await this.prescriptionStorage.read(attachment.storageKey);
+  if(!contents)throw new NotFoundException('Support attachment is no longer available.');
+  return new StreamableFile(contents,{type:attachment.mimeType,disposition:`attachment; filename="${attachment.fileName}"`});
  }
  @Get('admin/customer-support') @Roles('ADMIN') async listCustomerSupportQueries(@Query('id') id?:string){
   return this.db.customerSupportMessage.findMany({where:id?{id}:undefined,orderBy:{createdAt:'desc'},take:id?1:100,include:{customer:{select:{id:true,name:true,phone:true,users:{select:{email:true}}}}}});
@@ -2197,15 +2634,17 @@ export class AppController {
    }else{
     customer=await tx.customer.findUniqueOrThrow({where:{id:p.customerId}});
    }
+   const existingAddress=dto.addressId
+    ?await tx.address.findFirst({where:{id:dto.addressId,customerId:p.customerId}})
+    :null;
+   const serviceAreas=await this.findActiveServiceAreas(tx,{
+    postalCode:existingAddress?.postalCode||dto.postalCode
+   });
+   if(!serviceAreas.length)throw new BadRequestException('We do not currently serve PIN code ' + (existingAddress?.postalCode||dto.postalCode||'') + '. Choose another address or contact support.');
+   if(!serviceAreas.some((serviceArea)=>serviceArea.pharmacies.length))throw new BadRequestException('Medicine delivery is not currently available for this PIN code. Please contact support or choose another address.');
    let addressId:string;
-   if(dto.addressId){
-    const existingAddr=await tx.address.findFirst({where:{id:dto.addressId,customerId:p.customerId}});
-    if(existingAddr){
-     addressId=existingAddr.id;
-    }else{
-     const address=await tx.address.create({data:{customerId:customer.id,line1:dto.line1||'Delivery Address',area:dto.area||'Chennai',city:dto.city||'Chennai',postalCode:dto.postalCode||null}});
-     addressId=address.id;
-    }
+   if(existingAddress){
+    addressId=existingAddress.id;
    }else{
     const address=await tx.address.create({data:{customerId:customer.id,line1:dto.line1||'Delivery Address',area:dto.area||'Chennai',city:dto.city||'Chennai',postalCode:dto.postalCode||null}});
     addressId=address.id;
@@ -2290,10 +2729,12 @@ export class AppController {
   const pharmacy=await this.db.pharmacy.findFirst({where:{id:dto.pharmacyId,active:true}});
   if(!pharmacy)throw new BadRequestException('Active pharmacy not found');
   return this.db.$transaction(async tx=>{
-   const o=await tx.order.findUnique({where:{id}});
+   const o=await tx.order.findUnique({where:{id},include:{address:true}});
    if(!o)throw new NotFoundException('Order not found');
    const allowed = (transitions[o.status]||[]).includes('PHARMACY_ASSIGNED') || (transitions[o.status]||[]).includes('ASSIGNED');
    if(!allowed)throw new BadRequestException('Order cannot be assigned in its current state');
+   const serviceAreas=await this.findActiveServiceAreas(tx,o.address||{});
+   if(!serviceAreas.some((serviceArea)=>serviceArea.pharmacies.some((assignment)=>assignment.pharmacyId===pharmacy.id)))throw new BadRequestException('This pharmacy is not assigned to an active service area covering the delivery PIN code.');
    const nextStatus: OrderStatus = (transitions[o.status]||[]).includes('PHARMACY_ASSIGNED') ? 'PHARMACY_ASSIGNED' : 'ASSIGNED';
    await tx.pharmacyAssignment.updateMany({where:{orderId:id,active:true},data:{active:false}});
    await tx.pharmacyAssignment.create({data:{orderId:id,pharmacyId:pharmacy.id}});
@@ -2627,7 +3068,7 @@ export class AppController {
   return {summary,orders};
  }
 
- @Post('admin/orders/:id/settle-pharmacy') @Roles('ADMIN') async settlePharmacy(@Param('id') id:string,@Req() req:any){
+ @Post('admin/orders/:id/settle-pharmacy') @Roles('ADMIN') async settlePharmacy(@Param('id') id:string,@Body() dto:SettlePharmacyDto,@Req() req:any){
   return this.db.$transaction(async(tx)=>{
    const order=await tx.order.findUnique({
     where:{id},
@@ -2636,22 +3077,27 @@ export class AppController {
    if(!order)throw new NotFoundException('Order not found');
    const pharmacyId=order.assignedPharmacyId||order.pharmacyAssignments?.[0]?.pharmacyId;
    if(!pharmacyId)throw new BadRequestException('Cannot settle an order without an assigned pharmacy');
-   const alreadySettled=order.pharmacySettlementStatus==='SETTLED';
-   const updated=alreadySettled?order:await tx.order.update({
+   if(order.pharmacySettlementStatus==='SETTLED')throw new BadRequestException('This pharmacy settlement has already been recorded.');
+   if(!['PAID','COD_PENDING'].includes(order.paymentStatus||''))throw new BadRequestException('Pharmacy settlement requires a confirmed customer payment.');
+   if(order.status!=='DELIVERED')throw new BadRequestException('Pharmacy settlement can only be recorded after the order is delivered.');
+   const settlementAmount=Number(order.pharmacySettlementAmount||order.partnerPrice||0);
+   if(settlementAmount<=0)throw new BadRequestException('This order has no valid pharmacy settlement amount.');
+   const updated=await tx.order.update({
     where:{id},
     data:{pharmacySettlementStatus:'SETTLED'}
    });
-   if(!alreadySettled){
-    const settlementAmount=Number(order.pharmacySettlementAmount||order.partnerPrice||0);
-    await tx.auditLog.create({data:{actorId:principal(req).sub,action:'PHARMACY_SETTLEMENT',resourceType:'Order',resourceId:id}});
-    await this.notifyPharmacy(tx,pharmacyId,{
-     orderId:id,
-     type:'PHARMACY_PAYMENT_SETTLED',
-     title:'Pharmacy payment marked as settled',
-     message:`Payment of ₹${settlementAmount.toFixed(2)} for order ${order.publicId} has been marked as settled by MediGo admin.`
-    });
-   }
-   return {settled:true,order:updated};
+   const record=await tx.pharmacySettlementRecord.create({data:{
+    orderId:id,amount:new Prisma.Decimal(settlementAmount),reference:dto.settlementReference.trim(),
+    notes:dto.notes?.trim()||null,actorId:principal(req).sub
+   }});
+   await tx.auditLog.create({data:{actorId:principal(req).sub,action:'PHARMACY_SETTLEMENT',resourceType:'Order',resourceId:id,metadata:{amount:settlementAmount,reference:dto.settlementReference.trim(),notes:dto.notes?.trim()||null}}});
+   await this.notifyPharmacy(tx,pharmacyId,{
+    orderId:id,
+    type:'PHARMACY_PAYMENT_SETTLED',
+    title:'Pharmacy payment marked as settled',
+    message:`Payment of ₹${settlementAmount.toFixed(2)} for order ${order.publicId} has been marked as settled by MediGo admin. Reference: ${dto.settlementReference.trim()}.`
+   });
+   return {settled:true,order:updated,record};
   });
  }
 
@@ -3021,7 +3467,7 @@ export class AppController {
     if(typeof (tx as any).$queryRaw==='function'){
      await (tx as any).$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${id} FOR UPDATE`;
     }
-    const o=await tx.order.findUnique({where:{id},include:{estimates:{orderBy:{version:'desc'},take:1},pharmacyAssignments:{where:{active:true}}}});
+    const o=await tx.order.findUnique({where:{id},include:{address:true,estimates:{orderBy:{version:'desc'},take:1},pharmacyAssignments:{where:{active:true}}}});
     if(!o||o.customerId!==p.customerId)throw new NotFoundException('Order not found');
     if(o.prescriptionVerificationStatus==='REJECTED')throw new BadRequestException('This prescription was rejected and cannot proceed to payment');
     if(o.prescriptionVerificationStatus==='VERIFICATION_REQUIRED')throw new BadRequestException('This prescription requires verification and cannot proceed to payment');
@@ -3172,7 +3618,7 @@ export class AppController {
      });
     }
 
-    await this.notifyDeliveryPartnersPaymentConfirmed(tx,{id,publicId:o.publicId,paymentMethod:dto.paymentMethod});
+    await this.notifyDeliveryPartnersPaymentConfirmed(tx,{id,publicId:o.publicId,paymentMethod:dto.paymentMethod,postalCode:o.address?.postalCode});
 
     return {
      success:true,
@@ -3463,13 +3909,25 @@ export class AppController {
  }
  private async notifyDeliveryPartnersPaymentConfirmed(
   db:Prisma.TransactionClient|PrismaService,
-  order:{id:string;publicId:string;paymentMethod:string}
+  order:{id:string;publicId:string;paymentMethod:string;postalCode?:string|null}
  ){
   const partnerClient=(db as any)?.deliveryPartner;
   const notifClient=(db as any)?.deliveryPartnerNotification;
-  if(!partnerClient?.findMany||!notifClient)return;
+  const serviceAreaClient=(db as any)?.serviceArea;
+  if(!partnerClient?.findMany||!notifClient||!serviceAreaClient?.findMany||!order.postalCode)return;
+  const areas=await serviceAreaClient.findMany({
+   where:{active:true,postalCode:order.postalCode},
+   select:{id:true}
+  });
+  const areaIds=areas.map((area:any)=>area.id);
+  if(!areaIds.length)return;
   const partners=await partnerClient.findMany({
-   where:{active:true,available:true,user:{is:{active:true}}},
+   where:{
+    active:true,
+    available:true,
+    user:{is:{active:true}},
+    serviceAreas:{some:{serviceAreaId:{in:areaIds}}}
+   },
    select:{id:true}
   });
   if(!partners?.length)return;

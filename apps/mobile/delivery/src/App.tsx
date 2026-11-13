@@ -820,7 +820,7 @@ function DeliveryApp() {
             setNotificationMenuOpen(open);
             if (open) void notificationsQuery.refetch();
           }} accessibilityRole="button" accessibilityLabel={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'} accessibilityState={{ expanded: notificationMenuOpen }} disabled={registrationSetup}>
-            <Text style={[styles.bellIcon, (notificationMenuOpen || tab === 'notifications') && styles.bellIconActive]}>🔔</Text>
+            <View style={{ width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }}><MobileIcon name="bell" color={(notificationMenuOpen || tab === 'notifications') ? '#176447' : '#52645a'} size={18} /></View>
             {unreadCount > 0 && <View style={styles.notificationDot}><Text style={styles.notificationDotText}>{unreadCount > 99 ? '99+' : unreadCount}</Text></View>}
           </Pressable>
           <Pressable style={[styles.avatar, styles.headerActionAccessible, tab === 'profile' && styles.avatarActive]} onPress={() => { setNotificationMenuOpen(false); setTab('profile'); setSelectedOrderId(''); }} accessibilityRole="button" accessibilityLabel="Profile">
@@ -877,11 +877,11 @@ function DeliveryApp() {
         </View>}
         {registrationSetup && tab !== 'profile' ? (
           <View style={styles.lockedFeature} accessibilityRole="alert">
-            <Text style={styles.lockedFeatureIcon}>🔒</Text>
+            <View style={styles.lockedFeatureIcon}><MobileIcon name="lock" color={C.green} size={34} /></View>
             <Text style={styles.lockedFeatureTitle}>Feature locked</Text>
             <Text style={styles.body}>Complete your profile and wait for verification to unlock delivery features.</Text>
             <Pressable style={styles.primary} onPress={() => setTab('profile')}><Text style={styles.primaryText}>Go to profile</Text></Pressable>
-            <Text style={styles.lockWatermark} accessibilityElementsHidden>🔒</Text>
+            <View style={styles.lockWatermark} accessibilityElementsHidden><MobileIcon name="lock" color="rgba(23, 100, 71, 0.055)" size={180} /></View>
           </View>
         ) : (
           <>
@@ -1185,14 +1185,14 @@ function DeliveryApp() {
               <Text style={styles.title}>{profile?.registrationStatus === 'APPROVED' ? 'Application approved' : profile?.registrationStatus === 'REJECTED' ? 'Application declined' : 'Application submitted'}</Text>
               <View style={styles.card}>
                 {profile?.registrationStatus === 'APPROVED' ? <>
-                  <Text style={styles.success}>✓ Your delivery partner verification is approved</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><MobileIcon name="check" color={C.green} /><Text style={styles.success}>Your delivery partner verification is approved</Text></View>
                   <Text style={styles.body}>Sign out and sign in again to access delivery features.</Text>
                   <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => void signOut()}><Text style={styles.secondaryText}>Sign in to continue</Text></Pressable>
                 </> : profile?.registrationStatus === 'REJECTED' ? <>
                   <Text style={styles.error}>Your delivery partner verification was declined.</Text>
                   <Text style={styles.body}>Please contact MediGo support for assistance.</Text>
                 </> : <>
-                  <Text style={styles.success}>✓ Your profile is under review</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><MobileIcon name="check" color={C.green} /><Text style={styles.success}>Your profile is under review</Text></View>
                   <Text style={styles.body}>Your details and documents are with our team for verification. We’ll notify you here when your application has been reviewed.</Text>
                 </>}
               </View>
@@ -1337,7 +1337,7 @@ function DeliveryApp() {
                     ) : null}
 
                     {selected.requiresTemperatureControl ? (
-                      <Text style={[styles.body, { color: '#0277bd', fontWeight: '700' }]}>❄ Cold Chain Item · Temperature monitored</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><MobileIcon name="thermometer" color="#0277bd" /><Text style={[styles.body, { color: '#0277bd', fontWeight: '700' }]}>Cold Chain Item · Temperature monitored</Text></View>
                     ) : null}
 
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 6 }}>
@@ -1443,7 +1443,7 @@ function DeliveryApp() {
         {(['home', 'deliveries', 'history', 'earnings', 'support', 'profile'] as const).map((item) => (
           <Pressable key={item} style={[styles.navButton, styles.navButtonAccessible]} accessibilityRole="button" accessibilityLabel={`${item === 'earnings' ? 'Earnings' : item === 'support' ? 'Help and support' : item[0].toUpperCase() + item.slice(1)} tab${registrationSetup && item !== 'profile' ? ', locked' : ''}`} accessibilityState={{ selected: tab === item, disabled: registrationSetup && item !== 'profile' }} onPress={() => { setTab(item); setSelectedOrderId(''); }}>
             <Text style={[styles.navIcon, styles.navIconAccessible, tab === item && styles.navActive]}>{({ home: '⌂', deliveries: '▣', history: '◷', earnings: '₹', support: '?', profile: '●' })[item]}</Text>
-            <Text style={[styles.navLabel, styles.navLabelAccessible, tab === item && styles.navActive]}>{({ home: 'Home', deliveries: 'Deliveries', history: 'History', earnings: 'Earn', support: 'Help', profile: 'Profile' })[item]}{registrationSetup && item !== 'profile' ? ' 🔒' : ''}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}><Text style={[styles.navLabel, styles.navLabelAccessible, tab === item && styles.navActive]}>{({ home: 'Home', deliveries: 'Deliveries', history: 'History', earnings: 'Earn', support: 'Help', profile: 'Profile' })[item]}</Text>{registrationSetup && item !== 'profile' && <MobileIcon name="lock" size={11} color={tab === item ? C.green : C.muted} />}</View>
           </Pressable>
         ))}
       </View>
@@ -1451,7 +1451,19 @@ function DeliveryApp() {
 }
 
 const C = { green: '#176447', dark: '#0f4430', soft: '#e8f5ed', ink: '#182c28', muted: '#78877f', border: '#e5ece7', bg: '#f5f8f5' };
-function Empty({ title, copy, onRetry }: { title: string; copy: string; onRetry: () => void }) { return <View style={styles.empty}><Text style={styles.emptyIcon}>✓</Text><Text style={styles.cardTitle}>{title}</Text><Text style={styles.body}>{copy}</Text><Pressable style={styles.secondary} onPress={onRetry}><Text style={styles.secondaryText}>Refresh assignments</Text></Pressable></View>; }
+function MobileIcon({ name, size = 16, color = C.green }: { name: 'bell' | 'check' | 'lock' | 'thermometer'; size?: number; color?: string }) {
+  if (name === 'check') return <View style={{ width: size * 0.55, height: size * 0.3, borderLeftWidth: 2, borderBottomWidth: 2, borderColor: color, transform: [{ rotate: '-45deg' }], marginTop: -size * 0.08 }} />;
+  if (name === 'lock') return <View style={{ width: size * 0.7, height: size * 0.55, borderWidth: Math.max(1.5, size * 0.08), borderColor: color, borderRadius: size * 0.08, marginTop: size * 0.3 }}>
+    <View style={{ position: 'absolute', width: size * 0.38, height: size * 0.42, borderWidth: Math.max(1.5, size * 0.08), borderColor: color, borderTopLeftRadius: size * 0.2, borderTopRightRadius: size * 0.2, borderBottomWidth: 0, top: -size * 0.45, left: size * 0.08 }} />
+  </View>;
+  if (name === 'thermometer') return <View style={{ width: size * 0.3, height: size * 0.9, borderWidth: 1.6, borderColor: color, borderRadius: size * 0.2, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 2 }}>
+    <View style={{ width: size * 0.14, height: size * 0.42, backgroundColor: color, borderRadius: size * 0.1 }} />
+  </View>;
+  return <View style={{ width: size * 0.8, height: size * 0.65, borderWidth: 1.6, borderColor: color, borderTopLeftRadius: size * 0.4, borderTopRightRadius: size * 0.4, borderBottomLeftRadius: size * 0.08, borderBottomRightRadius: size * 0.08, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 1 }}>
+    <View style={{ width: size * 0.2, height: 1.6, backgroundColor: color, borderRadius: 2 }} />
+  </View>;
+}
+function Empty({ title, copy, onRetry }: { title: string; copy: string; onRetry: () => void }) { return <View style={styles.empty}><View style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}><MobileIcon name="check" size={22} /></View><Text style={styles.cardTitle}>{title}</Text><Text style={styles.body}>{copy}</Text><Pressable style={styles.secondary} onPress={onRetry}><Text style={styles.secondaryText}>Refresh assignments</Text></Pressable></View>; }
 function Primary({ title, busy, disabled = false, onPress }: { title: string; busy: boolean; disabled?: boolean; onPress: () => void }) { return <Pressable disabled={busy || disabled} style={[styles.primary, (busy || disabled) && styles.disabled]} onPress={onPress}><Text style={styles.primaryText}>{busy ? 'Updating…' : title}</Text></Pressable>; }
 function Info({ label, value }: { label: string; value: string }) { return <View style={styles.info}><Text style={styles.infoLabel}>{label}</Text><Text style={styles.infoValue}>{value}</Text></View>; }
 
@@ -1462,7 +1474,7 @@ function OrderInfo({ order, onMaps, detailed = false }: { order: Order; onMaps: 
   const phone = order.customer?.phone;
   return <>
     {order.requiresTemperatureControl ? (
-      <Text style={[styles.body, { color: '#0277bd', fontWeight: '700' }]}>❄ Temperature-Controlled Item</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><MobileIcon name="thermometer" color="#0277bd" /><Text style={[styles.body, { color: '#0277bd', fontWeight: '700' }]}>Temperature-Controlled Item</Text></View>
     ) : null}
     {order.handlingInstructions ? (
       <Text style={styles.warning}>Handling: {order.handlingInstructions}</Text>
@@ -1489,7 +1501,7 @@ function OrderCard({ order, onMaps, onStatus, onPickup, onDecision, onTrack, onD
         <Text style={styles.cardTitle}>{text(order.publicId, 'Order unavailable')}</Text>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        {order.requiresTemperatureControl ? <Text style={{ fontSize: 9, color: '#0277bd', fontWeight: '700' }}>❄ Cold</Text> : null}
+        {order.requiresTemperatureControl ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}><MobileIcon name="thermometer" size={12} color="#0277bd" /><Text style={{ fontSize: 9, color: '#0277bd', fontWeight: '700' }}>Cold</Text></View> : null}
         <Text style={styles.status}>{label(order.status)}</Text>
       </View>
     </View>
@@ -1613,7 +1625,7 @@ const styles = StyleSheet.create({
   authSwitchActionButton: { minHeight: 44, paddingHorizontal: 8, borderWidth: 0, backgroundColor: 'transparent' },
   authSwitchActionText: { color: C.green, fontSize: 11, fontWeight: '800' },
   lockedFeature: { flex: 1, minHeight: 430, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 22, borderRadius: 14, borderWidth: 1, borderColor: C.border, backgroundColor: '#fff', textAlign: 'center' },
-  lockedFeatureIcon: { color: C.green, fontSize: 36 },
+  lockedFeatureIcon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   lockedFeatureTitle: { color: C.ink, fontSize: 21, fontWeight: '800' },
-  lockWatermark: { position: 'absolute', right: -8, bottom: -45, color: 'rgba(23, 100, 71, 0.055)', fontSize: 190 },
+  lockWatermark: { position: 'absolute', right: -8, bottom: -45, width: 190, height: 190, alignItems: 'center', justifyContent: 'center' },
 });

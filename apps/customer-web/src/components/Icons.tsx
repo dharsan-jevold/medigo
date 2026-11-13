@@ -247,6 +247,53 @@ export function X({ size = 18, color = 'currentColor', strokeWidth = 2, classNam
   );
 }
 
+export function Star({ size = 18, color = 'currentColor', strokeWidth = 2, className, ...props }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className} {...props}>
+      <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9L12 3Z" />
+    </svg>
+  );
+}
+
+export function DoorOpen({ size = 18, color = 'currentColor', strokeWidth = 2, className, ...props }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className} {...props}>
+      <path d="M13 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8" />
+      <path d="M13 4v16l8-2V6l-8-2Z" />
+      <path d="M16 12h.01" />
+    </svg>
+  );
+}
+
+export function BellOff({ size = 18, color = 'currentColor', strokeWidth = 2, className, ...props }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className} {...props}>
+      <path d="M10.6 5.2A6 6 0 0 1 18 11c0 3 0.6 4.5 1.3 5.5M6 8a6 6 0 0 0-.1 1c0 7-3 7-3 9h12" />
+      <path d="M10 21h4M3 3l18 18" />
+    </svg>
+  );
+}
+
+export function Shield({ size = 18, color = 'currentColor', strokeWidth = 2, className, ...props }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className} {...props}>
+      <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" />
+    </svg>
+  );
+}
+
+export function PawPrint({ size = 18, color = 'currentColor', strokeWidth = 2, className, ...props }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className} {...props}>
+      <path d="M8.5 14.5c-1.6 0-3 1.2-3 2.7 0 1.4 1 2.3 2.4 2.3h8.2c1.4 0 2.4-.9 2.4-2.3 0-1.5-1.4-2.7-3-2.7-.9 0-1.6.4-2.2 1-.6-.6-1.3-1-2.2-1Z" />
+      <ellipse cx="5" cy="10" rx="1.7" ry="2.2" transform="rotate(-25 5 10)" />
+      <ellipse cx="10" cy="6.5" rx="1.7" ry="2.2" />
+      <ellipse cx="15.5" cy="6.5" rx="1.7" ry="2.2" />
+      <ellipse cx="20" cy="10" rx="1.7" ry="2.2" transform="rotate(25 20 10)" />
+    </svg>
+  );
+}
+
 export function ShieldCheck({ size = 18, color = 'currentColor', strokeWidth = 2, className, ...props }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className} {...props}>

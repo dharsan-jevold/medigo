@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { formatOrderStatus, orderStatuses } from '../services/order-statuses';
+import { InlineIcon } from '../components/InlineIcon';
 
 type Request = <T>(path: string, options?: RequestInit) => Promise<T>;
 type AdminNotification = { id: string; type: string; title: string; message: string; resourceType?: string | null; resourceId?: string | null; readAt?: string | null; createdAt: string };
@@ -69,7 +70,7 @@ type Customer = {
   _count?: { orders: number };
 };
 type AuditEvent = { id: string; actorId: string | null; action: string; resourceType: string; resourceId: string | null; createdAt: string };
-type DeliverySupportTicket = { id: string; category: string; message: string; status: string; response?: string | null; respondedAt?: string | null; resolvedAt?: string | null; updatedAt: string; createdAt: string; partner: { id: string; name: string; phone: string; user?: { email: string } | null }; resourceId?: string | null };
+type DeliverySupportTicket = { id: string; category: string; message: string; status: string; response?: string | null; respondedAt?: string | null; resolvedAt?: string | null; updatedAt: string; createdAt: string; partner: { id: string; name: string; phone: string; user?: { email: string } | null }; resourceId?: string | null; attachments?: Array<{ id: string; fileName: string; mimeType: string; size: number }> };
 type CustomerSupportQuery = { id: string; category: string; message: string; status: string; feedback?: string | null; feedbackSentAt?: string | null; resolvedAt?: string | null; createdAt: string; orderId?: string | null; customer: { id: string; name: string | null; phone: string; users?: Array<{ email: string }> } };
 type DeliveryEarningsDispute = {
   id: string;
@@ -105,6 +106,29 @@ type Metrics = {
   statusCounts: Array<{ status: string; count: number }>;
   daily: Array<{ day: string; count: number }>;
 };
+type NursingNurse = { id: string; name: string; phone: string; licenseRef?: string | null; active: boolean; verifiedAt?: string | null; specialties: string[]; serviceAreas: string[]; _count: { bookings: number } };
+type NursingBooking = { id: string; serviceType: string; scheduledAt: string; durationMinutes: number; status: string; customerNotes?: string | null; addressSnapshot: unknown; quotedPrice?: string | number | null; customer: { id: string; name?: string | null; phone: string }; homeNurse?: { id: string; name: string; phone: string } | null };
+type ServiceAreaChoice = { id: string; name: string; active?: boolean; verifiedAt?: string | null };
+type ServiceAreaRecord = {
+  id: string; name: string; city: string; locality: string; postalCode: string; active: boolean;
+  pharmacies: Array<{ pharmacy: ServiceAreaChoice }>;
+  deliveryPartners: Array<{ deliveryPartner: ServiceAreaChoice }>;
+  homeNurses: Array<{ homeNurse: ServiceAreaChoice }>;
+};
+type RefundRecord = {
+  id: string; publicId: string; status: string; paymentStatus: string | null; paymentMethod: string | null;
+  paymentRef: string | null; refundStatus: string | null; refundAmount: string | number | null;
+  refundReference: string | null; refundNote: string | null; finalTotal: string | number | null;
+  createdAt: string; updatedAt: string; customer: { name: string | null; phone: string };
+  statusHistory: Array<{ note: string | null; createdAt: string }>;
+};
+const adminCancelableOrderStatuses = new Set([
+  'PRESCRIPTION_SUBMITTED', 'ADMIN_REVIEW', 'PHARMACY_ASSIGNED', 'AWAITING_PHARMACY_QUOTATION',
+  'QUOTATION_RECEIVED', 'ADMIN_APPROVED_QUOTATION', 'AWAITING_CUSTOMER_APPROVAL', 'CUSTOMER_APPROVED',
+  'PAYMENT_PENDING', 'PAYMENT_SUCCESSFUL', 'PREPARING', 'READY_FOR_PICKUP',
+  'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED', 'PAYMENT_FAILED', 'NEW',
+  'NEEDS_DETAILS', 'ASSIGNED', 'REVIEWING', 'ESTIMATED', 'APPROVED', 'READY', 'FAILED_DELIVERY',
+]);
 
 const inputClass = 'admin-input';
 function identityDocumentPattern(type: string) {
@@ -146,7 +170,11 @@ export default function AdminOperations({
       />
     );
   }
-  if (page === 'Financials') return <FinancialManagement request={request} openOrder={openOrder} />;
+  if (['Financials', 'Transactions', 'Pharmacy Settlements', 'Delivery Settlements', 'Refunds', 'Refunds & Cancellations'].includes(page)) {
+    return <FinancialManagement request={request} openOrder={openOrder} navigate={navigate} view={page === 'Refunds & Cancellations' ? 'Refunds' : page} />;
+  }
+  if (page === 'Home Nursing') return <HomeNursingOperations request={request} />;
+  if (page === 'Service Areas') return <ServiceAreaManagement request={request} />;
   if (page === 'Notification history') return <NotificationHistory request={request} openNotification={openNotification} />;
   if (page === 'Masters') return <MastersHome navigate={navigate} />;
   if (page === 'Pharmacies' || page === 'Delivery partners') {
@@ -167,11 +195,408 @@ export default function AdminOperations({
   return null;
 }
 
+function HomeNursingOperations({ request }: { request: Request }) {
+  const [bookings, setBookings] = useState<NursingBooking[]>([]);
+  const [nurses, setNurses] = useState<NursingNurse[]>([]);
+  const [serviceAreas, setServiceAreas] = useState<ServiceAreaRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [nurseFormOpen, setNurseFormOpen] = useState(false);
+  const [nurseDraft, setNurseDraft] = useState({ name: '', phone: '', email: '', licenseRef: '', specialties: '' });
+  const [drafts, setDrafts] = useState<Record<string, { status: string; homeNurseId: string; quotedPrice: string }>>({});
+
+  const load = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [bookingRows, nurseRows, areaRows] = await Promise.all([
+        request<NursingBooking[]>('/admin/nursing/bookings'),
+        request<NursingNurse[]>('/admin/nursing/nurses'),
+        request<ServiceAreaRecord[]>('/admin/service-areas'),
+      ]);
+      setBookings(bookingRows);
+      setNurses(nurseRows);
+      setServiceAreas(areaRows);
+      setDrafts(Object.fromEntries(bookingRows.map((booking) => [booking.id, {
+        status: booking.status,
+        homeNurseId: booking.homeNurse?.id || '',
+        quotedPrice: booking.quotedPrice == null ? '' : String(booking.quotedPrice),
+      }])));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not load nursing operations.');
+    } finally { setLoading(false); }
+  };
+  useEffect(() => { void load(); }, [request]);
+
+  async function save(booking: NursingBooking) {
+    const draft = drafts[booking.id];
+    if (!draft || busyId) return;
+    const address = booking.addressSnapshot && typeof booking.addressSnapshot === 'object'
+      ? booking.addressSnapshot as Record<string, unknown>
+      : {};
+    const postalCode = typeof address.postalCode === 'string' ? address.postalCode : '';
+    const eligibleNurseIds = new Set(serviceAreas
+      .filter((area) => area.active && area.postalCode === postalCode)
+      .flatMap((area) => area.homeNurses.map(({ homeNurse }) => homeNurse.id)));
+    setBusyId(booking.id); setError(''); setNotice('');
+    try {
+      const updated = await request<NursingBooking>(`/admin/nursing/bookings/${booking.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status: draft.status,
+          homeNurseId: eligibleNurseIds.has(draft.homeNurseId) ? draft.homeNurseId : null,
+          quotedPrice: draft.quotedPrice === '' ? null : Number(draft.quotedPrice),
+        }),
+      });
+      setBookings((rows) => rows.map((row) => row.id === updated.id ? updated : row));
+      setDrafts((rows) => ({ ...rows, [updated.id]: { status: updated.status, homeNurseId: updated.homeNurse?.id || '', quotedPrice: updated.quotedPrice == null ? '' : String(updated.quotedPrice) } }));
+      setNotice('Booking updated and recorded in the audit log.');
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not update booking.'); }
+    finally { setBusyId(''); }
+  }
+
+  async function addNurse(event: FormEvent) {
+    event.preventDefault();
+    setBusyId('new-nurse'); setError(''); setNotice('');
+    try {
+      await request<NursingNurse>('/admin/nursing/nurses', { method: 'POST', body: JSON.stringify({
+        ...nurseDraft,
+        specialties: nurseDraft.specialties.split(',').map((value) => value.trim()).filter(Boolean),
+        serviceAreas: [],
+      }) });
+      setNurseDraft({ name: '', phone: '', email: '', licenseRef: '', specialties: '' });
+      setNurseFormOpen(false); setNotice('Nurse profile added. Review credentials before activating the profile.');
+      await load();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not add nurse profile.'); }
+    finally { setBusyId(''); }
+  }
+
+  async function updateNurse(nurse: NursingNurse, verified: boolean, active: boolean) {
+    setBusyId(nurse.id); setError(''); setNotice('');
+    try {
+      await request<NursingNurse>(`/admin/nursing/nurses/${nurse.id}`, { method: 'PATCH', body: JSON.stringify({ verified, active }) });
+      setNotice(verified ? active ? 'Nurse credentials verified and profile activated.' : 'Nurse credentials verified.' : 'Nurse profile deactivated.');
+      await load();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not update nurse profile.'); }
+    finally { setBusyId(''); }
+  }
+
+  const visibleBookings = statusFilter === 'ALL' ? bookings : bookings.filter((booking) => booking.status === statusFilter);
+  const verifiedNurses = nurses.filter((nurse) => nurse.active && nurse.verifiedAt);
+  return <section className="workspace nursing-operations">
+    <header className="support-section-heading">
+      <p>Review visit requests, assign verified nurses, set quoted prices, and track visit status.</p>
+    </header>
+    {error && <p className="error" role="alert">{error}</p>}{notice && <p className="success" role="status">{notice}</p>}
+    <section className="admin-nursing-summary" aria-label="Nursing operations summary">
+      <article><span>Visit requests</span><strong>{bookings.length}</strong></article>
+      <article><span>Awaiting confirmation</span><strong>{bookings.filter((booking) => booking.status === 'REQUESTED').length}</strong></article>
+      <article><span>Verified nurses</span><strong>{verifiedNurses.length}</strong></article>
+      <article><span>Scheduled visits</span><strong>{bookings.filter((booking) => ['CONFIRMED', 'ASSIGNED'].includes(booking.status)).length}</strong></article>
+    </section>
+    <section className="admin-nursing-nurses panel">
+      <div className="nursing-admin-section-heading"><div><h3>Nurse directory</h3><p>Only active, verified nurses can be assigned to visits.</p></div><div className="nursing-directory-actions"><button className="quiet" type="button" onClick={() => void load()}>Refresh</button><button className="primary" type="button" onClick={() => setNurseFormOpen((open) => !open)}>{nurseFormOpen ? 'Close form' : 'Add nurse'}</button></div></div>
+      {nurseFormOpen && <form className="admin-nurse-create-form" onSubmit={(event) => void addNurse(event)}><label>Full name<input required minLength={2} maxLength={120} value={nurseDraft.name} onChange={(event) => setNurseDraft({ ...nurseDraft, name: event.target.value })} /></label><label>Phone<input required type="tel" minLength={7} maxLength={20} value={nurseDraft.phone} onChange={(event) => setNurseDraft({ ...nurseDraft, phone: event.target.value })} /></label><label>Email <small>(optional)</small><input type="email" value={nurseDraft.email} onChange={(event) => setNurseDraft({ ...nurseDraft, email: event.target.value })} /></label><label>Professional licence / registration ref<input required minLength={3} maxLength={80} value={nurseDraft.licenseRef} onChange={(event) => setNurseDraft({ ...nurseDraft, licenseRef: event.target.value })} /></label><label>Specialties <small>comma separated</small><input value={nurseDraft.specialties} onChange={(event) => setNurseDraft({ ...nurseDraft, specialties: event.target.value })} /></label><p className="muted">Assign a nurse to managed coverage areas under Masters → Service Areas.</p><button className="primary" disabled={busyId === 'new-nurse'}>{busyId === 'new-nurse' ? 'Saving…' : 'Add nurse profile'}</button></form>}
+      {loading ? <p className="muted">Loading nurse directory…</p> : nurses.length ? <div className="table-wrap"><table><thead><tr><th>Nurse</th><th>Phone</th><th>Specialties</th><th>Areas</th><th>Status</th><th>Visits</th><th>Actions</th></tr></thead><tbody>{nurses.map((nurse) => <tr key={nurse.id}><td>{nurse.name}<small className="nurse-license-ref">Licence: {nurse.licenseRef}</small></td><td>{nurse.phone}</td><td>{nurse.specialties.join(', ') || '—'}</td><td>{nurse.serviceAreas.join(', ') || '—'}</td><td>{nurse.verifiedAt ? nurse.active ? 'Verified · active' : 'Verified · inactive' : 'Verification required'}</td><td>{nurse._count.bookings}</td><td>{!nurse.verifiedAt ? <button type="button" className="quiet" disabled={busyId === nurse.id} onClick={() => void updateNurse(nurse, true, true)}>Verify & activate</button> : <button type="button" className="quiet" disabled={busyId === nurse.id} onClick={() => void updateNurse(nurse, true, !nurse.active)}>{nurse.active ? 'Deactivate' : 'Activate'}</button>}</td></tr>)}</tbody></table></div> : <p className="muted empty">No nurse profiles yet. Add a nurse to begin credential review.</p>}
+    </section>
+    <section className="admin-nursing-bookings panel">
+      <div className="nursing-admin-section-heading"><div><h3>Visit requests</h3><p>Customer address details are visible only to authorized administrators and the assigned care team.</p></div><label className="nursing-status-filter">Status<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="ALL">All statuses</option>{['REQUESTED','CONFIRMED','ASSIGNED','IN_PROGRESS','COMPLETED','CANCELLED'].map((status) => <option key={status}>{status}</option>)}</select></label></div>
+      {loading ? <p className="muted">Loading visit requests…</p> : visibleBookings.length ? <div className="admin-nursing-booking-list">{visibleBookings.map((booking) => {
+        const draft = drafts[booking.id] || { status: booking.status, homeNurseId: booking.homeNurse?.id || '', quotedPrice: '' };
+        const address = booking.addressSnapshot && typeof booking.addressSnapshot === 'object' ? booking.addressSnapshot as Record<string, unknown> : {};
+        const postalCode = typeof address.postalCode === 'string' ? address.postalCode : '';
+        const eligibleNurseIds = new Set(serviceAreas
+          .filter((area) => area.active && area.postalCode === postalCode)
+          .flatMap((area) => area.homeNurses.map(({ homeNurse }) => homeNurse.id)));
+        const eligibleNurses = verifiedNurses.filter((nurse) => eligibleNurseIds.has(nurse.id));
+        return <article className="admin-nursing-booking" key={booking.id}>
+          <div className="admin-nursing-booking-info"><div className="admin-nursing-booking-title"><strong>{booking.serviceType.replaceAll('_', ' ')}</strong><span className={`nursing-status-badge ${booking.status.toLowerCase()}`}>{booking.status.replaceAll('_', ' ')}</span></div><p>{booking.customer.name || 'Customer'} · {booking.customer.phone}</p><p>{new Date(booking.scheduledAt).toLocaleString()} · {booking.durationMinutes} min</p><p>{[address.line1, address.area, address.city, address.postalCode].filter(Boolean).join(', ') || 'Address unavailable'}</p>{booking.customerNotes && <p className="nursing-customer-notes">“{booking.customerNotes}”</p>}</div>
+          <div className="admin-nursing-booking-controls"><label>Assign verified nurse<select value={eligibleNurseIds.has(draft.homeNurseId) ? draft.homeNurseId : ''} onChange={(event) => setDrafts((rows) => ({ ...rows, [booking.id]: { ...draft, homeNurseId: event.target.value } }))}><option value="">Unassigned</option>{eligibleNurses.map((nurse) => <option key={nurse.id} value={nurse.id}>{nurse.name}</option>)}</select>{eligibleNurses.length === 0 && <small>No active, verified nurses assigned to PIN {postalCode || '—'}.</small>}</label><label>Status<select value={draft.status} onChange={(event) => setDrafts((rows) => ({ ...rows, [booking.id]: { ...draft, status: event.target.value } }))}>{['REQUESTED','CONFIRMED','ASSIGNED','IN_PROGRESS','COMPLETED','CANCELLED'].map((status) => <option key={status}>{status}</option>)}</select></label><label>Quoted price (₹)<input type="number" min="0" step="0.01" value={draft.quotedPrice} onChange={(event) => setDrafts((rows) => ({ ...rows, [booking.id]: { ...draft, quotedPrice: event.target.value } }))} /></label><button className="primary" type="button" disabled={busyId === booking.id || ['COMPLETED','CANCELLED'].includes(booking.status)} onClick={() => void save(booking)}>{busyId === booking.id ? 'Saving…' : 'Save changes'}</button></div>
+        </article>;
+      })}</div> : <p className="muted empty">{bookings.length ? 'No visit requests match this filter.' : 'No nursing requests have been received yet.'}</p>}
+    </section>
+  </section>;
+}
+
+function ServiceAreaManagement({ request }: { request: Request }) {
+  const [areas, setAreas] = useState<ServiceAreaRecord[]>([]);
+  const [pharmacies, setPharmacies] = useState<DirectoryRecord[]>([]);
+  const [partners, setPartners] = useState<DirectoryRecord[]>([]);
+  const [nurses, setNurses] = useState<NursingNurse[]>([]);
+  const [draft, setDraft] = useState<{ id?: string; name: string; city: string; locality: string; postalCode: string; active: boolean; pharmacyIds: string[]; deliveryPartnerIds: string[]; homeNurseIds: string[] } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  async function load() {
+    setLoading(true);
+    setError('');
+    try {
+      const [areaRows, pharmacyRows, partnerRows, nurseRows] = await Promise.all([
+        request<ServiceAreaRecord[]>('/admin/service-areas'),
+        request<DirectoryRecord[]>('/admin/pharmacies'),
+        request<DirectoryRecord[]>('/admin/delivery-partners'),
+        request<NursingNurse[]>('/admin/nursing/nurses'),
+      ]);
+      setAreas(areaRows);
+      setPharmacies(pharmacyRows);
+      setPartners(partnerRows);
+      setNurses(nurseRows);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not load service areas.');
+    } finally {
+      setLoading(false);
+    }
+  }
+  useEffect(() => { void load(); }, [request]);
+
+  function startCreate() {
+    setError('');
+    setNotice('');
+    setDraft({ name: '', city: '', locality: '', postalCode: '', active: true, pharmacyIds: [], deliveryPartnerIds: [], homeNurseIds: [] });
+  }
+  function startEdit(area: ServiceAreaRecord) {
+    setError('');
+    setNotice('');
+    setDraft({
+      id: area.id, name: area.name, city: area.city, locality: area.locality, postalCode: area.postalCode, active: area.active,
+      pharmacyIds: area.pharmacies.map(({ pharmacy }) => pharmacy.id),
+      deliveryPartnerIds: area.deliveryPartners.map(({ deliveryPartner }) => deliveryPartner.id),
+      homeNurseIds: area.homeNurses.map(({ homeNurse }) => homeNurse.id),
+    });
+  }
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!draft || busy) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const { id, ...body } = draft;
+      const saved = await request<ServiceAreaRecord>(id ? `/admin/service-areas/${id}` : '/admin/service-areas', {
+        method: id ? 'PATCH' : 'POST',
+        body: JSON.stringify(body),
+      });
+      setNotice(`${saved.name} service area ${id ? 'updated' : 'created'}.`);
+      setDraft(null);
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not save service area.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function toggleActive(area: ServiceAreaRecord) {
+    setError('');
+    setNotice('');
+    try {
+      await request(`/admin/service-areas/${area.id}`, { method: 'PATCH', body: JSON.stringify({ active: !area.active }) });
+      setNotice(`${area.name} ${area.active ? 'deactivated' : 'activated'}.`);
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not update service area.');
+    }
+  }
+  function toggleAssignment(field: 'pharmacyIds' | 'deliveryPartnerIds' | 'homeNurseIds', id: string) {
+    setDraft((current) => {
+      if (!current) return current;
+      const ids = current[field];
+      return { ...current, [field]: ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id] };
+    });
+  }
+  function assignmentPicker(title: string, field: 'pharmacyIds' | 'deliveryPartnerIds' | 'homeNurseIds', records: Array<{ id: string; name: string; active?: boolean; verifiedAt?: string | null }>) {
+    return <fieldset className="service-area-assignment">
+      <legend>{title}</legend>
+      {records.length ? <div className="service-area-assignment-list">{records.map((record) => <label key={record.id}>
+        <input type="checkbox" checked={draft?.[field].includes(record.id) || false} onChange={() => toggleAssignment(field, record.id)} />
+        <span>{record.name}{record.active === false ? ' · inactive' : ''}{field === 'homeNurseIds' && !record.verifiedAt ? ' · unverified' : ''}</span>
+      </label>)}</div> : <p className="muted">No records available.</p>}
+    </fieldset>;
+  }
+  return <section className="workspace service-area-management">
+    <header className="support-section-heading">
+      <p>Define coverage by city, locality, and PIN code, then link it to pharmacies, delivery partners, and home nurses.</p>
+    </header>
+    {error && <p className="error" role="alert">{error}</p>}
+    {notice && <p className="success" role="status">{notice}</p>}
+    {!draft && <div className="service-area-toolbar"><span>{areas.length} service areas configured</span><button type="button" className="primary" onClick={startCreate}>Add service area</button></div>}
+    {draft && <form className="service-area-form panel" onSubmit={(event) => void save(event)}>
+      <header><div><h3>{draft.id ? 'Edit service area' : 'Create service area'}</h3><p>Choose the network members serving this location.</p></div><button type="button" className="quiet" onClick={() => setDraft(null)}>Close</button></header>
+      <div className="service-area-fields">
+        <label>Area name<input className={inputClass} required minLength={2} maxLength={120} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
+        <label>City<input className={inputClass} required minLength={2} maxLength={100} value={draft.city} onChange={(event) => setDraft({ ...draft, city: event.target.value })} /></label>
+        <label>Locality<input className={inputClass} required minLength={2} maxLength={100} value={draft.locality} onChange={(event) => setDraft({ ...draft, locality: event.target.value })} /></label>
+        <label>PIN code<input className={inputClass} required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={draft.postalCode} onChange={(event) => setDraft({ ...draft, postalCode: event.target.value.replace(/\D/g, '').slice(0, 6) })} /></label>
+      </div>
+      <div className="service-area-assignment-grid">
+        {assignmentPicker('Pharmacies', 'pharmacyIds', pharmacies)}
+        {assignmentPicker('Delivery partners', 'deliveryPartnerIds', partners)}
+        {assignmentPicker('Home nurses', 'homeNurseIds', nurses)}
+      </div>
+      <div className="actions"><button type="button" className="quiet" onClick={() => setDraft(null)}>Cancel</button><button className="primary" disabled={busy}>{busy ? 'Saving…' : draft.id ? 'Save changes' : 'Create service area'}</button></div>
+    </form>}
+    {loading ? <p className="muted" role="status">Loading service areas…</p> : areas.length ? <div className="service-area-list">{areas.map((area) => <article className="service-area-card panel" key={area.id}>
+      <div className="service-area-card-heading"><div><span className="service-area-location">{area.city} · {area.postalCode}</span><h3>{area.name}</h3><p>{area.locality}</p></div><span className={`service-area-state${area.active ? ' active' : ''}`}>{area.active ? 'Active' : 'Inactive'}</span></div>
+      <div className="service-area-assigned-summary">
+        <span><strong>{area.pharmacies.length}</strong> pharmacies</span><span><strong>{area.deliveryPartners.length}</strong> delivery partners</span><span><strong>{area.homeNurses.length}</strong> home nurses</span>
+      </div>
+      <div className="service-area-card-actions"><button type="button" className="quiet" onClick={() => startEdit(area)}>Edit coverage</button><button type="button" className="quiet" onClick={() => void toggleActive(area)}>{area.active ? 'Deactivate' : 'Activate'}</button></div>
+    </article>)}</div> : <p className="panel muted empty">No service areas have been configured yet.</p>}
+  </section>;
+}
+
+function RefundCancellationManagement({ request }: { request: Request }) {
+  const [orders, setOrders] = useState<RefundRecord[]>([]);
+  const [drafts, setDrafts] = useState<Record<string, { amount: string; reference: string; note: string }>>({});
+  const [cancellationReasons, setCancellationReasons] = useState<Record<string, string>>({});
+  const [filter, setFilter] = useState<'all' | 'open' | 'cancelled'>('all');
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  async function load() {
+    setLoading(true);
+    setError('');
+    try {
+      const rows = await request<RefundRecord[]>('/admin/refunds');
+      setOrders(rows);
+      setDrafts(Object.fromEntries(rows.map((order) => [order.id, {
+        amount: order.refundAmount == null ? String(order.finalTotal ?? '') : String(order.refundAmount),
+        reference: order.refundReference || '',
+        note: order.refundNote || '',
+      }])));
+      setCancellationReasons((current) => Object.fromEntries(rows.map((order) => [order.id, current[order.id] || ''])));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not load cancellation and refund records.');
+    } finally {
+      setLoading(false);
+    }
+  }
+  useEffect(() => { void load(); }, [request]);
+  async function cancelOrder(order: RefundRecord) {
+    const reason = cancellationReasons[order.id]?.trim() || '';
+    if (reason.length < 5) {
+      setError('Enter a cancellation reason with at least 5 characters.');
+      return;
+    }
+    setBusyId(order.id);
+    setError('');
+    setNotice('');
+    try {
+      await request(`/admin/orders/${order.id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) });
+      setNotice(`Order ${order.publicId} cancelled. The customer was notified.`);
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not cancel order.');
+    } finally {
+      setBusyId('');
+    }
+  }
+  async function update(order: RefundRecord, status: 'PENDING' | 'REFUNDED' | 'REJECTED') {
+    const draft = drafts[order.id];
+    if (!draft || busyId) return;
+    if (!draft.note.trim() || draft.note.trim().length < 3) {
+      setError('Add a short note explaining this refund decision.');
+      return;
+    }
+    if (status !== 'REJECTED' && (!Number(draft.amount) || Number(draft.amount) <= 0)) {
+      setError('Enter a refund amount greater than zero.');
+      return;
+    }
+    if (status === 'REFUNDED' && !draft.reference.trim()) {
+      setError('Enter the external payment-provider reference before recording completion.');
+      return;
+    }
+    setBusyId(order.id);
+    setError('');
+    setNotice('');
+    try {
+      await request(`/admin/orders/${order.id}/refund`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status, amount: Number(draft.amount) || 0, reference: draft.reference, note: draft.note }),
+      });
+      setNotice(status === 'REFUNDED'
+        ? `Refund completion recorded for order ${order.publicId}. Payment movement was not initiated by this tool.`
+        : status === 'PENDING' ? `Refund marked pending for order ${order.publicId}.` : `Refund request rejected for order ${order.publicId}.`);
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not update refund record.');
+    } finally {
+      setBusyId('');
+    }
+  }
+  const cancelledStatuses = new Set(['CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'REFUND_PENDING', 'REFUNDED']);
+  const openOrders = orders.filter((order) => adminCancelableOrderStatuses.has(order.status));
+  const cancelledOrders = orders.filter((order) => cancelledStatuses.has(order.status));
+  const visibleOrders = filter === 'open' ? openOrders : filter === 'cancelled' ? cancelledOrders : orders;
+  return <section className="workspace refund-cancellation-management">
+    <header className="support-section-heading">
+      <p>Cancel eligible orders and track manual refunds for cancelled orders. Process payments separately through your payment provider.</p>
+    </header>
+    {error && <p className="error" role="alert">{error}</p>}
+    {notice && <p className="success" role="status">{notice}</p>}
+    {!loading && <div className="refund-summary" aria-label="Refund and cancellation summary">
+      <article><span>Orders eligible to cancel</span><strong>{openOrders.length}</strong></article>
+      <article><span>Refunds pending</span><strong>{orders.filter((order) => order.refundStatus === 'PENDING' || order.status === 'REFUND_PENDING').length}</strong></article>
+      <article><span>Refunds completed</span><strong>{orders.filter((order) => order.refundStatus === 'REFUNDED' || order.status === 'REFUNDED').length}</strong></article>
+    </div>}
+    {!loading && orders.length > 0 && <div className="refund-filter-tabs" role="tablist" aria-label="Filter orders">
+      {([
+        ['all', 'All', orders.length],
+        ['open', 'Open orders', openOrders.length],
+        ['cancelled', 'Cancelled / rejected', cancelledOrders.length],
+      ] as const).map(([value, label, count]) => <button key={value} type="button" role="tab" aria-selected={filter === value} className={filter === value ? 'active' : ''} onClick={() => setFilter(value)}>{label}<span>{count}</span></button>)}
+    </div>}
+    {loading ? <p className="muted" role="status">Loading cancellation records…</p> : visibleOrders.length ? <div className="refund-order-list">{visibleOrders.map((order) => {
+      const draft = drafts[order.id] || { amount: '', reference: '', note: '' };
+      const isPaid = order.paymentStatus === 'PAID';
+      const canCancel = adminCancelableOrderStatuses.has(order.status);
+      const statusLabel = order.status.replaceAll('_', ' ');
+      return <article className="refund-order-card panel" key={order.id}>
+        <header><div><span className="service-area-location">ORDER {order.publicId}</span><h3>{order.customer.name || 'Customer'}</h3><p>{order.customer.phone}</p></div><span className={`refund-order-status ${order.status.toLowerCase().replaceAll('_', '-')}`}>{statusLabel}</span></header>
+        <div className="refund-order-details">
+          <div><span>{canCancel ? 'Last updated' : 'Cancelled / updated'}</span><strong>{new Date(order.updatedAt).toLocaleString()}</strong></div>
+          <div><span>Payment</span><strong>{order.paymentMethod || 'Unknown'} · {order.paymentStatus || 'Unknown'}</strong></div>
+          <div><span>Order total</span><strong>{formatINR(order.finalTotal ?? 0)}</strong></div>
+          <div><span>Refund tracking</span><strong>{order.refundStatus || (isPaid ? 'Needs review' : 'No paid online transaction')}</strong></div>
+          {order.statusHistory[0]?.note && <div className="refund-order-note"><span>{canCancel ? 'Latest order update' : 'Cancellation note'}</span><strong>{order.statusHistory[0].note}</strong></div>}
+          {order.refundReference && <div><span>External refund reference</span><strong>{order.refundReference}</strong></div>}
+        </div>
+        {canCancel && <div className="refund-cancellation-action">
+          <label>Cancellation reason<input className={inputClass} minLength={5} maxLength={500} value={cancellationReasons[order.id] || ''} onChange={(event) => setCancellationReasons((rows) => ({ ...rows, [order.id]: event.target.value }))} placeholder="Why is this order being cancelled?" /></label>
+          <button type="button" className="quiet" disabled={busyId === order.id} onClick={() => void cancelOrder(order)}>{busyId === order.id ? 'Saving…' : 'Cancel order'}</button>
+        </div>}
+        {!canCancel && isPaid && <>
+        <div className="refund-update-fields">
+          <label>Refund amount (₹)<input className={inputClass} type="number" min="0" max={Number(order.finalTotal) || undefined} step="0.01" value={draft.amount} onChange={(event) => setDrafts((rows) => ({ ...rows, [order.id]: { ...draft, amount: event.target.value } }))} /></label>
+          <label>Payment provider reference<input className={inputClass} maxLength={120} value={draft.reference} onChange={(event) => setDrafts((rows) => ({ ...rows, [order.id]: { ...draft, reference: event.target.value } }))} placeholder="Required to record completed refund" /></label>
+          <label className="wide">Admin note<textarea className={inputClass} required minLength={3} maxLength={1000} value={draft.note} onChange={(event) => setDrafts((rows) => ({ ...rows, [order.id]: { ...draft, note: event.target.value } }))} placeholder="Decision rationale or manual processing details" /></label>
+        </div>
+        {!isPaid && <p className="muted">Only orders with confirmed online payment can have a refund recorded.</p>}
+        <div className="refund-order-actions">
+          <button type="button" disabled={!isPaid || busyId === order.id} onClick={() => void update(order, 'PENDING')}>Mark pending</button>
+          <button type="button" disabled={!isPaid || busyId === order.id} onClick={() => void update(order, 'REJECTED')}>Reject refund</button>
+          <button type="button" className="primary" disabled={!isPaid || busyId === order.id} onClick={() => void update(order, 'REFUNDED')}>{busyId === order.id ? 'Saving…' : 'Record refund complete'}</button>
+        </div>
+        </>}
+        {!canCancel && !isPaid && <p className="refund-ineligible-note">No confirmed online payment is available to refund for this order.</p>}
+      </article>;
+    })}</div> : <p className="panel muted empty">{filter === 'open' ? 'No orders are currently eligible for cancellation.' : filter === 'cancelled' ? 'No cancelled or rejected orders are available for refund review.' : 'No orders are available for cancellation or refund review.'}</p>}
+  </section>;
+}
+
 function MastersHome({ navigate }: { navigate: (page: string) => void }) {
   const masters = [
     { title: 'Customers', description: 'Browse and manage customer records.', action: 'Open customers', page: 'Customers' },
     { title: 'Pharmacies', description: 'Manage pharmacy access and pharmacy records.', action: 'Open pharmacies', page: 'Pharmacies' },
     { title: 'Delivery partners', description: 'Manage delivery partner access and records.', action: 'Open delivery partners', page: 'Delivery partners' },
+    { title: 'Home Nursing', description: 'Review nursing bookings, assign nurses, and manage care services.', action: 'Open home nursing', page: 'Home Nursing' },
+    { title: 'Service Areas', description: 'Define city, locality, and PIN coverage for the care network.', action: 'Manage service areas', page: 'Service Areas' },
   ];
   return <section className="workspace">
     <header className="support-section-heading">
@@ -216,8 +641,6 @@ function NotificationHistory({ request, openNotification }: { request: Request; 
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   return <section className="workspace notification-history-page">
     <header className="support-section-heading">
-      <span className="eyebrow">ADMIN NOTIFICATIONS</span>
-      <h2>Notification history</h2>
       <p>Browse previous admin notifications and open the related record.</p>
     </header>
     {error && <p className="error" role="alert">{error}</p>}
@@ -295,8 +718,6 @@ function DeliveryPartnerActivity({ request, navigate }: { request: Request; navi
   return <section className="workspace">
     <button type="button" className="support-query-back" onClick={() => navigate('Delivery partners')}>← Back to delivery operations</button>
     <header className="support-section-heading">
-      <span className="eyebrow">DELIVERY ACTIVITY</span>
-      <h2>{loading ? 'Loading delivery partner...' : partner?.name || 'Delivery partner activity'}</h2>
       <p>{eventLabel}{occurredAt ? ` · ${new Date(occurredAt).toLocaleString()}` : ''}</p>
     </header>
     {error && <p className="error" role="alert">{error}</p>}
@@ -386,6 +807,23 @@ function SupportQueries({ request }: { request: Request }) {
       setBusyId('');
     }
   }
+  async function openPartnerSupportAttachment(ticket: DeliverySupportTicket, attachment: NonNullable<DeliverySupportTicket['attachments']>[number]) {
+    const preview = window.open('about:blank', '_blank');
+    try {
+      const token = localStorage.getItem('medigo-token') || sessionStorage.getItem('medigo-token');
+      const response = await fetch(
+        `${apiUrl}/admin/delivery-support/${encodeURIComponent(ticket.id)}/attachments/${encodeURIComponent(attachment.id)}`,
+        { headers: token ? { authorization: `Bearer ${token}` } : {} },
+      );
+      if (!response.ok) throw new Error('Could not open this support attachment.');
+      const url = URL.createObjectURL(await response.blob());
+      if (preview) { preview.opener = null; preview.location.href = url; }
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (cause) {
+      preview?.close();
+      setError(cause instanceof Error ? cause.message : 'Could not open this support attachment.');
+    }
+  }
   function openSection(nextSection: 'customers' | 'partners', nextStatusGroup: 'unresolved' | 'resolved' = 'unresolved') {
     const hash = `#support-queries?section=${nextSection}&statusGroup=${nextStatusGroup}`;
     window.history.pushState({ ...window.history.state, supportSection: nextSection }, '', hash);
@@ -452,7 +890,6 @@ function SupportQueries({ request }: { request: Request }) {
     </div>}
     {section && <button type="button" className="support-query-back" onClick={queryId ? clearSelectedQuery : backToSections}>{queryId ? `← Back to ${section === 'customers' ? 'customer' : 'delivery partner'} queries` : '← Back to query types'}</button>}
     {section && <header className="support-section-heading">
-      <span className="eyebrow">SUPPORT QUERIES</span>
       <h2>{section === 'customers' ? 'Customer queries' : 'Delivery partner queries'}</h2>
       <p>{section === 'customers' ? 'Requests submitted from the customer Help & Support page.' : 'Requests submitted by delivery partners, with response and resolution controls.'}</p>
     </header>}
@@ -505,6 +942,14 @@ function SupportQueries({ request }: { request: Request }) {
         <div><span>Last updated</span><strong>{new Date(ticket.updatedAt).toLocaleString()}</strong></div>
       </div>
       <div className="support-ticket-message"><span>Message</span><p>{ticket.message}</p></div>
+      {!!ticket.attachments?.length && <div className="support-ticket-message">
+        <span>Attachments</span>
+        <div className="support-ticket-attachments">
+          {ticket.attachments.map((attachment) => <button key={attachment.id} type="button" onClick={() => void openPartnerSupportAttachment(ticket, attachment)}>
+            {attachment.fileName} <small>({(attachment.size / (1024 * 1024)).toFixed(1)} MB)</small>
+          </button>)}
+        </div>
+      </div>}
       {ticket.response && <div className="support-ticket-message previous-response"><span>Previous response</span><p>{ticket.response}</p></div>}
       {ticket.status !== 'RESOLVED' && <div className="support-ticket-reply">
         <label htmlFor={`support-response-${ticket.id}`}>Your response</label>
@@ -574,8 +1019,6 @@ function DeliveryDisputes({ request }: { request: Request }) {
   const visibleDisputes = selectedId ? disputes.filter((dispute) => dispute.id === selectedId) : disputes;
   return <section className="workspace">
     <header className="support-section-heading">
-      <span className="eyebrow">DELIVERY OPERATIONS</span>
-      <h2>{selectedId ? 'Earnings dispute' : 'Delivery earnings disputes'}</h2>
       <p>Review the partner's dispute and record its resolution.</p>
     </header>
     {selectedId && <button type="button" className="support-query-back" onClick={clearSelectedDispute}>← Back to delivery disputes</button>}
@@ -954,7 +1397,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
           {!isSimpleProfileEdit && <nav className="onboarding-steps" aria-label="Profile form progress">
             {steps.map((step, index) => (
               <button type="button" className={'onboarding-step' + (formStep === index ? ' active' : '') + (formStep > index ? ' complete' : '')} key={step.title} aria-current={formStep === index ? 'step' : undefined} disabled={index > formStep} onClick={() => setFormStep(index)}>
-                <span className="onboarding-step-number">{formStep > index ? '✓' : index + 1}</span>
+                <span className="onboarding-step-number">{formStep > index ? <InlineIcon name="check" size={14} /> : index + 1}</span>
                 <span><strong>{step.title}</strong><small>{step.caption}</small></span>
               </button>
             ))}
@@ -963,7 +1406,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
             <span style={{ width: `${((formStep + 1) / steps.length) * 100}%` }} />
           </div>}
           <div className="onboarding-form-body">
-            {!isSimpleProfileEdit && <p className="onboarding-note"><span className="onboarding-secure-icon" aria-hidden="true">✓</span> Sensitive identity numbers are encrypted before storage. New delivery partner applications require PDF, JPG, or PNG document scans up to 5 MB each. Payout details can be added later if needed.</p>}
+            {!isSimpleProfileEdit && <p className="onboarding-note"><span className="onboarding-secure-icon" aria-hidden="true"><InlineIcon name="check" size={14} /></span> Sensitive identity numbers are encrypted before storage. New delivery partner applications require PDF, JPG, or PNG document scans up to 5 MB each. Payout details can be added later if needed.</p>}
             {pharmacy ? <>
               <section className="onboarding-step-panel" data-onboarding-step="0" hidden={!isSimpleProfileEdit && formStep !== 0}>
                 <div className="onboarding-section-heading"><span>01</span><div><h4>Business and contact</h4><p>Tell us how this pharmacy will appear in the MediGo network.</p></div></div>
@@ -1105,7 +1548,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
             <small>{Math.round(((formStep + 1) / steps.length) * 100)}% complete</small>
           </section>
           <section className="partner-aside-card">
-            <span className="partner-aside-icon" aria-hidden="true">✓</span>
+            <span className="partner-aside-icon" aria-hidden="true"><InlineIcon name="check" size={16} /></span>
             <h3>Before you begin</h3>
             <ul>
               <li>Check the contact email inbox for a verification code.</li>
@@ -1404,8 +1847,8 @@ function CustomerDirectory({ request, openOrder }: { request: Request; openOrder
           <span className="customer-profile-eyebrow">CUSTOMER PROFILE</span>
           <h2>{selected.name || 'Customer'}</h2>
           <div className="customer-contact-list">
-            <span><i aria-hidden="true">☎</i>{selected.phone || 'No phone number'}</span>
-            <span><i aria-hidden="true">✉</i>{selected.users?.map((user) => user.email).join(', ') || 'No email account'}</span>
+            <span><i aria-hidden="true"><InlineIcon name="phone" size={15} /></i>{selected.phone || 'No phone number'}</span>
+            <span><i aria-hidden="true"><InlineIcon name="mail" size={15} /></i>{selected.users?.map((user) => user.email).join(', ') || 'No email account'}</span>
           </div>
         </div>
         <div className="customer-order-count">
@@ -1475,7 +1918,7 @@ function Reports({ request }: { request: Request }) {
   return <div>
     <section className="panel admin-panel reports-panel">
       <div className="reports-heading">
-        <div><span className="eyebrow">OPERATIONS ANALYTICS</span><h2>Fulfillment overview</h2><p className="muted">Order volume and current delivery progress for your selected period.</p></div>
+        <div><h2>Fulfillment overview</h2><p className="muted">Order volume and current delivery progress for your selected period.</p></div>
         <form className="admin-toolbar report-filters" onSubmit={load}>
           <label>From<input className={inputClass} type="date" required value={from} onChange={(event) => setFrom(event.target.value)} /></label>
           <label>To<input className={inputClass} type="date" required value={to} onChange={(event) => setTo(event.target.value)} /></label>
@@ -1572,6 +2015,7 @@ function PrescriptionManagement({
 }) {
   const [requests, setRequests] = useState<any[]>([]);
   const [pharmacies, setPharmacies] = useState<any[]>([]);
+  const [serviceAreas, setServiceAreas] = useState<ServiceAreaRecord[]>([]);
   const [tab, setTab] = useState<'ALL' | 'UNASSIGNED' | 'ASSIGNED' | 'QUOTATION' | 'DELIVERY'>(initialTab);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -1587,15 +2031,17 @@ function PrescriptionManagement({
     setLoading(true);
     setError('');
     try {
-      const [orderRes, pharmRes] = await Promise.all([
+      const [orderRes, pharmRes, areaRows] = await Promise.all([
         request<{ data: any[]; total: number }>('/orders?limit=100').catch(() => ({ data: [], total: 0 })),
         request<any[]>('/admin/pharmacies').catch(() => request<any[]>('/pharmacies')).catch(() => []),
+        request<ServiceAreaRecord[]>('/admin/service-areas'),
       ]);
       const list = Array.isArray(orderRes)
         ? orderRes
         : (Array.isArray(orderRes?.data) ? orderRes.data : []);
       setRequests(list);
       setPharmacies(Array.isArray(pharmRes) ? pharmRes : []);
+      setServiceAreas(areaRows);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load prescription requests');
     } finally {
@@ -1663,6 +2109,14 @@ function PrescriptionManagement({
       setError('Please select a registered partner pharmacy first.');
       return;
     }
+    const order = requests.find((item) => item.id === orderId);
+    const isEligible = serviceAreas.some((area) => area.active
+      && area.postalCode === order?.address?.postalCode
+      && area.pharmacies.some(({ pharmacy }) => pharmacy.id === pharmacyId));
+    if (!isEligible) {
+      setError("Select a pharmacy assigned to this order's service-area PIN.");
+      return;
+    }
     setError('');
     try {
       await request(`/orders/${orderId}/assign-pharmacy`, {
@@ -1714,14 +2168,6 @@ function PrescriptionManagement({
   }
 
   return <section className="workspace admin-prescription-workspace">
-    <header className="support-section-heading">
-      <span className="eyebrow">CENTRAL PRESCRIPTION &amp; QUOTATION MANAGEMENT</span>
-      <h2>{view === 'quotations' ? 'Quotations' : 'Requests'}</h2>
-      <p>{view === 'quotations'
-        ? 'Review pharmacy quotations, approve customer pricing, and track orders through fulfillment.'
-        : 'Review new prescription requests, assign pharmacy partners, and view all requests.'}</p>
-    </header>
-
     {error && <p className="error" role="alert">{error}</p>}
     {notice && <p className="success admin-workflow-feedback" role="status">{notice}</p>}
 
@@ -1752,11 +2198,15 @@ function PrescriptionManagement({
       {tab === 'UNASSIGNED' ? 'No new prescription requests need review.' : tab === 'ASSIGNED' ? 'No requests are currently assigned to a pharmacy.' : tab === 'QUOTATION' ? 'No pharmacy quotations are waiting for review.' : tab === 'DELIVERY' ? 'No approved orders are in fulfillment.' : 'No prescription requests found.'}
     </p>}
 
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div className="admin-prescription-list">
       {filtered.map((req) => {
         const isUnassigned = isReqUnassigned(req);
         const isQuotation = quotationStatuses.includes(req.status);
         const estimate = req.estimates?.[0];
+        const eligiblePharmacies = pharmacies.filter((pharmacy) => pharmacy.active !== false
+          && serviceAreas.some((area) => area.active
+            && area.postalCode === req.address?.postalCode
+            && area.pharmacies.some(({ pharmacy: assignedPharmacy }) => assignedPharmacy.id === pharmacy.id)));
         const assignedPharmacyName = req.pharmacyAssignments?.[0]?.pharmacy?.name || (req.assignedPharmacyId ? pharmacies.find(p => p.id === req.assignedPharmacyId)?.name : null) || 'Assigned Pharmacy';
         const pharmacySubtotal = pharmacyRetailSubtotal(req, estimate);
         const partnerSettlement = Number(req.partnerPrice ?? estimate?.partnerTotal ?? pharmacySubtotal);
@@ -1770,22 +2220,22 @@ function PrescriptionManagement({
         const customerTotal = Number(req.finalTotal ?? (Number(req.customerMedicinePrice ?? (partnerSettlement + Number(req.platformMargin ?? 0))) + Number(req.deliveryCharge ?? 0)));
         const deliveryPartnerName = req.deliveryAssignments?.[0]?.partner?.name;
 
-        return <div key={req.id} className="admin-prescription-request" style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20, boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
-          <div className="admin-prescription-request-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
+        return <div key={req.id} className="admin-prescription-request">
+          <div className="admin-prescription-request-header">
             <div className="admin-prescription-request-identity">
               <div className="admin-prescription-request-title">
-                <strong style={{ fontSize: 16, color: '#0f172a' }}>{req.publicId || req.id}</strong>
+                <strong>{req.publicId || req.id}</strong>
                 <span className={`status-badge status-${req.status}`}>{formatOrderStatus(req.status)}</span>
               </div>
               <div className="admin-prescription-request-meta">
-                <span>Customer <strong>{req.customer?.name || req.customer?.phone || 'Customer'}</strong></span>
-                {isQuotation && <span>Pharmacy <strong>{assignedPharmacyName}</strong></span>}
-                {!isQuotation && <span>Phone <strong>{req.customer?.phone || '—'}</strong></span>}
-                <span>Submitted <strong>{new Date(req.createdAt).toLocaleString()}</strong></span>
+                <span><small>Customer</small><strong>{req.customer?.name || req.customer?.phone || 'Customer'}</strong></span>
+                {isQuotation && <span><small>Pharmacy</small><strong>{assignedPharmacyName}</strong></span>}
+                {!isQuotation && <span><small>Phone</small><strong>{req.customer?.phone || '—'}</strong></span>}
+                <span><small>Submitted</small><strong>{new Date(req.createdAt).toLocaleString()}</strong></span>
               </div>
             </div>
             <button type="button" className="admin-prescription-details quiet" onClick={() => openOrder(req.id)}>
-              View Full Details →
+              View details <span aria-hidden="true">→</span>
             </button>
           </div>
 
@@ -1797,38 +2247,48 @@ function PrescriptionManagement({
             <div><span>Delivery partner</span><strong>{deliveryPartnerName || (['AWAITING_CUSTOMER_APPROVAL', 'ADMIN_APPROVED_QUOTATION', 'CUSTOMER_APPROVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(req.status) ? 'Pending customer payment' : 'Not assigned')}</strong></div>
           </div>}
 
-          {!isQuotation && req.preferredPharmacy && <div className="admin-prescription-preference" style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 8, padding: '8px 12px', fontSize: 13, color: '#166534', marginBottom: 12 }}>
-            ★ <strong>Preferred Medical Shop:</strong> {req.preferredPharmacy}
-            {req.specialInstructions && <span style={{ marginLeft: 8 }}>· <em>{req.specialInstructions}</em></span>}
+          {!isQuotation && req.preferredPharmacy && <div className="admin-prescription-preference">
+            <InlineIcon name="star" size={15} /> <strong>Preferred Medical Shop:</strong> {req.preferredPharmacy}
+            {req.specialInstructions && <span>· <em>{req.specialInstructions}</em></span>}
           </div>}
 
-          {!isQuotation && <div className="admin-prescription-address" style={{ fontSize: 13, color: '#334155', marginBottom: 12 }}>
-            <strong>Delivery Address</strong><span>{[req.address?.line1, req.address?.area, req.address?.city].filter(Boolean).join(', ') || 'Not specified'}</span>
+          {!isQuotation && <div className="admin-prescription-address">
+            <span className="admin-prescription-address-label">Delivery address</span>
+            <strong>{[req.address?.line1, req.address?.area, req.address?.city].filter(Boolean).join(', ') || 'Address not specified'}</strong>
+            {req.address?.postalCode && <span className="admin-prescription-pin">PIN {req.address.postalCode}</span>}
           </div>}
 
-          {!isQuotation && req.files && req.files.length > 0 && <div className="admin-prescription-files" style={{ marginBottom: 14 }}>
-            <span>Prescription document</span>
-            {req.files.map((f: any) => <button key={f.id} type="button" className="text-button" style={{ fontSize: 12.5, background: '#f1f5f9', padding: '4px 10px', borderRadius: 4, marginRight: 6, border: '1px solid #cbd5e1', cursor: 'pointer' }} onClick={() => void downloadPrescription(req.id, f.id, f.originalName || 'Prescription.pdf')}>
-              📄 {f.originalName || 'Prescription Document'} (Download)
+          {!isQuotation && req.files && req.files.length > 0 && <div className="admin-prescription-files">
+            <span>Prescription</span>
+            {req.files.map((f: any) => <button key={f.id} type="button" className="admin-prescription-file" onClick={() => void downloadPrescription(req.id, f.id, f.originalName || 'Prescription.pdf')}>
+              <span className="admin-prescription-file-icon"><InlineIcon name="file" size={15} /></span>
+              <span className="admin-prescription-file-name">{f.originalName || 'Prescription document'}</span>
+              <span className="admin-prescription-file-action">Download</span>
             </button>)}
           </div>}
 
           {/* ACTION 1: ASSIGN PHARMACY PARTNER */}
-          {isUnassigned && <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 8, padding: 14, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 13, fontWeight: 600, color: '#1e293b' }}>Assign Pharmacy Partner:</span>
+          {isUnassigned && <div className="admin-prescription-assignment">
+            <div className="admin-prescription-assignment-copy">
+              <span className="admin-prescription-assignment-step">Next step</span>
+              <strong>Assign a pharmacy</strong>
+              <small>{eligiblePharmacies.length
+                ? `${eligiblePharmacies.length} eligible ${eligiblePharmacies.length === 1 ? 'pharmacy' : 'pharmacies'} for PIN ${req.address?.postalCode || '—'}`
+                : `No active pharmacies assigned to PIN ${req.address?.postalCode || '—'}`}</small>
+            </div>
             <select
               className="admin-input"
-              style={{ flex: 1, minWidth: 260 }}
-              value={selectedPharmacyIds[req.id] || ''}
+              aria-label={`Assign pharmacy for order ${req.publicId || req.id}`}
+              value={eligiblePharmacies.some((pharmacy) => pharmacy.id === selectedPharmacyIds[req.id]) ? selectedPharmacyIds[req.id] : ''}
               onChange={(e) => setSelectedPharmacyIds(prev => ({ ...prev, [req.id]: e.target.value }))}
             >
-              <option value="">Select registered partner pharmacy...</option>
-              {pharmacies.filter(p => p.active !== false).map(p => <option key={p.id} value={p.id}>
+              <option value="">Choose a pharmacy</option>
+              {eligiblePharmacies.map(p => <option key={p.id} value={p.id}>
                 {p.name} ({p.area || 'Partner'})
               </option>)}
             </select>
-            <button type="button" className="primary" onClick={() => void assignPharmacy(req.id)}>
-              Assign to Pharmacy
+            <button type="button" className="primary admin-prescription-assign-button" disabled={!eligiblePharmacies.some((pharmacy) => pharmacy.id === selectedPharmacyIds[req.id])} onClick={() => void assignPharmacy(req.id)}>
+              Assign pharmacy <span aria-hidden="true">→</span>
             </button>
           </div>}
 
@@ -1953,8 +2413,35 @@ function PrescriptionManagement({
   </section>;
 }
 
-function FinancialManagement({ request, openOrder }: { request: Request; openOrder: (id: string) => void }) {
+function FinancialManagement({ request, openOrder, navigate, view }: {
+  request: Request;
+  openOrder: (id: string) => void;
+  navigate: (page: string) => void;
+  view: string;
+}) {
+  const sections = [
+    { page: 'Financials', label: 'Overview' },
+    { page: 'Transactions', label: 'Transactions' },
+    { page: 'Pharmacy Settlements', label: 'Pharmacy settlements' },
+    { page: 'Delivery Settlements', label: 'Delivery settlements' },
+    { page: 'Refunds', label: 'Refunds' },
+  ];
+  return <section className="workspace financial-workspace">
+    <nav className="financial-section-tabs" aria-label="Financial sections">
+      {sections.map((section) => <button key={section.page} type="button" className={view === section.page ? 'active' : ''} aria-current={view === section.page ? 'page' : undefined} onClick={() => navigate(section.page)}>{section.label}</button>)}
+    </nav>
+    {view === 'Transactions' ? <TransactionManagement request={request} openOrder={openOrder} />
+      : view === 'Delivery Settlements' ? <DeliverySettlementManagement request={request} />
+        : view === 'Refunds' ? <RefundCancellationManagement request={request} />
+          : <PharmacySettlementManagement request={request} openOrder={openOrder} />}
+  </section>;
+}
+
+function PharmacySettlementManagement({ request, openOrder }: { request: Request; openOrder: (id: string) => void }) {
   const [financials, setFinancials] = useState<any>(null);
+  const [settlementRecords, setSettlementRecords] = useState<any[]>([]);
+  const [settlementReferences, setSettlementReferences] = useState<Record<string, string>>({});
+  const [settlementNotes, setSettlementNotes] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -1963,8 +2450,12 @@ function FinancialManagement({ request, openOrder }: { request: Request; openOrd
     setLoading(true);
     setError('');
     try {
-      const finRes = await request<any>('/admin/financials');
+      const [finRes, settlementRows] = await Promise.all([
+        request<any>('/admin/financials'),
+        request<any[]>('/admin/pharmacy-settlements'),
+      ]);
       setFinancials(finRes);
+      setSettlementRecords(settlementRows);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load financials');
     } finally {
@@ -1974,15 +2465,22 @@ function FinancialManagement({ request, openOrder }: { request: Request; openOrd
 
   useEffect(() => { void loadData(); }, []);
 
-  async function settlePharmacy(orderId: string, partnerPrice: number) {
+  async function settlePharmacy(orderId: string) {
+    const settlementReference = settlementReferences[orderId]?.trim();
+    if (!settlementReference || settlementReference.length < 3) {
+      setError('Enter the bank transfer or payment reference to record this settlement.');
+      return;
+    }
     setError('');
     try {
       await request(`/admin/orders/${orderId}/settle-pharmacy`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ amount: partnerPrice, note: 'Settled via Admin Financial Portal' }),
+        body: JSON.stringify({ settlementReference, notes: settlementNotes[orderId] || undefined }),
       });
-      setNotice(`Settlement recorded for order ${orderId}!`);
+      setNotice(`Pharmacy settlement recorded for order ${orderId}.`);
+      setSettlementReferences((current) => ({ ...current, [orderId]: '' }));
+      setSettlementNotes((current) => ({ ...current, [orderId]: '' }));
       await loadData();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Failed to record pharmacy settlement');
@@ -2003,21 +2501,14 @@ function FinancialManagement({ request, openOrder }: { request: Request; openOrd
   const settlementsList = financials?.orders || [];
 
   return <section className="workspace">
-    <header className="support-section-heading">
-      <span className="eyebrow">PROJECT MONEY OVERVIEW</span>
-      <h2>Money Overview</h2>
-      <p>See order totals, the platform’s earnings before expenses, and pharmacy payments.</p>
-    </header>
-
     {error && <p className="error" role="alert">{error}</p>}
     {notice && <p className="success" role="status">{notice}</p>}
 
-    {/* METRICS ROW */}
     <div className="admin-metrics" style={{ marginBottom: 24 }}>
       <article className="admin-metric green">
-        <div><span>Our Earnings (Before Expenses)</span><i aria-hidden="true" /></div>
+        <div><span>Platform margin</span><i aria-hidden="true" /></div>
         <strong>₹{Number(summary.totalMargin || 0).toFixed(2)}</strong>
-        <small>Amount added to medicine prices; not net profit</small>
+        <small>Before operating costs; not net profit</small>
       </article>
       <article className="admin-metric neutral">
         <div><span>Total Order Value</span><i aria-hidden="true" /></div>
@@ -2036,27 +2527,14 @@ function FinancialManagement({ request, openOrder }: { request: Request; openOrd
       </article>
     </div>
 
-    {/* ORDERS SETTLEMENT AND RECONCILIATION */}
-    <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
-      <h3 style={{ margin: '0 0 8px', fontSize: 16 }}>Order Totals &amp; Pharmacy Payments</h3>
-      <p style={{ margin: '0 0 16px', fontSize: 13, color: '#64748b' }}>Review each order’s amounts and mark pharmacy payments as paid.</p>
+    <section className="financial-panel">
+      <header className="financial-panel-heading"><div><h2>Pharmacy settlements</h2><p>Enter the bank or transfer reference after sending payment. This records the settlement; it does not initiate a transfer.</p></div><button type="button" className="quiet" onClick={() => void loadData()}>Refresh</button></header>
 
       {settlementsList.length === 0 ? (
         <p className="muted empty">No orders requiring settlement found.</p>
       ) : (
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-          <thead>
-            <tr style={{ textAlign: 'left', borderBottom: '2px solid #e2e8f0', color: '#64748b' }}>
-              <th style={{ padding: '8px 10px' }}>Order ID</th>
-              <th style={{ padding: '8px 10px' }}>Pharmacy</th>
-              <th style={{ padding: '8px 10px' }}>Partner Price</th>
-              <th style={{ padding: '8px 10px' }}>Platform Margin</th>
-              <th style={{ padding: '8px 10px' }}>Delivery Fee</th>
-              <th style={{ padding: '8px 10px' }}>Customer Total</th>
-              <th style={{ padding: '8px 10px' }}>Settlement</th>
-              <th style={{ padding: '8px 10px', textAlign: 'right' }}>Action</th>
-            </tr>
-          </thead>
+        <div className="table-wrap financial-table-wrap"><table className="financial-table">
+          <thead><tr><th>Order</th><th>Pharmacy</th><th>Pharmacy due</th><th>Platform margin</th><th>Delivery fee</th><th>Customer total</th><th>Status</th><th>Settlement action</th></tr></thead>
           <tbody>
             {settlementsList.map((ord: any) => {
               const partnerP = Number(ord.partnerPrice || 0);
@@ -2065,46 +2543,175 @@ function FinancialManagement({ request, openOrder }: { request: Request; openOrd
               const totalP = Number(ord.finalTotal || (partnerP + marginP + delivP));
               const isSettled = ord.pharmacySettlementStatus === 'SETTLED';
 
-              return <tr key={ord.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                <td style={{ padding: '12px 10px' }}>
-                  <button type="button" className="text-button" onClick={() => openOrder(ord.id)} style={{ fontWeight: 600 }}>
-                    {ord.publicId || ord.id}
-                  </button>
-                </td>
-                <td style={{ padding: '12px 10px' }}>{ord.pharmacy?.name || 'Assigned Pharmacy'}</td>
-                <td style={{ padding: '12px 10px', fontWeight: 600 }}>₹{partnerP.toFixed(2)}</td>
-                <td style={{ padding: '12px 10px', color: '#166534' }}>₹{marginP.toFixed(2)}</td>
-                <td style={{ padding: '12px 10px' }}>₹{delivP.toFixed(2)}</td>
-                <td style={{ padding: '12px 10px', fontWeight: 700 }}>₹{totalP.toFixed(2)}</td>
-                <td style={{ padding: '12px 10px' }}>
-                  <span style={{
-                    fontSize: 11,
-                    padding: '2px 8px',
-                    borderRadius: 4,
-                    fontWeight: 600,
-                    backgroundColor: isSettled ? '#dcfce7' : '#fef3c7',
-                    color: isSettled ? '#166534' : '#92400e',
-                  }}>
-                    {isSettled ? 'SETTLED' : 'PENDING'}
-                  </span>
-                </td>
-                <td style={{ padding: '12px 10px', textAlign: 'right' }}>
-                  {!isSettled && (
-                    <button
-                      type="button"
-                      className="primary"
-                      style={{ padding: '4px 12px', fontSize: 11.5 }}
-                      onClick={() => void settlePharmacy(ord.id, partnerP)}
-                    >
-                      Settle Pharmacy
-                    </button>
-                  )}
-                </td>
+              return <tr key={ord.id}>
+                <td data-label="Order"><button type="button" className="text-button" onClick={() => openOrder(ord.id)}>{ord.publicId || ord.id}</button></td>
+                <td data-label="Pharmacy">{ord.pharmacy?.name || 'Assigned Pharmacy'}</td>
+                <td data-label="Pharmacy due"><strong>₹{partnerP.toFixed(2)}</strong></td>
+                <td data-label="Platform margin">₹{marginP.toFixed(2)}</td>
+                <td data-label="Delivery fee">₹{delivP.toFixed(2)}</td>
+                <td data-label="Customer total"><strong>₹{totalP.toFixed(2)}</strong></td>
+                <td data-label="Status"><span className={`financial-status ${isSettled ? 'paid' : 'pending'}`}>{isSettled ? 'Settled' : 'Pending'}</span></td>
+                <td data-label="Settlement action">{!isSettled && <div className="financial-settlement-fields">
+                  <input aria-label={`Settlement reference for ${ord.publicId}`} value={settlementReferences[ord.id] || ''} placeholder="Bank / UTR reference" onChange={(event) => setSettlementReferences((current) => ({ ...current, [ord.id]: event.target.value }))} />
+                  <input aria-label={`Settlement notes for ${ord.publicId}`} value={settlementNotes[ord.id] || ''} placeholder="Optional note" onChange={(event) => setSettlementNotes((current) => ({ ...current, [ord.id]: event.target.value }))} />
+                  <button type="button" className="primary" disabled={!settlementReferences[ord.id]?.trim()} onClick={() => void settlePharmacy(ord.id)}>Record payment</button>
+                </div>}</td>
               </tr>;
             })}
           </tbody>
-        </table>
+        </table></div>
       )}
+    </section>
+
+    <section className="financial-panel">
+      <header className="financial-panel-heading"><div><h2>Settlement history</h2><p>Recorded pharmacy payments with their references and timestamps.</p></div></header>
+      {settlementRecords.length ? <div className="table-wrap financial-table-wrap"><table className="financial-table"><thead><tr><th>Order</th><th>Pharmacy</th><th>Amount</th><th>Reference</th><th>Recorded</th><th>Notes</th></tr></thead><tbody>
+        {settlementRecords.map((record) => <tr key={record.id}><td data-label="Order"><button className="text-button" type="button" onClick={() => openOrder(record.order.id)}>{record.order.publicId}</button></td><td data-label="Pharmacy">{record.order.pharmacyAssignments?.[0]?.pharmacy?.name || 'Pharmacy'}</td><td data-label="Amount"><strong>₹{Number(record.amount).toFixed(2)}</strong></td><td data-label="Reference">{record.reference}</td><td data-label="Recorded">{new Date(record.createdAt).toLocaleString()}</td><td data-label="Notes">{record.notes || '—'}</td></tr>)}
+      </tbody></table></div> : <p className="muted empty">No pharmacy settlements have been recorded.</p>}
+    </section>
+  </section>;
+}
+
+function TransactionManagement({ request, openOrder }: { request: Request; openOrder: (id: string) => void }) {
+  const [transactions, setTransactions] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    request<any[]>('/admin/transactions')
+      .then(setTransactions)
+      .catch((cause) => setError(cause instanceof Error ? cause.message : 'Could not load payment records.'))
+      .finally(() => setLoading(false));
+  }, [request]);
+  return <section className="financial-panel">
+    <header className="financial-panel-heading"><div><h2>Customer payment records</h2><p>Latest recorded payment outcome per order. This is not a gateway-level attempt ledger.</p></div><span className="financial-history-note">Up to 250 recent orders</span></header>
+    {error && <p className="error" role="alert">{error}</p>}
+    {loading ? <p className="muted empty">Loading payment records…</p> : transactions.length ? <div className="table-wrap financial-table-wrap"><table className="financial-table">
+      <thead><tr><th>Order</th><th>Customer</th><th>Payment status</th><th>Method</th><th>Amount</th><th>Payment reference</th><th>Recorded</th></tr></thead>
+      <tbody>{transactions.map((transaction) => {
+        const event = transaction.statusHistory?.[0];
+        return <tr key={transaction.id}>
+          <td data-label="Order"><button type="button" className="text-button" onClick={() => openOrder(transaction.id)}>{transaction.publicId}</button></td>
+          <td data-label="Customer">{transaction.customer?.name || transaction.customer?.phone || 'Customer'}</td>
+          <td data-label="Payment status"><span className={`financial-status ${transaction.paymentStatus === 'PAID' ? 'paid' : transaction.paymentStatus === 'FAILED' ? 'failed' : 'pending'}`}>{transaction.paymentStatus || 'Unknown'}</span></td>
+          <td data-label="Method">{transaction.paymentMethod || '—'}</td>
+          <td data-label="Amount"><strong>₹{Number(transaction.finalTotal || 0).toFixed(2)}</strong></td>
+          <td data-label="Payment reference">{transaction.paymentRef || '—'}</td>
+          <td data-label="Recorded">{event ? new Date(event.createdAt).toLocaleString() : new Date(transaction.updatedAt).toLocaleString()}</td>
+        </tr>;
+      })}</tbody>
+    </table></div> : <p className="muted empty">No payment records found.</p>}
+  </section>;
+}
+
+function DeliverySettlementManagement({ request }: { request: Request }) {
+  const [payouts, setPayouts] = useState<any[]>([]);
+  const [partners, setPartners] = useState<any[]>([]);
+  const [pendingEarnings, setPendingEarnings] = useState<any[]>([]);
+  const [partnerId, setPartnerId] = useState('');
+  const [notes, setNotes] = useState('');
+  const [references, setReferences] = useState<Record<string, string>>({});
+  const [failureReasons, setFailureReasons] = useState<Record<string, string>>({});
+  const [busyId, setBusyId] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  async function load() {
+    setLoading(true);
+    setError('');
+    try {
+      const [payoutRows, partnerRows, earningRows] = await Promise.all([
+        request<any[]>('/admin/payouts'),
+        request<any[]>('/admin/delivery-partners'),
+        request<any[]>('/admin/earnings/pending'),
+      ]);
+      setPayouts(payoutRows);
+      setPartners(partnerRows);
+      setPendingEarnings(earningRows);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not load delivery settlements.');
+    } finally {
+      setLoading(false);
+    }
+  }
+  useEffect(() => { void load(); }, [request]);
+
+  async function createPayout() {
+    if (!partnerId) {
+      setError('Choose a delivery partner with pending earnings.');
+      return;
+    }
+    setBusyId('create');
+    setError('');
+    setNotice('');
+    try {
+      const payout = await request<any>('/admin/payouts', { method: 'POST', body: JSON.stringify({ partnerId, notes }) });
+      setNotice(`Payout batch ${payout.payoutReference} created for ${partnerId}. No transfer was initiated.`);
+      setNotes('');
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not create payout batch.');
+    } finally {
+      setBusyId('');
+    }
+  }
+
+  async function updatePayout(id: string, action: 'process' | 'settle' | 'fail') {
+    const body = action === 'settle'
+      ? { settlementReference: references[id]?.trim() }
+      : action === 'fail' ? { reason: failureReasons[id]?.trim() } : {};
+    if (action === 'settle' && (!body.settlementReference || body.settlementReference.length < 3)) {
+      setError('Enter the bank transfer reference before marking this payout paid.');
+      return;
+    }
+    if (action === 'fail' && (!body.reason || body.reason.length < 3)) {
+      setError('Enter a reason before marking this payout failed.');
+      return;
+    }
+    setBusyId(id);
+    setError('');
+    setNotice('');
+    try {
+      await request(`/admin/payouts/${id}/${action}`, { method: 'POST', body: JSON.stringify(body) });
+      setNotice(action === 'settle' ? 'Delivery payout recorded as paid.' : action === 'process' ? 'Payout marked as processing.' : 'Payout marked as failed.');
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not update payout.');
+    } finally {
+      setBusyId('');
+    }
+  }
+
+  const availablePartners = pendingEarnings.filter((row) => row.partner);
+  return <section className="financial-panel">
+    <header className="financial-panel-heading"><div><h2>Delivery partner payouts</h2><p>Create a batch from pending delivery earnings, then record its transfer reference after paying manually.</p></div><button type="button" className="quiet" onClick={() => void load()}>Refresh</button></header>
+    {error && <p className="error" role="alert">{error}</p>}
+    {notice && <p className="success" role="status">{notice}</p>}
+    <div className="financial-payout-create">
+      <label>Partner with pending earnings<select className="admin-input" value={partnerId} onChange={(event) => setPartnerId(event.target.value)}><option value="">Select delivery partner</option>{availablePartners.map((row) => <option key={row.partner.id} value={row.partner.id}>{row.partner.name} · ₹{Number(row.amount).toFixed(2)} ({row.earningsCount} deliveries)</option>)}</select></label>
+      <label>Batch note <input className="admin-input" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Optional payout period or note" /></label>
+      <button type="button" className="primary" disabled={!partnerId || busyId === 'create'} onClick={() => void createPayout()}>{busyId === 'create' ? 'Creating…' : 'Create payout batch'}</button>
     </div>
+    <p className="financial-history-note">Creating a batch reserves pending earnings. It does not send money; record the actual transfer reference when completed.</p>
+    {loading ? <p className="muted empty">Loading payouts…</p> : payouts.length ? <div className="table-wrap financial-table-wrap"><table className="financial-table">
+      <thead><tr><th>Payout</th><th>Partner</th><th>Amount</th><th>Status</th><th>Reference</th><th>Created</th><th>Actions</th></tr></thead>
+      <tbody>{payouts.map((payout) => <tr key={payout.id}>
+        <td data-label="Payout">{payout.payoutReference}<small className="financial-cell-note">{payout._count?.earnings || 0} delivery earnings</small></td>
+        <td data-label="Partner">{payout.partner?.name || 'Delivery partner'}<small className="financial-cell-note">{payout.partner?.phone || ''}</small></td>
+        <td data-label="Amount"><strong>₹{Number(payout.amount).toFixed(2)}</strong></td>
+        <td data-label="Status"><span className={`financial-status ${payout.status === 'PAID' ? 'paid' : payout.status === 'FAILED' ? 'failed' : 'pending'}`}>{payout.status}</span></td>
+        <td data-label="Reference">{payout.settlementReference || payout.failureReason || '—'}</td>
+        <td data-label="Created">{new Date(payout.createdAt).toLocaleDateString()}</td>
+        <td data-label="Actions"><div className="financial-payout-actions">
+          {!['PAID','FAILED'].includes(payout.status) && <>
+            {payout.status !== 'PROCESSING' && <button type="button" disabled={busyId === payout.id} onClick={() => void updatePayout(payout.id, 'process')}>Mark processing</button>}
+            <input aria-label={`Transfer reference for ${payout.payoutReference}`} placeholder="Bank / UTR reference" value={references[payout.id] || ''} onChange={(event) => setReferences((current) => ({ ...current, [payout.id]: event.target.value }))} />
+            <button type="button" className="primary" disabled={busyId === payout.id || !references[payout.id]?.trim()} onClick={() => void updatePayout(payout.id, 'settle')}>Record paid</button>
+            <input aria-label={`Failure reason for ${payout.payoutReference}`} placeholder="Failure reason" value={failureReasons[payout.id] || ''} onChange={(event) => setFailureReasons((current) => ({ ...current, [payout.id]: event.target.value }))} />
+            <button type="button" disabled={busyId === payout.id || !failureReasons[payout.id]?.trim()} onClick={() => void updatePayout(payout.id, 'fail')}>Mark failed</button>
+          </>}
+        </div></td>
+      </tr>)}</tbody>
+    </table></div> : <p className="muted empty">No delivery payouts have been created.</p>}
   </section>;
 }

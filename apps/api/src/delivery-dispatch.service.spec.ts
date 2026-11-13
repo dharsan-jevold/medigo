@@ -10,13 +10,14 @@ describe('automatic delivery dispatch', () => {
       id: 'order-1',
       publicId: 'MG-1',
       status: 'READY',
-      address: { area: 'Adyar' },
+      address: { area: 'Adyar', city: 'Chennai', postalCode: '600020' },
       deliveryAssignments: [],
     };
     const partner = { id: 'partner-1', name: 'Nearby Driver' };
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([]),
       order: { findUnique: jest.fn().mockResolvedValue(order) },
+      serviceArea: { findMany: jest.fn().mockResolvedValue([{ id: 'area-1' }]) },
       deliveryAssignment: {
         create: jest.fn().mockResolvedValue({}),
         findFirst: jest.fn()
@@ -45,6 +46,7 @@ describe('automatic delivery dispatch', () => {
     expect(tx.deliveryPartner.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({
         available: true,
+        serviceAreas: { some: { serviceAreaId: { in: ['area-1'] } } },
       }),
     }));
     expect(tx.deliveryAssignment.create).toHaveBeenCalledWith({
@@ -58,12 +60,32 @@ describe('automatic delivery dispatch', () => {
     );
   });
 
+  it('uses the saved postal code even when the address locality is empty', async () => {
+    const { service, tx } = makeService({
+      order: {
+        id: 'order-1',
+        publicId: 'MG-1',
+        status: 'READY',
+        address: { city: 'Chennai', postalCode: '600020' },
+        deliveryAssignments: [],
+      },
+    });
+
+    await service.broadcastOrderOffers('order-1');
+
+    expect(tx.serviceArea.findMany).toHaveBeenCalledWith({
+      where: { active: true, postalCode: '600020' },
+      select: { id: true },
+    });
+    expect(tx.deliveryAssignment.create).toHaveBeenCalled();
+  });
+
   it.each(['APPROVED', 'PREPARING'])('does not offer an order before the pharmacy marks it ready (%s)', async (status) => {
     const { service, tx, pushNotifications } = makeService({ order: {
       id: 'order-1',
       publicId: 'MG-1',
       status,
-      address: { area: 'Adyar' },
+      address: { area: 'Adyar', city: 'Chennai', postalCode: '600020' },
       deliveryAssignments: [],
     } });
 
@@ -105,7 +127,7 @@ describe('automatic delivery dispatch', () => {
         id: 'order-1',
         publicId: 'MG-1',
         status: 'READY',
-        address: { area: 'Adyar' },
+        address: { area: 'Adyar', city: 'Chennai', postalCode: '600020' },
         deliveryAssignments: [{
           id: 'assignment-1',
           partnerId: 'partner-1',

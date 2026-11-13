@@ -11,11 +11,11 @@ This review examined the application API, mobile configuration, and auth flow fo
 
 | # | Severity | File | Lines | Vulnerability | Confidence |
 |---|----------|------|-------|---------------|------------|
-| 1 | 🔴 CRITICAL | apps/api/src/app.controller.ts | 2237-2255, 2504-2525 | Customer can self-mark an order as paid without provider verification, enabling fraud and improper order progression | 10/10 |
-| 2 | 🟠 HIGH | apps/api/src/app.controller.ts | 1874-1876, 2752-2755 | Delivery access checks allow expired or withdrawn offers to remain valid, exposing order addresses and details to unauthorized partners | 9/10 |
-| 3 | 🟡 MEDIUM | apps/api/src/app.controller.ts | 648, 668-675; apps/api/src/auth.ts | Password reset does not invalidate prior JWTs, leaving old admin sessions usable after password recovery | 8/10 |
-| 4 | 🟡 MEDIUM | apps/mobile/customer/plugins/withApiNetworkSecurity.js | 17, 45-48 | Android builds permit cleartext HTTP traffic for the API host, exposing bearer tokens and order data in transit | 8/10 |
-| 5 | 🟡 MEDIUM | apps/mobile/delivery/plugins/withApiNetworkSecurity.js | 17, 45-48 | Android builds permit cleartext HTTP traffic for the API host, exposing bearer tokens and order data in transit | 8/10 |
+| 1 | CRITICAL | apps/api/src/app.controller.ts | 2237-2255, 2504-2525 | Customer can self-mark an order as paid without provider verification, enabling fraud and improper order progression | 10/10 |
+| 2 | HIGH | apps/api/src/app.controller.ts | 1874-1876, 2752-2755 | Delivery access checks allow expired or withdrawn offers to remain valid, exposing order addresses and details to unauthorized partners | 9/10 |
+| 3 | MEDIUM | apps/api/src/app.controller.ts | 648, 668-675; apps/api/src/auth.ts | Password reset does not invalidate prior JWTs, leaving old admin sessions usable after password recovery | 8/10 |
+| 4 | MEDIUM | apps/mobile/customer/plugins/withApiNetworkSecurity.js | 17, 45-48 | Android builds permit cleartext HTTP traffic for the API host, exposing bearer tokens and order data in transit | 8/10 |
+| 5 | MEDIUM | apps/mobile/delivery/plugins/withApiNetworkSecurity.js | 17, 45-48 | Android builds permit cleartext HTTP traffic for the API host, exposing bearer tokens and order data in transit | 8/10 |
 
 ## Detailed notes
 

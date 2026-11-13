@@ -398,13 +398,13 @@ export function CheckCircle2({ size = 18, color = '#146C43' }: IconProps) {
         justifyContent: 'center',
       }}
     >
-      <Text style={{ fontSize: s * 0.6, fontWeight: '900', color, lineHeight: s * 0.6 }}>✓</Text>
+      <View style={{ width: s * 0.42, height: s * 0.22, borderLeftWidth: 1.8, borderBottomWidth: 1.8, borderColor: color, transform: [{ rotate: '-45deg' }], marginTop: -s * 0.06 }} />
     </View>
   );
 }
 
 export function Check({ size = 18, color = '#146C43' }: IconProps) {
-  return <Text style={{ fontSize: size * 0.85, fontWeight: '900', color, lineHeight: size }}>✓</Text>;
+  return <View style={{ width: size * 0.52, height: size * 0.28, borderLeftWidth: 2, borderBottomWidth: 2, borderColor: color, transform: [{ rotate: '-45deg' }], marginTop: -size * 0.08 }} />;
 }
 
 export function Truck({ size = 18, color = '#146C43' }: IconProps) {
@@ -456,7 +456,10 @@ export function Clock({ size = 18, color = '#66716B' }: IconProps) {
 }
 
 export function ArrowRight({ size = 16, color = '#146C43' }: IconProps) {
-  return <Text style={{ fontSize: size, fontWeight: '700', color, lineHeight: size }}>→</Text>;
+  return <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: size * 0.62, height: 1.8, backgroundColor: color, borderRadius: 1 }} />
+    <View style={{ position: 'absolute', right: size * 0.1, width: size * 0.42, height: size * 0.42, borderTopWidth: 1.8, borderRightWidth: 1.8, borderColor: color, transform: [{ rotate: '45deg' }] }} />
+  </View>;
 }
 
 export function ChevronRight({ size = 16, color = '#66716B' }: IconProps) {
@@ -476,7 +479,10 @@ export function Minus({ size = 16, color = '#146C43' }: IconProps) {
 }
 
 export function X({ size = 16, color = '#66716B' }: IconProps) {
-  return <Text style={{ fontSize: size, fontWeight: '800', color, lineHeight: size }}>✕</Text>;
+  return <View style={{ width: size * 0.65, height: size * 0.65, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: size * 0.85, height: 2, backgroundColor: color, transform: [{ rotate: '45deg' }] }} />
+    <View style={{ position: 'absolute', width: size * 0.85, height: 2, backgroundColor: color, transform: [{ rotate: '-45deg' }] }} />
+  </View>;
 }
 
 export function ShieldCheck({ size = 18, color = '#146C43' }: IconProps) {
@@ -497,14 +503,19 @@ export function ShieldCheck({ size = 18, color = '#146C43' }: IconProps) {
           justifyContent: 'center',
         }}
       >
-        <Text style={{ fontSize: s * 0.5, fontWeight: '900', color, lineHeight: s * 0.55 }}>✓</Text>
+        <View style={{ width: s * 0.32, height: s * 0.16, borderLeftWidth: 1.5, borderBottomWidth: 1.5, borderColor: color, transform: [{ rotate: '-45deg' }], marginTop: -s * 0.04 }} />
       </View>
     </View>
   );
 }
 
 export function Phone({ size = 18, color = '#146C43' }: IconProps) {
-  return <Text style={{ fontSize: size * 0.85, color, lineHeight: size }}>📞</Text>;
+  const s = size;
+  return <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: s * 0.34, height: s * 0.82, borderWidth: 1.7, borderColor: color, borderRadius: s * 0.08, transform: [{ rotate: '-35deg' }] }} />
+    <View style={{ position: 'absolute', width: s * 0.14, height: s * 0.14, borderRadius: s * 0.07, backgroundColor: color, top: s * 0.28, left: s * 0.24 }} />
+    <View style={{ position: 'absolute', width: s * 0.14, height: s * 0.14, borderRadius: s * 0.07, backgroundColor: color, bottom: s * 0.27, right: s * 0.24 }} />
+  </View>;
 }
 
 export function RotateCcw({ size = 16, color = '#146C43' }: IconProps) {
@@ -604,7 +615,10 @@ export function Activity({ size = 18, color = '#146C43' }: IconProps) {
 
 export function Heart({ size = 18, color = '#146C43' }: IconProps) {
   const s = size;
-  return <Text style={{ fontSize: s * 0.8, color, lineHeight: s }}>♥</Text>;
+  return <View style={{ width: s * 0.8, height: s * 0.8, transform: [{ rotate: '45deg' }] }}>
+    <View style={{ position: 'absolute', width: s * 0.5, height: s * 0.5, backgroundColor: color, borderTopLeftRadius: s * 0.3, top: s * 0.3, left: 0 }} />
+    <View style={{ position: 'absolute', width: s * 0.5, height: s * 0.5, backgroundColor: color, borderTopLeftRadius: s * 0.3, top: 0, left: s * 0.3 }} />
+  </View>;
 }
 
 export function Bandage({ size = 18, color = '#146C43' }: IconProps) {
@@ -631,7 +645,11 @@ export function Bandage({ size = 18, color = '#146C43' }: IconProps) {
 
 export function Sparkles({ size = 18, color = '#146C43' }: IconProps) {
   const s = size;
-  return <Text style={{ fontSize: s * 0.85, color, lineHeight: s }}>✦</Text>;
+  return <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: 2, height: s * 0.85, backgroundColor: color, borderRadius: 1 }} />
+    <View style={{ position: 'absolute', width: s * 0.85, height: 2, backgroundColor: color, borderRadius: 1 }} />
+    <View style={{ position: 'absolute', width: s * 0.28, height: s * 0.28, borderWidth: 1.4, borderColor: color, transform: [{ rotate: '45deg' }], top: 0, right: 0 }} />
+  </View>;
 }
 
 export function Eye({ size = 18, color = '#66716B' }: IconProps) {
@@ -689,9 +707,40 @@ export function Navigation({ size = 18, color = '#146C43' }: IconProps) {
   const s = size;
   return (
     <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ fontSize: s * 0.8, color, fontWeight: '900' }}>➤</Text>
+      <View style={{ width: s * 0.68, height: s * 0.68, backgroundColor: color, transform: [{ rotate: '45deg' }], alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: s * 0.25, height: s * 0.25, backgroundColor: '#FFFFFF', transform: [{ rotate: '0deg' }] }} />
+      </View>
     </View>
   );
+}
+
+export function PawPrint({ size = 18, color = '#146C43' }: IconProps) {
+  const s = size;
+  return <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ position: 'absolute', width: s * 0.55, height: s * 0.38, borderRadius: s * 0.3, backgroundColor: color, bottom: s * 0.08 }} />
+    <View style={{ position: 'absolute', width: s * 0.2, height: s * 0.26, borderRadius: s * 0.1, backgroundColor: color, top: s * 0.08, left: s * 0.08, transform: [{ rotate: '-25deg' }] }} />
+    <View style={{ position: 'absolute', width: s * 0.2, height: s * 0.26, borderRadius: s * 0.1, backgroundColor: color, top: 0 }} />
+    <View style={{ position: 'absolute', width: s * 0.2, height: s * 0.26, borderRadius: s * 0.1, backgroundColor: color, top: 0, right: s * 0.04 }} />
+    <View style={{ position: 'absolute', width: s * 0.2, height: s * 0.26, borderRadius: s * 0.1, backgroundColor: color, top: s * 0.08, right: 0, transform: [{ rotate: '25deg' }] }} />
+  </View>;
+}
+
+export function Star({ size = 18, color = '#146C43' }: IconProps) {
+  const s = size;
+  return <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: s * 0.62, height: s * 0.62, backgroundColor: color, transform: [{ rotate: '45deg' }] }} />
+    <View style={{ position: 'absolute', width: s * 0.18, height: s * 0.9, backgroundColor: color, borderRadius: s * 0.1 }} />
+    <View style={{ position: 'absolute', width: s * 0.9, height: s * 0.18, backgroundColor: color, borderRadius: s * 0.1 }} />
+  </View>;
+}
+
+export function BellOff({ size = 18, color = '#146C43' }: IconProps) {
+  const s = size;
+  return <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: s * 0.62, height: s * 0.58, borderWidth: 1.6, borderColor: color, borderTopLeftRadius: s * 0.3, borderTopRightRadius: s * 0.3, borderBottomLeftRadius: 2, borderBottomRightRadius: 2 }} />
+    <View style={{ position: 'absolute', width: s * 0.9, height: 1.7, backgroundColor: color, transform: [{ rotate: '-45deg' }] }} />
+    <View style={{ position: 'absolute', bottom: s * 0.1, width: s * 0.18, height: s * 0.18, borderRadius: s * 0.1, backgroundColor: color }} />
+  </View>;
 }
 
 export function Trash2({ size = 18, color = '#DC2626' }: IconProps) {
@@ -738,4 +787,3 @@ export function Mail({ size = 18, color = '#146C43' }: IconProps) {
     </View>
   );
 }
-

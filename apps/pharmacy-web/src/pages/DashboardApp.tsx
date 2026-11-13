@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom';
 import AdminOperations from './AdminOperations';
+import { InlineIcon } from '../components/InlineIcon';
 import {
   formatOrderStatus,
   formatPharmacyStatusBadge,
@@ -99,16 +100,48 @@ function pageSlug(page: string) {
 
 function pharmacyNavIcon(page: string) {
   if (page === 'Dashboard') {
-    return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>;
+    return (
+      <svg viewBox="0 0 24 24" fill="currentColor" width="19" height="19" aria-hidden="true">
+        <rect x="3" y="3" width="8" height="8" rx="2.5" />
+        <rect x="13" y="3" width="8" height="8" rx="2.5" fillOpacity="0.5" />
+        <rect x="3" y="13" width="8" height="8" rx="2.5" />
+        <rect x="13" y="13" width="8" height="8" rx="2.5" />
+      </svg>
+    );
   }
   if (page === 'Orders' || page === 'Prescription Requests') {
-    return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" width="18" height="18" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>;
+    return (
+      <svg viewBox="0 0 24 24" fill="currentColor" width="19" height="19" aria-hidden="true">
+        <path
+          fillRule="evenodd"
+          clipRule="evenodd"
+          d="M6 2.5h7.75v4.75A1.5 1.5 0 0 0 15.25 8.75h4.25V20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4.5a2 2 0 0 1 2-2Zm1.75 8.75a.75.75 0 0 0 0 1.5h4.5a.75.75 0 0 0 0-1.5h-4.5Zm0 3.25a.75.75 0 0 0 0 1.5h8.5a.75.75 0 0 0 0-1.5h-8.5Zm0 3.25a.75.75 0 0 0 0 1.5h8.5a.75.75 0 0 0 0-1.5h-8.5Z"
+        />
+        <path d="M14.75 2.75 19.25 7.25H15.5a.75.75 0 0 1-.75-.75V2.75Z" fillOpacity="0.5" />
+      </svg>
+    );
   }
   if (page === 'Reports & Analytics') {
-    return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>;
+    return (
+      <svg viewBox="0 0 24 24" fill="currentColor" width="19" height="19" aria-hidden="true">
+        <rect x="3" y="11.5" width="4.5" height="7" rx="1.75" fillOpacity="0.5" />
+        <rect x="9.75" y="3.5" width="4.5" height="15" rx="1.75" />
+        <rect x="16.5" y="7.5" width="4.5" height="11" rx="1.75" />
+        <rect x="2.5" y="19.75" width="19" height="1.75" rx="0.875" fillOpacity="0.5" />
+      </svg>
+    );
   }
   if (page === 'Settings & User Roles') {
-    return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>;
+    return (
+      <svg viewBox="0 0 24 24" fill="currentColor" width="19" height="19" aria-hidden="true">
+        <path
+          fillRule="evenodd"
+          clipRule="evenodd"
+          d="M18.68,10.26 L20.86,10.43 Q21.60,10.60 21.65,10.98 L21.65,13.02 Q21.60,13.40 20.86,13.57 L18.68,13.74 Q18.25,14.59 17.95,15.49 L19.37,17.16 Q19.78,17.80 19.54,18.10 L18.10,19.54 Q17.80,19.78 17.16,19.37 L15.49,17.95 Q14.59,18.25 13.74,18.68 L13.57,20.86 Q13.40,21.60 13.02,21.65 L10.98,21.65 Q10.60,21.60 10.43,20.86 L10.26,18.68 Q9.41,18.25 8.51,17.95 L6.84,19.37 Q6.20,19.78 5.90,19.54 L4.46,18.10 Q4.22,17.80 4.63,17.16 L6.05,15.49 Q5.75,14.59 5.32,13.74 L3.14,13.57 Q2.40,13.40 2.35,13.02 L2.35,10.98 Q2.40,10.60 3.14,10.43 L5.32,10.26 Q5.75,9.41 6.05,8.51 L4.63,6.84 Q4.22,6.20 4.46,5.90 L5.90,4.46 Q6.20,4.22 6.84,4.63 L8.51,6.05 Q9.41,5.75 10.26,5.32 L10.43,3.14 Q10.60,2.40 10.98,2.35 L13.02,2.35 Q13.40,2.40 13.57,3.14 L13.74,5.32 Q14.59,5.75 15.49,6.05 L17.16,4.63 Q17.80,4.22 18.10,4.46 L19.54,5.90 Q19.78,6.20 19.37,6.84 L17.95,8.51 Q18.37,9.36 18.68,10.26 Z M12,8.4 A3.6,3.6 0 1,0 12,15.6 A3.6,3.6 0 1,0 12,8.4 Z"
+        />
+        <circle cx="12" cy="12" r="1.75" fillOpacity="0.5" />
+      </svg>
+    );
   }
   return <span aria-hidden="true">•</span>;
 }
@@ -398,6 +431,14 @@ function DashboardApp({ application }: { application: Role }) {
       return next;
     });
   }
+
+  useEffect(() => {
+    const isDarkActive = application === 'PHARMACY' && Boolean(session) && pharmacyDarkMode;
+    document.documentElement.classList.toggle('pharmacy-dark-root', isDarkActive);
+    return () => {
+      document.documentElement.classList.remove('pharmacy-dark-root');
+    };
+  }, [application, session, pharmacyDarkMode]);
 
   useEffect(() => {
     const nextPage = pageFromLocation(application, location.pathname, location.search, location.hash);
@@ -1165,7 +1206,7 @@ function DashboardApp({ application }: { application: Role }) {
         <div className="pharmacy-nav-list">
           <button
             type="button"
-            className={page === 'Dashboard' ? 'nav active' : 'nav'}
+            className={`nav nav-dashboard ${page === 'Dashboard' ? 'active' : ''}`}
             aria-label="Dashboard"
             title="Dashboard"
             onClick={() => navigateToPage('Dashboard')}
@@ -1176,7 +1217,7 @@ function DashboardApp({ application }: { application: Role }) {
 
           <button
             type="button"
-            className={`nav ${['Prescription Requests', 'Orders', ...pharmacyOrderSubPages].includes(page) ? 'active' : ''}`}
+            className={`nav nav-requests ${['Prescription Requests', 'Orders', ...pharmacyOrderSubPages].includes(page) ? 'active' : ''}`}
             aria-label="Prescription Requests"
             title="Prescription Requests"
             onClick={() => navigateToPage('Prescription Requests')}
@@ -1190,10 +1231,13 @@ function DashboardApp({ application }: { application: Role }) {
             )}
           </button>
 
-          {['Reports & Analytics', 'Settings & User Roles'].map((item) => (
+          {[
+            { item: 'Reports & Analytics', cls: 'nav-analytics' },
+            { item: 'Settings & User Roles', cls: 'nav-settings' },
+          ].map(({ item, cls }) => (
             <button
               type="button"
-              className={page === item ? 'nav active' : 'nav'}
+              className={`nav ${cls} ${page === item ? 'active' : ''}`}
               key={item}
               aria-label={item}
               title={item}
@@ -1245,18 +1289,44 @@ function DashboardApp({ application }: { application: Role }) {
             </>}
           </nav>
         ) : (
-          <div className="pharmacy-topbar-left">
-            <div className="pharmacy-topbar-breadcrumbs">
-              <span className="pharmacy-breadcrumb-root">Workspace</span>
-              <span className="pharmacy-breadcrumb-sep">›</span>
-              <span className="pharmacy-breadcrumb-active">{dashboardData?.pharmacy?.name || 'Pharmacy Workspace'}</span>
-            </div>
-            <span className="pharmacy-live-pill">
-              <span className="live-dot" /> Live Operations
-            </span>
-          </div>
+          <nav className="pharmacy-breadcrumb" aria-label="Breadcrumb">
+            <button type="button" className="breadcrumb-link" onClick={() => navigateToPage('Dashboard')}>Workspace</button>
+            <span className="breadcrumb-separator" aria-hidden="true">›</span>
+            {selected ? <>
+              {orderOriginPage !== 'Dashboard' && <>
+                <button type="button" className="breadcrumb-link" onClick={() => handleBack(orderOriginPage)}>{orderOriginPage}</button>
+                <span className="breadcrumb-separator" aria-hidden="true">›</span>
+              </>}
+              <span className="breadcrumb-current" aria-current="page">Order {selected.publicId}</span>
+            </> : pharmacyOrderSubPages.includes(page) ? <>
+              <button type="button" className="breadcrumb-link" onClick={() => navigateToPage('Prescription Requests')}>Prescription Requests</button>
+              <span className="breadcrumb-separator" aria-hidden="true">›</span>
+              <span className="breadcrumb-current" aria-current="page">{page}</span>
+            </> : <span className="breadcrumb-current" aria-current="page">{page}</span>}
+          </nav>
         )}
         <div className="topbar-actions">
+          {application === 'PHARMACY' && (
+            <button
+              type="button"
+              className="pharmacy-theme-toggle"
+              aria-label={`Switch to ${pharmacyDarkMode ? 'light' : 'dark'} mode`}
+              aria-pressed={pharmacyDarkMode}
+              title={`Switch to ${pharmacyDarkMode ? 'light' : 'dark'} mode`}
+              onClick={togglePharmacyTheme}
+            >
+              {pharmacyDarkMode ? (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z" />
+                </svg>
+              )}
+            </button>
+          )}
           {application === 'PHARMACY' && (
             <div className="notification-menu" ref={pharmacyNotificationMenuRef}>
               <button
@@ -1354,23 +1424,6 @@ function DashboardApp({ application }: { application: Role }) {
         </div>
       </header>
       <section className={'content' + (application === 'ADMIN' && page === 'Dashboard' && !selected ? ' admin-dashboard-content' : application === 'PHARMACY' ? ' pharmacy-main-content' : '')}>
-        {application === 'PHARMACY' && (
-          <nav className="pharmacy-breadcrumb" aria-label="Breadcrumb">
-            <button type="button" className="breadcrumb-link" onClick={() => navigateToPage('Dashboard')}>Workspace</button>
-            <span className="breadcrumb-separator" aria-hidden="true">›</span>
-            {selected ? <>
-              {orderOriginPage !== 'Dashboard' && <>
-                <button type="button" className="breadcrumb-link" onClick={() => handleBack(orderOriginPage)}>{orderOriginPage}</button>
-                <span className="breadcrumb-separator" aria-hidden="true">›</span>
-              </>}
-              <span className="breadcrumb-current" aria-current="page">Order {selected.publicId}</span>
-            </> : pharmacyOrderSubPages.includes(page) ? <>
-              <button type="button" className="breadcrumb-link" onClick={() => navigateToPage('Prescription Requests')}>Prescription Requests</button>
-              <span className="breadcrumb-separator" aria-hidden="true">›</span>
-              <span className="breadcrumb-current" aria-current="page">{page}</span>
-            </> : <span className="breadcrumb-current" aria-current="page">{page}</span>}
-          </nav>
-        )}
         {application === 'ADMIN' && page !== 'Dashboard' && <p className="eyebrow">{page.toUpperCase()}</p>}
         {application === 'ADMIN' && page !== 'Dashboard' && <h1>{selected ? 'Order ' + selected.publicId : page}</h1>}
         {!selected && application === 'ADMIN' && page === 'Dashboard' && <p className="page-subtitle">Order activity and operational priorities at a glance.</p>}
@@ -1975,7 +2028,7 @@ function PharmacyOrdersPage({
             <header>
               <div>
                 <strong>{rxPreview.name}</strong>
-                <span style={{ marginLeft: 8, fontSize: 12, color: '#64748B' }}>Order {rxPreview.publicId}</span>
+                <span className="prescription-viewer-subid">Order {rxPreview.publicId}</span>
               </div>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 <button
@@ -2861,31 +2914,31 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
   }
 
   return (
-    <form className="pharmacy-single-estimate-card" onSubmit={handleSubmit} style={{ background: '#ffffff', border: '1.5px solid #cbd5e1', borderRadius: 12, padding: 22, marginTop: 20, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
-      <div className="estimate-header-block" style={{ marginBottom: 16 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+    <form className="pharmacy-single-estimate-card" onSubmit={handleSubmit}>
+      <div className="estimate-header-block">
+        <div className="estimate-header-top">
           <div>
-            <h3 style={{ margin: 0, fontSize: 16.5, fontWeight: 700, color: '#0f172a' }}>Medicine Quotation Form</h3>
-            <p className="estimate-sub-text" style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>
+            <h3 className="estimate-header-title">Medicine Quotation Form</h3>
+            <p className="estimate-sub-text">
               Enter medicine names, confirmed supply quantities, and unit prices. This quotation will be sent directly to MediGo Admin.
             </p>
           </div>
-          <span style={{ fontSize: 12, background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe', padding: '4px 10px', borderRadius: 6, fontWeight: 600 }}>
+          <span className="estimate-review-badge">
             Admin Review Required
           </span>
         </div>
       </div>
 
       {/* Dynamic Medicine Rows Table */}
-      <div style={{ overflowX: 'auto', marginBottom: 16 }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+      <div className="estimate-table-wrap">
+        <table className="estimate-table">
           <thead>
-            <tr style={{ background: '#f8fafc', borderBottom: '1.5px solid #cbd5e1', color: '#475569', textAlign: 'left' }}>
-              <th style={{ padding: '10px 12px', width: '42%' }}>Medicine Name</th>
-              <th style={{ padding: '10px 12px', width: '18%', textAlign: 'center' }}>Quantity</th>
-              <th style={{ padding: '10px 12px', width: '20%', textAlign: 'right' }}>Unit Price (₹)</th>
-              <th style={{ padding: '10px 12px', width: '20%', textAlign: 'right' }}>Total Price (₹)</th>
-              <th style={{ padding: '10px 8px', width: '40px', textAlign: 'center' }}></th>
+            <tr>
+              <th style={{ width: '42%' }}>Medicine Name</th>
+              <th style={{ width: '18%', textAlign: 'center' }}>Quantity</th>
+              <th style={{ width: '20%', textAlign: 'right' }}>Unit Price (₹)</th>
+              <th style={{ width: '20%', textAlign: 'right' }}>Total Price (₹)</th>
+              <th style={{ width: '40px', textAlign: 'center' }}></th>
             </tr>
           </thead>
           <tbody>
@@ -2895,52 +2948,49 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
               const rowTotal = (qty * unitPrice).toFixed(2);
 
               return (
-                <tr key={row.id} style={{ borderBottom: '1px solid #e2e8f0' }}>
-                  <td style={{ padding: '10px 12px' }}>
+                <tr key={row.id}>
+                  <td>
                     <input
                       type="text"
-                      className="admin-input"
+                      className="admin-input estimate-cell-input"
                       placeholder="e.g. Paracetamol 500mg, Cough Syrup..."
-                      style={{ width: '100%', height: 36, fontSize: 13, padding: '4px 10px', borderRadius: 6, border: '1px solid #cbd5e1' }}
                       value={row.name}
                       onChange={(e) => updateRow(index, 'name', e.target.value)}
                       required
                     />
                   </td>
-                  <td style={{ padding: '10px 12px', textAlign: 'center' }}>
+                  <td style={{ textAlign: 'center' }}>
                     <input
                       type="number"
-                      className="admin-input"
+                      className="admin-input estimate-cell-input estimate-qty-input"
                       min="1"
                       step="1"
                       placeholder="Qty"
-                      style={{ width: 85, height: 36, fontSize: 13, padding: '4px 8px', textAlign: 'center', borderRadius: 6, border: '1px solid #cbd5e1' }}
                       value={row.quantity}
                       onChange={(e) => updateRow(index, 'quantity', Math.max(1, parseInt(e.target.value, 10) || 1))}
                       required
                     />
                   </td>
-                  <td style={{ padding: '10px 12px', textAlign: 'right' }}>
+                  <td style={{ textAlign: 'right' }}>
                     <input
                       type="number"
-                      className="admin-input"
+                      className="admin-input estimate-cell-input estimate-price-input"
                       min="0.01"
                       step="0.01"
                       placeholder="0.00"
-                      style={{ width: 110, height: 36, fontSize: 13, padding: '4px 10px', textAlign: 'right', borderRadius: 6, border: '1px solid #cbd5e1' }}
                       value={row.unitPrice}
                       onChange={(e) => updateRow(index, 'unitPrice', e.target.value)}
                       required
                     />
                   </td>
-                  <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 700, fontSize: 14, color: '#0f172a' }}>
+                  <td className="estimate-row-total">
                     ₹{rowTotal}
                   </td>
-                  <td style={{ padding: '10px 8px', textAlign: 'center' }}>
+                  <td style={{ textAlign: 'center' }}>
                     <button
                       type="button"
+                      className="estimate-remove-row-btn"
                       title="Remove Row"
-                      style={{ background: 'none', border: 'none', color: medicineRows.length > 1 ? '#dc2626' : '#cbd5e1', cursor: medicineRows.length > 1 ? 'pointer' : 'not-allowed', fontSize: 16 }}
                       disabled={medicineRows.length <= 1}
                       onClick={() => removeRow(index)}
                     >
@@ -2955,11 +3005,10 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
       </div>
 
       {/* Button to add dynamic medicine rows */}
-      <div style={{ marginBottom: 18 }}>
+      <div className="estimate-add-row-wrap">
         <button
           type="button"
-          className="btn-outline"
-          style={{ padding: '8px 16px', fontSize: 13, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', borderRadius: 6, border: '1px solid #cbd5e1', background: '#f8fafc' }}
+          className="btn-outline estimate-add-row-btn"
           onClick={addRow}
         >
           <span>+ Add Medicine Row</span>
@@ -2967,69 +3016,66 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
       </div>
 
       {/* Stock Availability Notes */}
-      <div style={{ marginBottom: 18 }}>
-        <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 6 }}>
+      <div className="estimate-field-group">
+        <label className="estimate-field-label">
           Discount for MediGo (%)
           <input
             type="number"
-            className="admin-input"
+            className="admin-input estimate-discount-input"
             min="0"
             max="100"
             step="0.01"
             value={partnerDiscountPercent}
             placeholder="0"
             onChange={(event) => setPartnerDiscountPercent(event.target.value)}
-            style={{ display: 'block', width: 140, marginTop: 4 }}
             required
           />
         </label>
-        <div style={{ marginTop: 8, fontSize: 13, color: '#475569' }}>
+        <div className="estimate-calc-summary">
           Pharmacy price: ₹{subtotal.toFixed(2)} · MediGo discount: ₹{discountAmount.toFixed(2)} · Amount payable to pharmacy: <strong>₹{pharmacySettlement.toFixed(2)}</strong>
         </div>
       </div>
 
-      <div style={{ marginBottom: 18 }}>
-        <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 6 }}>
+      <div className="estimate-field-group">
+        <label className="estimate-field-label">
           Stock Availability &amp; Dispensing Notes (Optional)
         </label>
         <textarea
           rows={2}
-          className="admin-input"
+          className="admin-input estimate-notes-textarea"
           placeholder="e.g. All medicines in stock. Fresh batch expiry Dec 2027. Cold chain packaging included."
-          style={{ width: '100%', fontSize: 13, padding: '8px 12px', borderRadius: 6, border: '1px solid #cbd5e1' }}
           value={stockNotes}
           onChange={(e) => setStockNotes(e.target.value)}
         />
       </div>
 
       {/* Workflow Security Notice */}
-      <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: 12, marginBottom: 18, fontSize: 12.5, color: '#475569', lineHeight: 1.45 }}>
+      <div className="estimate-security-notice">
         <strong>IMPORTANT:</strong> This quotation is submitted to <strong>MediGo Admin</strong>. The pharmacy discount is for MediGo and is not a customer discount. Admin adds a customer-facing amount and delivery charge before sending the final quotation to the customer.
       </div>
 
       {/* Inline Feedback Alerts */}
       {localError && (
-        <div style={{ background: '#fef2f2', border: '1.5px solid #f87171', color: '#991b1b', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 13, fontWeight: 600 }}>
-          ⚠ {localError}
+        <div className="estimate-inline-alert is-error">
+          <InlineIcon name="alert" size={15} /> {localError}
         </div>
       )}
       {localSuccess && (
-        <div style={{ background: '#f0fdf4', border: '1.5px solid #86efac', color: '#166534', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 13, fontWeight: 600 }}>
-          ✓ {localSuccess}
+        <div className="estimate-inline-alert is-success">
+          <InlineIcon name="check" size={15} /> {localSuccess}
         </div>
       )}
 
       {/* Subtotal & Submit Action */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14, borderTop: '1.5px solid #e2e8f0', paddingTop: 16 }}>
+      <div className="estimate-footer-bar">
         <div>
-          <span style={{ fontSize: 12, color: '#64748b', display: 'block' }}>Quotation Subtotal</span>
-          <strong style={{ fontSize: 22, color: '#166534' }}>₹{subtotal.toFixed(2)}</strong>
+          <span className="estimate-subtotal-label">Quotation Subtotal</span>
+          <strong className="estimate-subtotal-value">₹{subtotal.toFixed(2)}</strong>
         </div>
 
         <button
           type="submit"
-          className="primary"
-          style={{ padding: '12px 28px', fontSize: 14.5, fontWeight: 700, borderRadius: 8 }}
+          className="primary estimate-submit-action"
           disabled={isSubmitting || subtotal <= 0}
         >
           {isSubmitting ? 'Submitting to Admin…' : 'Send Quotation to Admin'}
@@ -3098,7 +3144,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
           <strong>{new Date(order.prescriptionIssueDate).toLocaleDateString('en-IN', { dateStyle: 'medium' })}</strong>
           {order.issueDateUnconfirmed && (
             <span style={{ display: 'block', fontSize: 11, color: '#d97706', fontWeight: 600 }}>
-              ⚠ Unconfirmed by customer · Verification required
+              <InlineIcon name="alert" size={13} /> Unconfirmed by customer · Verification required
             </span>
           )}
         </div>
@@ -3113,36 +3159,36 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
         </div>
       )}
       {order.rejectionReason && (
-        <div style={{ gridColumn: '1 / -1', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: '8px 12px' }}>
-          <span className="muted" style={{ color: '#b91c1c' }}>REJECTION REASON</span>
-          <strong style={{ color: '#dc2626', display: 'block', marginTop: 2 }}>{order.rejectionReason}</strong>
+        <div className="detail-rejection-banner">
+          <span className="muted detail-rejection-label">REJECTION REASON</span>
+          <strong className="detail-rejection-text">{order.rejectionReason}</strong>
         </div>
       )}
     </div>
 
     {(order.customerNotes || order.specialInstructions || order.preferredPharmacy) && (
-      <div style={{ background: '#f8fafc', border: '1.5px solid #cbd5e1', borderRadius: 8, padding: '12px 16px', marginTop: 16, marginBottom: 16 }}>
-        <span style={{ fontSize: 11, fontWeight: 700, color: '#0369a1', textTransform: 'uppercase', letterSpacing: 0.5, display: 'block', marginBottom: 6 }}>
+      <div className="customer-preference-card">
+        <span className="customer-preference-title">
           Customer Instructions &amp; Preference
         </span>
-        {order.preferredPharmacy && <p style={{ margin: '0 0 6px', fontSize: 13, color: '#166534' }}>✓ <strong>Customer Preferred Medical Shop:</strong> {order.preferredPharmacy}</p>}
-        {order.customerNotes && <p style={{ margin: '0 0 4px', fontSize: 13, color: '#334155' }}><strong>Customer Delivery Notes:</strong> {order.customerNotes}</p>}
-        {order.specialInstructions && order.specialInstructions !== order.customerNotes && <p style={{ margin: 0, fontSize: 13, color: '#334155' }}><strong>Special Instructions:</strong> {order.specialInstructions}</p>}
+        {order.preferredPharmacy && <p className="customer-preferred-shop"><InlineIcon name="check" size={14} /> <strong>Customer Preferred Medical Shop:</strong> {order.preferredPharmacy}</p>}
+        {order.customerNotes && <p className="customer-preference-note"><strong>Customer Delivery Notes:</strong> {order.customerNotes}</p>}
+        {order.specialInstructions && order.specialInstructions !== order.customerNotes && <p className="customer-preference-note"><strong>Special Instructions:</strong> {order.specialInstructions}</p>}
       </div>
     )}
 
 
     {order.files?.length ? <div className="detail-section">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+      <div className="prescription-section-header">
         <h3 style={{ margin: 0 }}>Original Prescription Files</h3>
-        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-          {order.prescriptionVerificationStatus === 'VERIFIED' && <span style={{ background: '#dcfce7', color: '#15803d', fontSize: 12, padding: '3px 10px', borderRadius: 6, fontWeight: 600 }}>✓ Medical Prescription Verified</span>}
-          {order.prescriptionVerificationStatus === 'VERIFICATION_REQUIRED' && <span style={{ background: '#fef3c7', color: '#b45309', fontSize: 12, padding: '3px 10px', borderRadius: 6, fontWeight: 600 }}>⚠ Verification Required</span>}
-          {order.prescriptionVerificationStatus === 'REJECTED' && <span style={{ background: '#fee2e2', color: '#b91c1c', fontSize: 12, padding: '3px 10px', borderRadius: 6, fontWeight: 600 }}>× Prescription Rejected</span>}
+        <div className="prescription-section-badges">
+          {order.prescriptionVerificationStatus === 'VERIFIED' && <span className="rx-verification-pill is-verified"><InlineIcon name="check" size={13} /> Medical Prescription Verified</span>}
+          {order.prescriptionVerificationStatus === 'VERIFICATION_REQUIRED' && <span className="rx-verification-pill is-required"><InlineIcon name="alert" size={13} /> Verification Required</span>}
+          {order.prescriptionVerificationStatus === 'REJECTED' && <span className="rx-verification-pill is-rejected">× Prescription Rejected</span>}
         </div>
       </div>
-      <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '10px 14px', marginBottom: 14 }}>
-        <p style={{ margin: 0, fontSize: 12, color: '#475569', lineHeight: 1.5 }}>
+      <div className="pharmacy-verification-note">
+        <p>
           <strong>Manual Healthcare Verification:</strong> Authorized pharmacy staff must manually verify this document. Check healthcare provider credentials, patient details, prescribed medicines, dosages, and issue date. Reject ordinary handwritten notes, shopping lists, or non-medical papers.
         </p>
       </div>
@@ -3240,33 +3286,33 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
             {!isRejectedTerminal && ['NEW', 'ASSIGNED', 'NEEDS_DETAILS', 'PHARMACY_ASSIGNED', 'AWAITING_PHARMACY_QUOTATION'].includes(order.status) && (
               <>
                 <button className="workflow-action-btn primary" onClick={() => void mutate(`/orders/${order.id}/status`, { status: 'REVIEWING' }, 'Prescription review started')}>Start Review</button>
-                <button className="workflow-action-btn" style={{ borderColor: '#d97706', color: '#d97706' }} onClick={() => setVerificationModalOpen(true)}>
+                <button className="workflow-action-btn is-warning-outline" onClick={() => setVerificationModalOpen(true)}>
                   {order.status === 'NEEDS_DETAILS' ? 'Update Verification Request' : 'Mark Verification Required'}
                 </button>
-                <button className="workflow-action-btn quiet" style={{ borderColor: '#dc2626', color: '#dc2626' }} onClick={() => setRejectionModalOpen(true)}>Reject Prescription / Request</button>
+                <button className="workflow-action-btn quiet is-danger-outline" onClick={() => setRejectionModalOpen(true)}>Reject Prescription / Request</button>
               </>
             )}
             {!isRejectedTerminal && order.status === 'REVIEWING' && (
               <>
-                <button className="workflow-action-btn" style={{ borderColor: '#d97706', color: '#d97706' }} onClick={() => setVerificationModalOpen(true)}>Mark Verification Required</button>
-                <button className="workflow-action-btn quiet" style={{ borderColor: '#dc2626', color: '#dc2626' }} onClick={() => setRejectionModalOpen(true)}>Reject Prescription / Request</button>
+                <button className="workflow-action-btn is-warning-outline" onClick={() => setVerificationModalOpen(true)}>Mark Verification Required</button>
+                <button className="workflow-action-btn quiet is-danger-outline" onClick={() => setRejectionModalOpen(true)}>Reject Prescription / Request</button>
               </>
             )}
             {order.status === 'QUOTATION_RECEIVED' && (
-              <div style={{ padding: 10, background: '#f8fafc', borderRadius: 8, fontSize: 13, color: '#475569' }}>
-                ✓ Wholesale quotation submitted. MediGo Admin is currently reviewing discount margins and approving customer pricing.
+              <div className="pharmacy-workflow-banner tone-neutral">
+                <InlineIcon name="check" size={15} /> Wholesale quotation submitted. MediGo Admin is currently reviewing discount margins and approving customer pricing.
               </div>
             )}
             {['ADMIN_APPROVED_QUOTATION', 'AWAITING_CUSTOMER_APPROVAL', 'ESTIMATED'].includes(order.status) && (
-              <div style={{ padding: 10, background: '#fffbeb', borderRadius: 8, fontSize: 13, color: '#92400e' }}>
-                ⏳ Pricing approved by Admin. Waiting for the customer to accept the estimate.
+              <div className="pharmacy-workflow-banner tone-amber">
+                Pricing approved by Admin. Waiting for the customer to accept the estimate.
               </div>
             )}
             {['CUSTOMER_APPROVED', 'APPROVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(order.status) && !isPaymentConfirmedForPrep && (
-              <div style={{ padding: 10, background: order.status === 'PAYMENT_FAILED' ? '#fef2f2' : '#fffbeb', borderRadius: 8, fontSize: 13, color: order.status === 'PAYMENT_FAILED' ? '#991b1b' : '#92400e' }}>
+              <div className={`pharmacy-workflow-banner ${order.status === 'PAYMENT_FAILED' ? 'tone-red' : 'tone-amber'}`}>
                 {order.status === 'PAYMENT_FAILED'
-                  ? '⚠ Customer payment attempt failed. Waiting for customer retry or Cash on Delivery confirmation before medicine preparation.'
-                  : '⏳ Customer approved the estimate — awaiting payment confirmation (online payment or Cash on Delivery) before starting preparation.'}
+                  ? 'Customer payment attempt failed. Waiting for customer retry or Cash on Delivery confirmation before medicine preparation.'
+                  : 'Customer approved the estimate — awaiting payment confirmation (online payment or Cash on Delivery) before starting preparation.'}
               </div>
             )}
             {isPaymentConfirmedForPrep && (
@@ -3280,29 +3326,29 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
               </button>
             )}
             {['READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY', 'DELIVERY_ACCEPTED'].includes(order.status) && (
-              <div style={{ padding: 10, background: '#eff6ff', borderRadius: 8, fontSize: 13, color: '#1e40af' }}>
+              <div className="pharmacy-workflow-banner tone-blue">
                 {order.status === 'DELIVERY_ACCEPTED'
-                  ? `🚚 Delivery partner ${partnerName ? `${partnerName} ` : ''}accepted this pickup and is en route to your pharmacy.`
-                  : '📦 Medicines packed and ready! Order is published in the open delivery pool for couriers to accept.'}
+                  ? <> <InlineIcon name="truck" size={15} /> Delivery partner {partnerName ? `${partnerName} ` : ''}accepted this pickup and is en route to your pharmacy.</>
+                  : <><InlineIcon name="package" size={15} /> Medicines packed and ready! Order is published in the open delivery pool for couriers to accept.</>}
               </div>
             )}
             {['PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status) && (
-              <div style={{ padding: 10, background: '#eff6ff', borderRadius: 8, fontSize: 13, color: '#1e40af' }}>
-                🛵 Order picked up{partnerName ? ` by ${partnerName}` : ''} and out for delivery to customer.
+              <div className="pharmacy-workflow-banner tone-blue">
+                <InlineIcon name="truck" size={15} /> Order picked up{partnerName ? ` by ${partnerName}` : ''} and out for delivery to customer.
               </div>
             )}
             {order.status === 'DELIVERED' && (
-              <div style={{ padding: 10, background: '#ecfdf5', borderRadius: 8, fontSize: 13, color: '#065f46' }}>
-                ✓ Order successfully delivered and completed.
+              <div className="pharmacy-workflow-banner tone-green">
+                <InlineIcon name="check" size={15} /> Order successfully delivered and completed.
               </div>
             )}
             {isRejectedTerminal && (
-              <div style={{ padding: 10, background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, fontSize: 13, color: '#991b1b' }}>
-                ✕ Request rejected ({formatOrderStatus(order.status, order.paymentStatus, order.statusHistory?.[0]?.note, order.prescriptionVerificationStatus)}){order.rejectionReason ? `: ${order.rejectionReason}` : '.'}
+              <div className="pharmacy-workflow-banner tone-red">
+                <InlineIcon name="close" size={15} /> Request rejected ({formatOrderStatus(order.status, order.paymentStatus, order.statusHistory?.[0]?.note, order.prescriptionVerificationStatus)}){order.rejectionReason ? `: ${order.rejectionReason}` : '.'}
               </div>
             )}
             {order.status === 'CANCELLED' && (
-              <div style={{ padding: 10, background: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: 8, fontSize: 13, color: '#475569' }}>
+              <div className="pharmacy-workflow-banner tone-slate">
                 Request cancelled. {order.statusHistory?.[0]?.note || ''}
               </div>
             )}
@@ -3318,20 +3364,19 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
 
     {verificationModalOpen && (
       <div className="prescription-viewer-backdrop" onClick={() => setVerificationModalOpen(false)}>
-        <section className="prescription-viewer" role="dialog" aria-modal="true" aria-label="Mark Verification Required" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520, background: '#fff', borderRadius: 12, padding: 24, boxShadow: '0 20px 25px -5px rgba(0,0,0,0.2)' }}>
-          <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-            <h3 style={{ margin: 0, color: '#b45309', fontSize: 18 }}>Mark Verification Required</h3>
-            <button type="button" aria-label="Close" onClick={() => setVerificationModalOpen(false)} style={{ background: 'none', border: 'none', fontSize: 20, cursor: 'pointer' }}>×</button>
+        <section className="prescription-viewer pharmacy-action-modal" role="dialog" aria-modal="true" aria-label="Mark Verification Required" onClick={(e) => e.stopPropagation()}>
+          <header className="pharmacy-action-modal-header">
+            <h3 className="pharmacy-action-modal-title is-warning">Mark Verification Required</h3>
+            <button type="button" className="pharmacy-action-modal-close" aria-label="Close" onClick={() => setVerificationModalOpen(false)}>×</button>
           </header>
-          <p style={{ fontSize: 13, color: '#475569', marginBottom: 16, lineHeight: 1.5 }}>
+          <p className="pharmacy-action-modal-desc">
             Flag this prescription for clarification (e.g., unclear medicine strength, missing doctor signature, or quantity question). The customer and operations team will be notified.
           </p>
-          <div style={{ marginBottom: 14 }}>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 6 }}>Clarification Reason</label>
+          <div className="pharmacy-action-modal-field">
+            <label>Clarification Reason</label>
             <select
               value={verificationReasonSelect}
               onChange={(e) => setVerificationReasonSelect(e.target.value)}
-              style={{ width: '100%', padding: '8px 12px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 13 }}
             >
               <option value="Prescription issue date or doctor registration number unclear">Prescription issue date or doctor registration number unclear</option>
               <option value="Medicine strength, form, or dosage frequency needs clarification">Medicine strength, form, or dosage frequency needs clarification</option>
@@ -3340,22 +3385,20 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
               <option value="Substitute availability confirmation needed">Substitute availability confirmation needed</option>
             </select>
           </div>
-          <div style={{ marginBottom: 20 }}>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 6 }}>Details for Customer / Ops (Optional)</label>
+          <div className="pharmacy-action-modal-field is-last">
+            <label>Details for Customer / Ops (Optional)</label>
             <textarea
               rows={3}
               value={customVerificationText}
               onChange={(e) => setCustomVerificationText(e.target.value)}
               placeholder="Describe what clarification or updated photo is needed..."
-              style={{ width: '100%', padding: '8px 12px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 13, resize: 'vertical' }}
             />
           </div>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+          <div className="pharmacy-action-modal-footer">
             <button type="button" className="text-button" onClick={() => setVerificationModalOpen(false)}>Cancel</button>
             <button
               type="button"
-              className="primary"
-              style={{ background: '#d97706', borderColor: '#d97706', color: '#fff' }}
+              className="primary pharmacy-action-modal-submit is-warning"
               onClick={() => {
                 const finalNote = customVerificationText.trim()
                   ? `${verificationReasonSelect} - ${customVerificationText.trim()}`
@@ -3374,20 +3417,19 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
 
     {rejectionModalOpen && (
       <div className="prescription-viewer-backdrop" onClick={() => setRejectionModalOpen(false)}>
-        <section className="prescription-viewer" role="dialog" aria-modal="true" aria-label="Reject Prescription" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520, background: '#fff', borderRadius: 12, padding: 24, boxShadow: '0 20px 25px -5px rgba(0,0,0,0.2)' }}>
-          <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-            <h3 style={{ margin: 0, color: '#dc2626', fontSize: 18 }}>Reject Prescription / Order</h3>
-            <button type="button" aria-label="Close" onClick={() => setRejectionModalOpen(false)} style={{ background: 'none', border: 'none', fontSize: 20, cursor: 'pointer' }}>×</button>
+        <section className="prescription-viewer pharmacy-action-modal" role="dialog" aria-modal="true" aria-label="Reject Prescription" onClick={(e) => e.stopPropagation()}>
+          <header className="pharmacy-action-modal-header">
+            <h3 className="pharmacy-action-modal-title is-danger">Reject Prescription / Order</h3>
+            <button type="button" className="pharmacy-action-modal-close" aria-label="Close" onClick={() => setRejectionModalOpen(false)}>×</button>
           </header>
-          <p style={{ fontSize: 13, color: '#475569', marginBottom: 16, lineHeight: 1.5 }}>
+          <p className="pharmacy-action-modal-desc">
             Ordinary handwritten papers, personal notes, shopping lists, and expired documents cannot be accepted as valid prescriptions. Please select the rejection reason below:
           </p>
-          <div style={{ marginBottom: 14 }}>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 6 }}>Standard Rejection Reason</label>
+          <div className="pharmacy-action-modal-field">
+            <label>Standard Rejection Reason</label>
             <select
               value={rejectionReasonSelect}
               onChange={(e) => setRejectionReasonSelect(e.target.value)}
-              style={{ width: '100%', padding: '8px 12px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 13 }}
             >
               <option value="Ordinary handwritten paper / personal note (not a valid medical prescription)">Ordinary handwritten paper / personal note (not a valid medical prescription)</option>
               <option value="Shopping list or medicine list written on plain paper">Shopping list or medicine list written on plain paper</option>
@@ -3398,22 +3440,20 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
               <option value="Other invalid document">Other invalid document (specify below)</option>
             </select>
           </div>
-          <div style={{ marginBottom: 20 }}>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 6 }}>Additional Notes for Customer (Optional)</label>
+          <div className="pharmacy-action-modal-field is-last">
+            <label>Additional Notes for Customer (Optional)</label>
             <textarea
               rows={3}
               value={customRejectionText}
               onChange={(e) => setCustomRejectionText(e.target.value)}
               placeholder="Provide specific guidance to help the customer upload a valid prescription..."
-              style={{ width: '100%', padding: '8px 12px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 13, resize: 'vertical' }}
             />
           </div>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+          <div className="pharmacy-action-modal-footer">
             <button type="button" className="text-button" onClick={() => setRejectionModalOpen(false)}>Cancel</button>
             <button
               type="button"
-              className="primary"
-              style={{ background: '#dc2626', borderColor: '#dc2626', color: '#fff' }}
+              className="primary pharmacy-action-modal-submit is-danger"
               onClick={() => {
                 const finalReason = customRejectionText.trim() ? `${rejectionReasonSelect} - ${customRejectionText.trim()}` : rejectionReasonSelect;
                 setRejectionModalOpen(false);

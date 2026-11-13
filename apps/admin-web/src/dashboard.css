@@ -238,10 +238,10 @@
 .admin-nav-group-heading{display:flex;align-items:center;gap:4px}
 .admin-nav-group-heading>.admin-nav-link{flex:1;min-width:0;margin:0}
 .admin-nav-group-heading>.admin-nav-link.active{background:#edf5f0;color:#195945}
-.admin-nav-submenu{display:grid;max-height:0;gap:2px;margin:0 0 0 12px;padding:0 0 0 12px;overflow:hidden;border-left:1px solid #dce9df;opacity:0;visibility:hidden;transition:max-height .2s ease,margin .2s ease,padding .2s ease,opacity .16s ease,visibility .16s ease}
-.admin-nav-group.expanded .admin-nav-submenu{max-height:136px;margin-top:4px;margin-bottom:3px;padding-top:3px;padding-bottom:3px;opacity:1;visibility:visible}
-.admin-nav-submenu button{display:flex;width:100%;min-height:36px;align-items:center;justify-content:space-between;gap:10px;padding:7px 9px;border:0;background:transparent;color:#52665b;text-align:left;font-size:12px}
-.admin-nav-submenu button:hover,.admin-nav-submenu button.active{background:#f1f7f3;color:#26735c}
+.admin-nav-submenu{display:grid;max-height:0;gap:3px;margin:0 0 0 12px;padding:0 0 0 12px;overflow:hidden;border-left:1px solid #dce9df;opacity:0;visibility:hidden;transition:max-height .2s ease,margin .2s ease,padding .2s ease,opacity .16s ease,visibility .16s ease}
+.admin-nav-group.expanded .admin-nav-submenu{max-height:240px;margin-top:4px;margin-bottom:5px;padding-top:3px;padding-bottom:3px;opacity:1;visibility:visible}
+.admin-nav-submenu button{display:flex;width:100%;min-height:38px;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:0;border-radius:8px;background:transparent;color:#52665b;text-align:left;font-size:12px;font-weight:600;line-height:1.35}
+.admin-nav-submenu button:hover,.admin-nav-submenu button.active{background:#edf6f0;color:#216b52}
 @media(prefers-reduced-motion:reduce){.admin-nav-submenu{transition:none}}
 .admin-sidebar-close{display:none}
 .admin-partner-operation-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:22px 0}
@@ -333,7 +333,7 @@
 .admin-metric>div i:after{display:grid;height:100%;place-items:center;color:#26735c;content:'•';font-size:19px;font-style:normal}
 .admin-metric.amber>div i{background:#fff4e5}.admin-metric.amber>div i:after{color:#b27b2d;content:'!'}
 .admin-metric.blue>div i{background:#edf3f7}.admin-metric.blue>div i:after{color:#4e7b92;content:'↗'}
-.admin-metric.neutral>div i{background:#f0f4f1}.admin-metric.neutral>div i:after{color:#647a6c;content:'✓'}
+.admin-metric.neutral>div i{background:#f0f4f1}.admin-metric.neutral>div i:after{content:'';display:inline-block;width:12px;height:12px;background:#647a6c;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m5 12 4 4L19 6' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat}
 .admin-metric>strong{display:block;margin-top:11px;color:#1d342a;font-size:29px;line-height:1.1;font-variant-numeric:tabular-nums}
 .admin-metric>small{display:block;margin-top:5px;color:#95a198;font-size:10px}
 .admin-operations{margin:0 0 17px;padding:18px;border:1px solid #e3ebe5;border-radius:12px;background:#fff;box-shadow:0 3px 10px #1c39280a}
@@ -840,7 +840,7 @@
 .support-query-card-action span{flex:none;font-size:16px;line-height:1}
 .support-query-back{margin:3px 0 6px;border:0;background:transparent;color:#26735c;padding:7px 0}
 .support-query-back:hover{background:transparent;color:#1c604b;text-decoration:underline}
-.support-section-heading{margin:6px 0 18px}
+.support-section-heading{margin:2px 0 18px}
 .support-section-heading h2{margin:5px 0;color:#243b30;font-size:20px}
 .support-section-heading p{margin:0;color:#74847b;font-size:12px;line-height:1.6}
 .support-status-tabs{display:flex;gap:8px;margin:14px 0 18px;padding:4px;border:1px solid #e4ece6;border-radius:10px;background:#f4f8f5}
@@ -936,11 +936,27 @@
 }
 
 .admin-ops-quotation-mobile-list{display:none}
+.admin-prescription-request{position:relative;min-width:0;overflow:hidden;padding:22px;border:1px solid #e1e9e3;border-radius:16px;background:linear-gradient(145deg,#fff 0%,#fcfefc 100%);box-shadow:0 5px 18px #183a2608;transition:border-color .18s,box-shadow .18s,transform .18s}
+.admin-prescription-request:hover{border-color:#cddfd2;box-shadow:0 10px 24px #183a2610;transform:translateY(-1px)}
+.admin-prescription-request-header{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-bottom:19px}
 .admin-prescription-request-identity{min-width:0}
-.admin-prescription-request-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.admin-prescription-request-meta{display:flex;gap:6px 16px;flex-wrap:wrap;margin-top:8px;color:#718078;font-size:12px}
-.admin-prescription-request-meta span{display:inline-flex;gap:5px}
-.admin-prescription-request-meta strong{color:#40554a;font-weight:650}
+.admin-prescription-request-title{display:flex;align-items:center;gap:11px;flex-wrap:wrap}
+.admin-prescription-request-title>strong{color:#172d23;font-size:18px;font-weight:750;letter-spacing:-.35px;line-height:1.2}
+.admin-prescription-request-title .status-badge{display:inline-flex;align-items:center;gap:6px;min-height:25px;padding:4px 9px;border:1px solid #dfe8e1;border-radius:99px;background:#f2f6f3;color:#52675a;font-size:10px;font-weight:700;line-height:1;white-space:nowrap}
+.admin-prescription-request-title .status-badge::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.admin-prescription-request-title .status-NEEDS_DETAILS{border-color:#f1dfb8;background:#fff8e9;color:#936108}
+.admin-prescription-request-title .status-PRESCRIPTION_SUBMITTED,.admin-prescription-request-title .status-NEW{border-color:#d6e5f4;background:#f0f6fc;color:#35658e}
+.admin-prescription-request-title .status-ADMIN_REVIEW,.admin-prescription-request-title .status-REVIEWING{border-color:#ded9f3;background:#f5f2fc;color:#62548d}
+.admin-prescription-request-title .status-ASSIGNED,.admin-prescription-request-title .status-PHARMACY_ASSIGNED{border-color:#d6e5f4;background:#f0f6fc;color:#35658e}
+.admin-prescription-request-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin-top:13px;color:#718078}
+.admin-prescription-request-meta span{display:grid;gap:4px;min-width:0;padding:0 18px;border-left:1px solid #e8eee9}
+.admin-prescription-request-meta span:first-child{padding-left:0;border-left:0}
+.admin-prescription-request-meta small{color:#89958e;font-size:9px;font-weight:700;letter-spacing:.55px;text-transform:uppercase}
+.admin-prescription-request-meta strong{color:#344b3e;font-size:12px;font-weight:650;line-height:1.35;overflow-wrap:anywhere}
+.admin-prescription-details{display:inline-flex;align-items:center;gap:10px;flex:none;min-height:42px;padding:0 14px!important;border:1px solid #dce8df!important;border-radius:10px!important;background:#f8fbf8!important;color:#355746!important;font-size:12px!important;transition:background .15s,border-color .15s}
+.admin-prescription-details:hover{border-color:#bdd7c5!important;background:#edf6ef!important}
+.admin-prescription-details span{font-size:16px;transition:transform .15s}
+.admin-prescription-details:hover span{transform:translateX(2px)}
 .admin-fulfillment-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 14px;padding:12px;border:1px solid #e3ebe5;border-radius:10px;background:#f8fbf9}
 .admin-fulfillment-summary>div{display:grid;align-content:center;gap:4px;min-width:0}
 .admin-fulfillment-summary span{color:#77877e;font-size:10px;font-weight:650}
@@ -948,51 +964,84 @@
 .admin-fulfillment-summary .admin-fulfillment-total{padding:8px 11px;border:1px solid #cce8d4;border-radius:8px;background:#edfaf0}
 .admin-fulfillment-summary .admin-fulfillment-total span{color:#31724e}
 .admin-fulfillment-summary .admin-fulfillment-total strong{color:#14532d;font-size:17px}
-.admin-prescription-address{display:flex;gap:6px;flex-wrap:wrap}
-.admin-prescription-address strong{flex:none}
-.admin-prescription-files>span{display:block;margin-bottom:7px;color:#718078;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px}
+.admin-prescription-preference{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:0 0 12px;padding:10px 13px;border:1px solid #cfe7d4;border-radius:10px;background:#f2fbf3;color:#276446;font-size:12px}
+.admin-prescription-preference>span{margin-left:5px;color:#58745f}
+.admin-prescription-address{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;margin:0 0 13px;padding:12px 14px;border:1px solid #e6ece7;border-radius:11px;background:#f9fbf9;font-size:12px;line-height:1.5}
+.admin-prescription-address-label{color:#75847b;font-size:10px;font-weight:700;letter-spacing:.45px;text-transform:uppercase}
+.admin-prescription-address>strong{min-width:0;color:#354b3f;font-size:12px;font-weight:600;overflow-wrap:anywhere}
+.admin-prescription-pin{padding:4px 8px;border:1px solid #d8e8dc;border-radius:7px;background:#eef7f0;color:#276247;font-size:10px;font-weight:750;letter-spacing:.35px;white-space:nowrap}
+.admin-prescription-files{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 15px}
+.admin-prescription-files>span{color:#75847b;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.45px}
+.admin-prescription-file{display:inline-flex;align-items:center;gap:9px;min-width:0;max-width:100%;padding:6px 10px!important;border:1px solid #dce7df!important;border-radius:9px!important;background:#fff!important;color:#3e6150!important;font-size:11px!important;text-align:left;transition:border-color .15s,background .15s}
+.admin-prescription-file:hover{border-color:#b8d5c1!important;background:#f5fbf6!important}
+.admin-prescription-file-icon{display:grid;width:27px;height:27px;flex:none;place-items:center;border-radius:7px;background:#edf7ef;color:#287351}
+.admin-prescription-file-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.admin-prescription-file-action{flex:none;color:#26735c;font-size:10px;font-weight:700}
+.admin-prescription-assignment{display:grid;grid-template-columns:minmax(190px,.8fr) minmax(220px,1.5fr) auto;align-items:center;gap:13px;padding:15px;border:1px solid #dce8df;border-radius:12px;background:linear-gradient(110deg,#f6faf7 0%,#f9fbfa 100%)}
+.admin-prescription-assignment-copy{display:grid;gap:3px;min-width:0}
+.admin-prescription-assignment-step{color:#32805e;font-size:9px;font-weight:750;letter-spacing:.8px;text-transform:uppercase}
+.admin-prescription-assignment-copy>strong{color:#20382c;font-size:13px}
+.admin-prescription-assignment-copy>small{color:#75857b;font-size:10px;line-height:1.4}
+.admin-prescription-assignment .admin-input{width:100%;min-width:0;height:45px;padding:0 12px;border:1px solid #d8e4dc;border-radius:9px;background-color:#fff;color:#2e493a;font-size:13px}
+.admin-prescription-assignment .admin-input:focus{border-color:#5b9e78;outline:3px solid #26735c1c}
+.admin-prescription-assign-button{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:44px;padding:0 16px!important;border-radius:9px!important;box-shadow:0 4px 10px #26735c20;font-size:12px!important;white-space:nowrap}
+.admin-prescription-assign-button span{font-size:15px;transition:transform .15s}
+.admin-prescription-assign-button:not(:disabled):hover span{transform:translateX(2px)}
+.admin-prescription-assign-button:disabled{cursor:not-allowed;opacity:.5;box-shadow:none}
 .admin-ops-quotation-title h4{margin:0}
 .admin-ops-quotation-title>span{display:block;margin-top:4px;color:#61776a;font-size:12px}
 .admin-prescription-workspace{min-width:0}
-.admin-prescription-workspace .support-section-heading{margin:0 0 16px}
-.admin-prescription-workspace .support-section-heading .eyebrow{display:block;color:#26735c;font-size:10px;font-weight:750;letter-spacing:1.15px}
-.admin-prescription-workspace .support-section-heading h2{margin:6px 0;color:#20382e;font-size:24px;line-height:1.25}
-.admin-prescription-workspace .support-section-heading p{max-width:620px;font-size:13px;line-height:1.6}
+.admin-prescription-list{display:grid;gap:14px}
 .admin-workflow-feedback{display:flex;align-items:center;gap:9px;margin:0 0 14px;padding:11px 14px;border:1px solid #d5eadc;border-radius:10px;background:#eff8f1;color:#206142;font-size:13px;line-height:1.45}
 .admin-workflow-feedback::before{content:"";width:8px;height:8px;flex:none;border-radius:50%;background:#359465}
-.admin-prescription-tabs{display:flex;gap:8px;max-width:100%;margin:0 0 18px;padding:4px;overflow-x:auto;border:1px solid #e4ece6;border-radius:12px;background:#f4f8f5;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
-.admin-prescription-tabs .category-tab-btn{display:inline-flex;flex:none;align-items:center;gap:9px;min-height:40px;padding:8px 12px;border:1px solid transparent;border-radius:9px;background:transparent;color:#607268;font-size:12px;white-space:nowrap}
-.admin-prescription-tabs .category-tab-btn:hover{background:#fff}
-.admin-prescription-tabs .category-tab-btn.active{border-color:#dce9df;background:#fff;color:#1d644e;box-shadow:0 2px 6px #1d39220a}
-.admin-prescription-tabs .category-tab-btn strong{min-width:22px;padding:2px 6px;border-radius:99px;background:#e8efea;color:#63756a;text-align:center;font-size:10px;line-height:16px}
-.admin-prescription-tabs .category-tab-btn.active strong{background:#e5f3e9;color:#26735c}
+.admin-prescription-assignment .admin-input{grid-column:2}
+.admin-prescription-assign-button{grid-column:3}
+@media(max-width:900px){
+  .admin-prescription-assignment{grid-template-columns:minmax(0,1fr) auto}
+  .admin-prescription-assignment-copy{grid-column:1/-1}
+  .admin-prescription-assignment .admin-input{grid-column:1}
+  .admin-prescription-assign-button{grid-column:2}
+}
+.admin-prescription-tabs{display:flex;gap:6px;max-width:100%;margin:0 0 18px;padding:5px;overflow-x:auto;border:1px solid #e2eae4;border-radius:13px;background:linear-gradient(180deg,#f6f9f6,#f2f6f3);scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+.admin-prescription-tabs .category-tab-btn{display:inline-flex;flex:none;align-items:center;gap:9px;min-height:42px;padding:8px 14px;border:1px solid transparent;border-radius:9px;background:transparent;color:#65776b;font-size:12px;font-weight:650;white-space:nowrap;transition:background .15s,border-color .15s,color .15s,box-shadow .15s}
+.admin-prescription-tabs .category-tab-btn:hover{background:#fff;color:#315b45}
+.admin-prescription-tabs .category-tab-btn.active{border-color:#d7e7db;background:#fff;color:#1d644e;box-shadow:0 2px 7px #1d39220c}
+.admin-prescription-tabs .category-tab-btn strong{display:grid;min-width:23px;height:23px;place-items:center;padding:0 6px;border-radius:99px;background:#e8efea;color:#63756a;text-align:center;font-size:10px;line-height:1}
+.admin-prescription-tabs .category-tab-btn.active strong{background:#e3f3e7;color:#26735c}
 .admin-prescription-empty{margin:0;padding:24px 16px;border:1px dashed #dbe6de;border-radius:12px;background:#fbfdfb;text-align:center;line-height:1.6}
 @media(max-width:620px){
-  .admin-prescription-workspace .support-section-heading{margin:0 0 14px}
-  .admin-prescription-workspace .support-section-heading h2{font-size:21px}
-  .admin-prescription-workspace .support-section-heading p{font-size:12px}
   .admin-workflow-feedback{margin-bottom:12px;padding:10px 12px;font-size:12px}
   .admin-prescription-tabs{margin-right:-2px;margin-bottom:15px}
   .admin-prescription-tabs .category-tab-btn{min-height:38px;padding:7px 10px;font-size:11px}
+  .admin-prescription-list{gap:11px}
   .admin-prescription-empty{padding:21px 14px}
-  .admin-prescription-request{min-width:0;padding:16px!important;border-color:#e4ebe6!important;border-radius:14px!important;box-shadow:0 4px 14px #183a2608!important}
-  .admin-prescription-request-header{display:grid!important;grid-template-columns:minmax(0,1fr);gap:10px!important;margin-bottom:14px!important}
+  .admin-prescription-request{min-width:0;padding:16px;border-color:#e4ebe6;border-radius:14px;box-shadow:0 4px 14px #183a2608}
+  .admin-prescription-request:hover{transform:none}
+  .admin-prescription-request-header{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-bottom:14px}
   .admin-prescription-request-identity{width:100%}
-  .admin-prescription-request-title{justify-content:space-between;gap:8px}
-  .admin-prescription-request-title>strong{font-size:15px!important;overflow-wrap:anywhere}
+  .admin-prescription-request-title{justify-content:flex-start;gap:8px}
+  .admin-prescription-request-title>strong{font-size:15px;overflow-wrap:anywhere}
   .admin-prescription-request-title .status-badge{flex:none;white-space:nowrap;font-size:10px}
-  .admin-prescription-request-meta{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px 10px;margin-top:10px;font-size:11px}
-  .admin-prescription-request-meta span{display:grid;gap:2px;min-width:0}
-  .admin-prescription-request-meta span:first-child{grid-column:1/-1}
+  .admin-prescription-request-meta{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 0;margin-top:11px}
+  .admin-prescription-request-meta span{gap:3px;padding:0 10px}
+  .admin-prescription-request-meta span:first-child{grid-column:1/-1;padding-left:0;border-left:0}
+  .admin-prescription-request-meta span:nth-child(2){padding-left:0;border-left:0}
   .admin-prescription-request-meta strong{overflow-wrap:anywhere}
+  .admin-prescription-request-meta small{font-size:9px}
   .admin-fulfillment-summary{gap:8px;padding:10px}
-  .admin-prescription-details{justify-self:start;min-height:38px;padding:8px 11px!important}
-  .admin-prescription-preference{padding:10px!important;font-size:12px!important;line-height:1.5}
-  .admin-prescription-address{display:grid!important;gap:4px;margin:0 0 12px!important;padding:10px 12px;border:1px solid #e8eee9;border-radius:9px;background:#fafcfb;font-size:12px!important;line-height:1.5}
-  .admin-prescription-address strong{color:#718078;font-size:10px;text-transform:uppercase;letter-spacing:.4px}
-  .admin-prescription-files{display:grid;gap:4px;margin-bottom:14px!important;padding:10px 12px;border:1px solid #e8eee9;border-radius:9px;background:#fafcfb}
+  .admin-prescription-details{justify-self:start;min-height:38px;padding:8px 11px}
+  .admin-prescription-preference{padding:10px;font-size:12px;line-height:1.5}
+  .admin-prescription-address{grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;margin:0 0 12px;padding:10px 12px;font-size:12px;line-height:1.5}
+  .admin-prescription-address-label{grid-column:1/-1;font-size:9px}
+  .admin-prescription-address>strong{font-size:11px}
+  .admin-prescription-pin{align-self:start}
+  .admin-prescription-files{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:7px;margin-bottom:14px}
   .admin-prescription-files>span{margin:0}
-  .admin-prescription-files button{justify-self:start;max-width:100%;overflow-wrap:anywhere;text-align:left!important}
+  .admin-prescription-file{max-width:100%;text-align:left}
+  .admin-prescription-assignment{grid-template-columns:minmax(0,1fr);gap:10px;padding:12px}
+  .admin-prescription-assignment-copy,.admin-prescription-assignment .admin-input,.admin-prescription-assign-button{grid-column:1}
+  .admin-prescription-assignment .admin-input{height:43px}
+  .admin-prescription-assign-button{width:100%}
   .admin-ops-quotation{min-width:0;max-width:100%;margin-top:14px!important;padding:14px!important;border-radius:12px!important}
   .admin-ops-quotation-heading{align-items:flex-start!important;gap:9px!important;margin-bottom:14px!important}
   .admin-ops-quotation-title{min-width:0}
@@ -1114,6 +1163,66 @@
 .admin-mobile-navigation .table-wrap th{background:#f8faf8}
 .admin-mobile-navigation .table-wrap tbody tr:last-child td{border-bottom:0}
 .admin-mobile-navigation .admin-prescription-workspace .admin-prescription-request{box-shadow:0 3px 12px #1c392808!important}
+.service-area-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:18px 0;color:#718278;font-size:12px}
+.service-area-form{padding:20px!important}
+.service-area-form>header,.refund-order-card>header{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.service-area-form>header h3,.service-area-card h3,.refund-order-card h3{margin:0;color:#213a2e;font-size:16px}
+.service-area-form>header p,.service-area-card p,.refund-order-card header p{margin:5px 0 0;color:#829087;font-size:12px}
+.service-area-fields,.refund-update-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:18px 0}
+.service-area-fields label,.refund-update-fields label{display:grid;gap:6px;color:#52665b;font-size:11px;font-weight:700}
+.service-area-fields .admin-input,.refund-update-fields .admin-input{width:100%;min-width:0}
+.service-area-assignment-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}
+.service-area-assignment{min-width:0;margin:0;padding:12px;border:1px solid #e5ece7;border-radius:10px}
+.service-area-assignment legend{padding:0 5px;color:#365548;font-size:11px;font-weight:700}
+.service-area-assignment-list{display:grid;max-height:180px;gap:5px;overflow:auto}
+.service-area-assignment-list label{display:flex;align-items:flex-start;gap:8px;padding:6px;border-radius:6px;color:#586c60;font-size:11px;line-height:1.4}
+.service-area-assignment-list label:hover{background:#f4f8f5}
+.service-area-assignment-list input{margin:2px 0 0;accent-color:#26735c}
+.service-area-form>.actions{justify-content:flex-end}
+.service-area-list,.refund-order-list{display:grid;gap:12px;margin-top:16px}
+.service-area-card{margin:0;padding:17px}
+.service-area-card-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.service-area-location{color:#43856a;font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+.service-area-state,.refund-order-status{flex:none;padding:5px 9px;border-radius:99px;background:#f1f4f2;color:#69796f;font-size:10px;font-weight:700}
+.service-area-state.active{background:#e8f4ec;color:#26735c}
+.service-area-assigned-summary{display:flex;flex-wrap:wrap;gap:8px 18px;margin:14px 0;color:#718278;font-size:11px}
+.service-area-assigned-summary strong{color:#365548}
+.service-area-card-actions,.refund-order-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.refund-order-card{margin:0;padding:18px}
+.refund-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0 20px}
+.refund-summary article{display:grid;gap:8px;padding:15px 17px;border:1px solid #e3ebe5;border-radius:12px;background:linear-gradient(145deg,#fff,#f8fbf9)}
+.refund-summary article span{color:#74847b;font-size:11px;font-weight:650}
+.refund-summary article strong{color:#245b46;font-size:24px;line-height:1}
+.refund-filter-tabs{display:flex;gap:7px;overflow-x:auto;margin:0 0 14px;padding:2px 0 6px}
+.refund-filter-tabs button{display:inline-flex;flex:none;align-items:center;gap:8px;min-height:36px;padding:7px 11px;border:1px solid #e1e9e3;border-radius:20px;background:#fff;color:#5e7065;font-size:11px;white-space:nowrap}
+.refund-filter-tabs button.active{border-color:#b9d6c3;background:#eaf5ed;color:#216b52}
+.refund-filter-tabs button span{display:inline-grid;min-width:19px;height:19px;place-items:center;padding:0 5px;border-radius:99px;background:#f0f4f1;color:#66786d;font-size:10px}
+.refund-filter-tabs button.active span{background:#d6eadc;color:#216b52}
+.refund-order-card{border-radius:14px;box-shadow:0 4px 14px #1d392208;transition:border-color .16s ease,box-shadow .16s ease}
+.refund-order-card:hover{border-color:#d4e4d8;box-shadow:0 8px 22px #1d39220e}
+.refund-order-card>header{align-items:center;margin-bottom:15px;padding-bottom:13px;border-bottom:1px solid #edf1ee}
+.refund-order-card .refund-order-status{max-width:180px;white-space:normal;text-align:center;text-transform:capitalize}
+.refund-order-status.cancelled,.refund-order-status.customer-rejected,.refund-order-status.admin-rejected{background:#fff0ed;color:#a3483c}
+.refund-order-status.refund-pending{background:#fff5df;color:#8a641c}
+.refund-order-status.refunded{background:#e8f4ec;color:#26735c}
+.refund-ineligible-note{margin:0 0 14px;padding:11px 13px;border:1px solid #e8eee9;border-radius:9px;background:#f7faf8;color:#718278;font-size:11px;line-height:1.5}
+.refund-order-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 20px;margin:0 0 15px;padding:16px;border:1px solid #edf1ee;border-radius:10px;background:#f8faf8}
+.refund-order-details>div{display:grid;align-content:start;gap:4px;min-width:0}
+.refund-order-details span{color:#85938a;font-size:10px;font-weight:650;letter-spacing:.02em}
+.refund-order-details strong{color:#3a5044;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+.refund-order-details .refund-order-note{grid-column:1/-1}
+.refund-order-details .refund-order-note{padding-top:10px;border-top:1px solid #e8eee9}
+.refund-cancellation-action{display:flex;align-items:flex-end;gap:10px;margin:0 0 16px;padding:12px;border:1px solid #f0dfd4;border-radius:10px;background:#fffaf7}
+.refund-cancellation-action label{display:grid;flex:1;gap:6px;color:#806452;font-size:11px;font-weight:700}
+.refund-cancellation-action .admin-input{width:100%;min-width:0}
+.refund-cancellation-action button{flex:none;color:#8f5142}
+.refund-update-fields{margin:0 0 14px}
+.refund-update-fields .wide{grid-column:1/-1}
+.refund-update-fields textarea{min-height:70px;resize:vertical}
+.refund-order-card>.muted{margin:8px 0;color:#8b7770;font-size:11px}
+@media(max-width:760px){.service-area-assignment-grid{grid-template-columns:1fr 1fr}.service-area-assignment:last-child{grid-column:1/-1}}
+@media(max-width:620px){.refund-summary{grid-template-columns:1fr 1fr}.refund-summary article:last-child{grid-column:1/-1}.refund-filter-tabs{margin-right:-4px}}
+@media(max-width:520px){.service-area-toolbar{align-items:stretch;flex-direction:column}.service-area-toolbar button{width:100%}.service-area-form{padding:14px!important}.service-area-fields,.refund-update-fields,.refund-order-details{grid-template-columns:1fr}.service-area-assignment-grid,.refund-summary{grid-template-columns:1fr}.service-area-assignment:last-child,.refund-update-fields .wide,.refund-order-details .refund-order-note,.refund-summary article:last-child{grid-column:auto}.refund-order-card{padding:14px}.refund-cancellation-action{align-items:stretch;flex-direction:column}.refund-cancellation-action button{width:100%}.refund-order-actions{display:grid;grid-template-columns:1fr}.refund-order-actions button{width:100%}}
 @keyframes admin-content-enter{
   from{opacity:0;transform:translateY(5px)}
   to{opacity:1;transform:translateY(0)}
@@ -1213,6 +1322,37 @@
 .order-status-control{display:grid;width:min(270px,100%);gap:6px;color:#687a70;font-size:11px;font-weight:700;letter-spacing:.02em}
 .order-status-control>.admin-input{width:100%;min-height:46px;border-color:#dce7df;border-radius:11px;background-color:#fff;color:#30463a;font-size:13px;font-weight:600}
 @media(max-width:620px){.order-toolbar{gap:10px}.order-toolbar>.admin-input,.order-status-control{width:100%}}
+.admin-orders-page .table-wrap{border:1px solid #e6ede8;border-radius:12px;background:#fff}
+@media(max-width:620px){
+  .dashboard-shell:not(.pharmacy-shell) .admin-orders-page.panel{width:100%;max-width:100%;min-width:0;margin:8px 0;padding:12px;border-radius:14px}
+  .admin-orders-page .order-toolbar{margin:0 0 12px}
+  .admin-orders-page .order-toolbar>.admin-input{min-height:44px;padding:0 13px;font-size:14px}
+  .admin-orders-page .order-status-filters{gap:7px;margin:0 -1px 14px;padding:1px 1px 7px;scroll-snap-type:x proximity}
+  .admin-orders-page .order-status-filters button{min-height:36px;padding:0 12px;scroll-snap-align:start}
+  .dashboard-shell:not(.pharmacy-shell) .admin-orders-page .table-wrap{width:100%;max-width:100%;min-width:0;overflow:visible;border:0;border-radius:0;background:transparent}
+  .dashboard-shell:not(.pharmacy-shell) .admin-orders-page .table-wrap table{display:block;width:100%;min-width:0;max-width:100%;white-space:normal}
+  .dashboard-shell:not(.pharmacy-shell) .admin-orders-page .table-wrap thead{display:none}
+  .dashboard-shell:not(.pharmacy-shell) .admin-orders-page .table-wrap tbody{display:grid;gap:10px;width:100%;min-width:0}
+  .dashboard-shell:not(.pharmacy-shell) .admin-orders-page .table-wrap tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;min-width:0;gap:0;overflow:hidden;padding:0;border:1px solid #e4ebe6;border-radius:12px;background:#fff;box-shadow:0 2px 8px #183a2608}
+  .dashboard-shell:not(.pharmacy-shell) .admin-orders-page .table-wrap tbody tr:hover{background:#fff}
+  .dashboard-shell:not(.pharmacy-shell) .admin-orders-page .table-wrap tbody td{display:grid;align-content:start;gap:4px;min-width:0;padding:10px 12px;border-bottom:1px solid #f0f3f1;font-size:12px;line-height:1.35;white-space:normal;overflow-wrap:anywhere}
+  .dashboard-shell:not(.pharmacy-shell) .admin-orders-page .table-wrap tbody td::before{content:attr(data-label);color:#829087;font-size:9px;font-weight:700;letter-spacing:.45px;text-transform:uppercase}
+  .dashboard-shell:not(.pharmacy-shell) .admin-orders-page .table-wrap tbody td:first-child{grid-column:1/-1;padding-top:12px;padding-bottom:11px;background:#f8fbf8}
+  .dashboard-shell:not(.pharmacy-shell) .admin-orders-page .table-wrap tbody td:first-child .text-button{justify-self:start;color:#1f7558;font-size:14px;font-weight:750;letter-spacing:.1px}
+  .dashboard-shell:not(.pharmacy-shell) .admin-orders-page .table-wrap tbody td:nth-child(2){grid-column:1/-1}
+  .dashboard-shell:not(.pharmacy-shell) .admin-orders-page .table-wrap tbody td:nth-child(3){grid-column:1/-1}
+  .dashboard-shell:not(.pharmacy-shell) .admin-orders-page .table-wrap tbody td .status{justify-self:start;max-width:100%;padding:5px 8px;line-height:1.2;white-space:normal}
+  .dashboard-shell:not(.pharmacy-shell) .admin-orders-page .table-wrap tbody tr:last-child td{border-bottom:1px solid #f0f3f1}
+  .dashboard-shell:not(.pharmacy-shell) .admin-orders-page .table-wrap tbody tr:last-child td:last-child{border-bottom:0}
+  .admin-orders-page .admin-pagination{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid #e9efeb}
+  .admin-orders-page .admin-pagination-page{font-size:11px}
+  .admin-orders-page .admin-pagination-page strong{color:#314b3c}
+  .admin-orders-page .admin-page-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:8px;width:100%}
+  .admin-orders-page .admin-page-size{display:grid;grid-template-columns:minmax(0,1fr) 68px;align-items:center;gap:6px;min-width:0;color:#66766d;font-size:11px;white-space:nowrap}
+  .admin-orders-page .admin-page-size .admin-input{width:68px;min-width:68px;height:40px;padding:0 8px}
+  .admin-orders-page .admin-page-controls .actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;min-width:0}
+  .admin-orders-page .admin-pagination button{min-height:40px;padding:0 8px;font-size:11px;white-space:nowrap}
+}
 .partner-edit-simple .onboarding-step-panel:last-child{border-bottom:0}
 .partner-edit-simple .onboarding-section-heading{margin-bottom:14px}
 .partner-edit-simple .onboarding-section-heading>span{display:none}
@@ -1242,4 +1382,52 @@
   .customer-order-open{grid-column:3;grid-row:1/3;padding:7px;font-size:10px}
   .customer-order-open span{display:none}
   .customer-empty-orders{padding:28px 14px}
+}
+.admin-nursing-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0}.admin-nursing-summary article{display:grid;gap:8px;padding:16px;border:1px solid #e3ebe5;border-radius:13px;background:#fff}.admin-nursing-summary span{color:#74827a;font-size:11px;font-weight:600}.admin-nursing-summary strong{color:#1f5137;font-size:25px}.nursing-operations .panel{margin:14px 0;padding:18px;border:1px solid #e3ebe5;border-radius:14px;background:#fff}.nursing-admin-section-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:15px}.nursing-admin-section-heading h3{margin:0;color:#263d33;font-size:16px}.nursing-admin-section-heading p{margin:5px 0 0;color:#71817a;font-size:12px;line-height:1.5}.nursing-status-filter{display:flex;align-items:center;gap:8px;color:#617269;font-size:11px}.nursing-status-filter select,.admin-nursing-booking-controls select,.admin-nursing-booking-controls input{min-height:37px;padding:8px 10px;border:1px solid #dce6df;border-radius:8px;background:#fff;color:#263d33;font:500 12px inherit}.admin-nursing-booking-list{display:grid;gap:10px}.admin-nursing-booking{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,360px);gap:20px;padding:16px;border:1px solid #e8eee9;border-radius:12px;background:#fbfdfb}.admin-nursing-booking-title{display:flex;align-items:center;gap:9px;flex-wrap:wrap;color:#263d33;text-transform:capitalize}.nursing-status-badge{padding:4px 8px;border-radius:20px;background:#eef4ef;color:#53675a;font-size:10px;font-weight:700;text-transform:capitalize}.nursing-status-badge.requested{background:#fff4db;color:#865b05}.nursing-status-badge.assigned,.nursing-status-badge.confirmed{background:#e8f2ff;color:#285c91}.nursing-status-badge.in_progress{background:#e8f6ef;color:#276641}.admin-nursing-booking-info>p{margin:8px 0 0;color:#65756b;font-size:12px;line-height:1.55}.admin-nursing-booking-info .nursing-customer-notes{padding:9px 11px;border-left:3px solid #a5cbb1;background:#f4f8f4;color:#425c4b}.admin-nursing-booking-controls{display:grid;grid-template-columns:1fr 1fr;align-content:start;gap:10px}.admin-nursing-booking-controls label{display:grid;gap:5px;color:#66766c;font-size:10px;font-weight:700}.admin-nursing-booking-controls label:first-child{grid-column:1/-1}.admin-nursing-booking-controls button{align-self:end;min-height:37px}.nursing-operations .success{padding:10px 12px;border:1px solid #cce6d2;border-radius:8px;background:#f0faf2;color:#2b7041;font-size:12px}@media(max-width:760px){.admin-nursing-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-nursing-booking{grid-template-columns:1fr}.nursing-admin-section-heading{align-items:flex-start;flex-direction:column}.admin-nursing-booking-controls{grid-template-columns:1fr}.admin-nursing-booking-controls label:first-child{grid-column:auto}}
+
+.financial-workspace{display:grid;gap:14px;min-width:0}
+.financial-section-tabs{display:flex;gap:6px;max-width:100%;padding:5px;overflow-x:auto;border:1px solid #e2eae4;border-radius:12px;background:#f4f8f5;scrollbar-width:thin}
+.financial-section-tabs button{flex:none;min-height:38px;padding:8px 12px;border-color:transparent;background:transparent;color:#607268;font-size:11px;white-space:nowrap}
+.financial-section-tabs button.active{border-color:#d7e7db;background:#fff;color:#1d644e;box-shadow:0 2px 6px #1d39220a}
+.financial-panel{min-width:0;padding:18px;border:1px solid #e3ebe5;border-radius:14px;background:#fff;box-shadow:0 4px 14px #183a2608}
+.financial-panel-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:14px}
+.financial-panel-heading h2{margin:0;color:#243c30;font-size:16px}
+.financial-panel-heading p{max-width:720px;margin:5px 0 0;color:#75847b;font-size:11px;line-height:1.5}
+.financial-history-note,.financial-cell-note{display:block;color:#809087;font-size:10px;line-height:1.5}
+.financial-status{display:inline-flex;padding:5px 8px;border-radius:99px;background:#f2f4f3;color:#596b60;font-size:10px;font-weight:700;white-space:nowrap}
+.financial-status.paid{background:#e9f6ec;color:#247044}
+.financial-status.pending{background:#fff5df;color:#8b640d}
+.financial-status.failed{background:#fff0ee;color:#a94e46}
+.financial-table-wrap{border:1px solid #e8eee9;border-radius:10px}
+.financial-table{width:100%;border-collapse:collapse;white-space:normal}
+.financial-table th{padding:10px;text-align:left;background:#f8faf8;color:#738278;font-size:9px;letter-spacing:.45px;text-transform:uppercase}
+.financial-table td{max-width:240px;padding:11px 10px;border-bottom:1px solid #edf1ee;color:#3f5348;font-size:11px;vertical-align:top;overflow-wrap:anywhere}
+.financial-table tbody tr:last-child td{border-bottom:0}
+.financial-settlement-fields,.financial-payout-actions{display:grid;min-width:150px;gap:6px}
+.financial-settlement-fields input,.financial-payout-actions input,.financial-payout-create input,.financial-payout-create select{width:100%;min-width:0;min-height:36px;padding:7px 9px;border:1px solid #dce6df;border-radius:7px;background:#fff;color:#30463a;font-size:11px}
+.financial-settlement-fields button,.financial-payout-actions button{min-height:34px;padding:6px 9px;font-size:10px}
+.financial-payout-create{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(180px,1fr) auto;align-items:end;gap:10px;margin-bottom:10px;padding:14px;border:1px solid #e4ece6;border-radius:11px;background:#f8fbf8}
+.financial-payout-create label{display:grid;min-width:0;gap:5px;color:#66776c;font-size:10px;font-weight:700}
+.financial-payout-create button{min-height:36px;padding:7px 12px;font-size:11px}
+.financial-payout-actions{min-width:180px}
+@media(max-width:760px){
+  .financial-section-tabs{margin:0 -1px;padding:4px}
+  .financial-section-tabs button{min-height:36px;padding:7px 10px;font-size:10px}
+  .financial-panel{padding:13px;border-radius:12px}
+  .financial-panel-heading{align-items:flex-start;flex-direction:column;gap:8px}
+  .financial-payout-create{grid-template-columns:minmax(0,1fr);padding:11px}
+  .financial-payout-create button{width:100%}
+  .financial-table-wrap{overflow:visible;border:0;background:transparent}
+  .financial-table{display:block;width:100%;min-width:0}
+  .financial-table thead{display:none}
+  .financial-table tbody{display:grid;gap:9px}
+  .financial-table tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:hidden;border:1px solid #e5ece7;border-radius:11px;background:#fff}
+  .financial-table tbody td{display:grid;gap:4px;max-width:none;min-width:0;padding:9px 10px;font-size:11px}
+  .financial-table tbody td::before{content:attr(data-label);color:#829087;font-size:9px;font-weight:700;letter-spacing:.4px;text-transform:uppercase}
+  .financial-table tbody td:first-child{grid-column:1/-1;background:#f8fbf8}
+  .financial-table tbody td:last-child:nth-child(odd){grid-column:1/-1}
+  .financial-settlement-fields,.financial-payout-actions{min-width:0}
+  .financial-payout-actions button,.financial-settlement-fields button{min-height:38px}
+  .financial-table tbody tr:last-child td{border-bottom:1px solid #edf1ee}
+  .financial-table tbody tr:last-child td:last-child{border-bottom:0}
 }

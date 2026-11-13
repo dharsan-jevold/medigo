@@ -65,14 +65,26 @@ export class DeliveryDispatchService implements OnModuleInit, OnModuleDestroy {
         }
       }
 
-      const area = order.address?.area.trim();
-      if (!area) return [];
+      const postalCode = order.address?.postalCode?.trim();
+      if (!postalCode) return [];
+      const area = order.address?.area?.trim() || postalCode;
+
+      const serviceAreas = await tx.serviceArea.findMany({
+        where: {
+          active: true,
+          postalCode,
+        },
+        select: { id: true },
+      });
+      if (!serviceAreas.length) return [];
+      const serviceAreaIds = serviceAreas.map(({ id }) => id);
 
       const candidates = await tx.deliveryPartner.findMany({
         where: {
           active: true,
           available: true,
           user: { is: { active: true } },
+          serviceAreas: { some: { serviceAreaId: { in: serviceAreaIds } } },
           assignments: { none: { orderId: order.id, status: { not: 'EXPIRED' } } },
         },
         orderBy: { name: 'asc' },
@@ -88,6 +100,7 @@ export class DeliveryDispatchService implements OnModuleInit, OnModuleDestroy {
             active: true,
             available: true,
             user: { is: { active: true } },
+            serviceAreas: { some: { serviceAreaId: { in: serviceAreaIds } } },
             assignments: { none: { orderId: order.id, status: { not: 'EXPIRED' } } },
           },
           select: { id: true, name: true },
