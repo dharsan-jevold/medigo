@@ -1250,8 +1250,8 @@ export const Requests: React.FC<RequestsProps> = ({
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
                   <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
-                      <strong style={{ fontSize: 17, color: 'var(--color-primary)' }}>{reqOrd.publicId}</strong>
+                    <div className="request-card-header-identity" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 4 }}>
+                      <strong style={{ fontSize: 17, color: 'var(--color-primary)', whiteSpace: 'nowrap' }}>{reqOrd.publicId}</strong>
                       <span className={`status-badge status-${reqOrd.status} ${getStatusPillClass(cardDisplayStatus)}`}>
                         {cardDisplayStatus}
                       </span>
@@ -1298,7 +1298,7 @@ export const Requests: React.FC<RequestsProps> = ({
                 </div>
 
                 {/* Action Buttons */}
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+                <div className="request-card-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
                   {isEstimateReady ? (
                     <button
                       type="button"

@@ -1,5 +1,5 @@
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap');
-:root{--delivery-green:#176447;--delivery-green-dark:#0f4430;--delivery-green-soft:#e8f5ed;--delivery-accent:#8bcf45;--delivery-ink:#182c28;--delivery-muted:#78877f;--delivery-border:#e5ece7;--delivery-surface:#fff;--delivery-bg:#f5f8f5}
+:root{--delivery-green:#176447;--delivery-green-dark:#0f4430;--delivery-green-soft:#e8f5ed;--delivery-accent:#8bcf45;--delivery-ink:#182c28;--delivery-muted:#78877f;--delivery-border:#e5ece7;--delivery-surface:#fff;--delivery-bg:#fff}
 .delivery-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:0 0 16px}.delivery-summary article{padding:18px;border:1px solid var(--delivery-border);border-radius:14px;background:var(--delivery-surface)}.delivery-summary span{display:block;color:var(--delivery-muted);font-size:.82rem}.delivery-summary b{display:block;margin-top:7px;color:var(--delivery-green-dark);font-size:1.25rem}.delivery-muted{color:var(--delivery-muted);margin:0 0 16px}@media(max-width:640px){.delivery-summary{grid-template-columns:1fr}}
 *{box-sizing:border-box}body{margin:0;background:var(--delivery-bg);color:var(--delivery-ink);font-family:'DM Sans',Arial,sans-serif}button,input{font:inherit}button{cursor:pointer}button:disabled{cursor:wait;opacity:.58}
 .delivery-splash{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--delivery-bg);animation:delivery-fade-out .35s ease 1.5s forwards}.delivery-splash img{width:170px;height:136px;object-fit:contain;animation:delivery-scooter 1.1s cubic-bezier(.2,.8,.2,1) both}.delivery-splash strong{font:800 32px Manrope,sans-serif;letter-spacing:3px;color:var(--delivery-green);opacity:0;animation:delivery-reveal .45s ease .7s forwards}.delivery-splash>span:not(.delivery-splash-lines){color:#5e7569;font-size:13px;font-weight:600;margin-top:3px;opacity:0;animation:delivery-reveal .45s ease .9s forwards}.delivery-splash-lines{position:absolute;width:185px;height:75px;top:calc(50% - 80px);left:calc(50% - 165px);border-top:3px solid transparent;border-bottom:3px solid transparent;opacity:0;animation:delivery-lines .4s ease .2s both}.delivery-splash i{position:absolute;bottom:48px;width:120px;height:4px;border-radius:5px;background:linear-gradient(90deg,var(--delivery-green) 40%,#dce9df 40%);animation:delivery-pulse 1s ease-in-out infinite}
@@ -898,6 +898,7 @@
 .delivery-home-work .delivery-order-list{grid-template-columns:1fr}
 .delivery-home-view-all{margin-top:10px;padding-left:0}
 .delivery-home-work .delivery-empty{min-height:125px;align-content:center}
+.delivery-home-work .delivery-empty-no-art > span{display:none}
 @media(max-width:950px){.delivery-home-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.delivery-home-work{grid-template-columns:1fr}}
 @media(max-width:680px){.delivery-home{gap:12px}.delivery-home-hero{align-items:flex-start;min-height:0;padding:19px 17px;border-radius:13px}.delivery-home-welcome h1{font-size:23px}.delivery-home-welcome p{max-width:250px;font-size:11px}.delivery-home-hero-actions{gap:9px}.delivery-home-date{font-size:10px}.delivery-home-hero-actions .delivery-secondary{min-height:36px;padding:7px 9px;font-size:10px}.delivery-home-availability{min-height:68px}.delivery-home-stats{gap:8px}.delivery-home-stats .delivery-stat{min-height:92px;padding:12px}.delivery-home-stats .delivery-stat strong{font-size:22px}.delivery-home-work>.delivery-panel{min-height:0;padding:14px}}
 @media(max-width:420px){.delivery-home-hero{display:grid;gap:13px}.delivery-home-hero-actions{display:flex;width:100%;align-items:center;justify-content:space-between}.delivery-home-welcome h1{font-size:21px}}
@@ -2220,11 +2221,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   --delivery-muted: #64748b;
   --delivery-border: #e2e8f0;
   --delivery-surface: #ffffff;
-  --delivery-bg: #f8fafc;
+  --delivery-bg: #fff;
 }
 
 body {
-  background: #f8fafc;
+  background: #fff;
   color: #1e293b;
 }
 
@@ -5270,10 +5271,262 @@ body {
     flex: 1 1 100%;
   }
 }
+.delivery-theme-toggle { display: grid; width: 38px; height: 38px; flex: none; place-items: center; padding: 0; border: 1px solid #dce6df; border-radius: 8px; background: #fff; color: #365548; }
+.delivery-theme-toggle:hover { background: #f0f6f2; }
+.delivery-shell.delivery-dark {
+  --delivery-green: #a3e1bd;
+  --delivery-green-dark: #c4f1d5;
+  --delivery-green-soft: #203b30;
+  --delivery-ink: #f5f5f5;
+  --delivery-muted: #a6a6a6;
+  --delivery-border: #292929;
+  --delivery-surface: #141414;
+  --delivery-bg: #050505;
+  color: #f5f5f5;
+  color-scheme: dark;
+  background: #050505;
+}
+.delivery-dark .delivery-main,
+.delivery-dark .delivery-content { background: #050505; color: #e5e5e5; }
+.delivery-dark .delivery-sidebar { border-color: #292929; background: #000; color: #f5f5f5; }
+.delivery-dark .delivery-brand b,
+.delivery-dark .delivery-sidebar-bottom { color: #e5e5e5; }
+.delivery-dark .delivery-brand small,
+.delivery-dark .delivery-sidebar-bottom small,
+.delivery-dark .delivery-nav-caption { color: #a6a6a6; }
+.delivery-dark .delivery-sidebar nav button { color: #b8b8b8; }
+.delivery-dark .delivery-sidebar nav button:hover { background: #171717; color: #fff; }
+.delivery-dark .delivery-sidebar nav button.active { background: #f5f5f5; color: #111; }
+.delivery-dark .delivery-sidebar nav button.active span { color: #111; }
+.delivery-dark .delivery-topbar { border-color: #292929; background: #050505; color: #f5f5f5; }
+.delivery-dark .delivery-theme-toggle,
+.delivery-dark .delivery-notification-bell,
+.delivery-dark .delivery-avatar { border-color: #292929; background: #171717; color: #f5f5f5; }
+.delivery-dark .delivery-theme-toggle:hover,
+.delivery-dark .delivery-notification-bell:hover,
+.delivery-dark .delivery-avatar:hover { border-color: #555; background: #222; color: #fff; }
+.delivery-dark .delivery-content h1,
+.delivery-dark .delivery-content h2,
+.delivery-dark .delivery-content h3,
+.delivery-dark .delivery-content h4,
+.delivery-dark .delivery-content strong,
+.delivery-dark .delivery-content b,
+.delivery-dark .delivery-content label,
+.delivery-dark .delivery-content dt,
+.delivery-dark .delivery-content dd { color: #f5f5f5; }
+.delivery-dark .delivery-content p:not(.delivery-error):not(.delivery-success):not(.delivery-offline-note),
+.delivery-dark .delivery-content small,
+.delivery-dark .delivery-content time,
+.delivery-dark .delivery-content .delivery-muted { color: #a6a6a6; }
+.delivery-dark .delivery-content a:not(.delivery-primary) { color: #d7d7d7; }
+.delivery-dark .delivery-content .delivery-panel,
+.delivery-dark .delivery-content .delivery-stat,
+.delivery-dark .delivery-content .delivery-order-card,
+.delivery-dark .delivery-content .delivery-profile-card,
+.delivery-dark .delivery-content .delivery-detail-modal,
+.delivery-dark .delivery-content .delivery-availability,
+.delivery-dark .delivery-content .delivery-notification-card,
+.delivery-dark .delivery-content .delivery-notification-menu,
+.delivery-dark .delivery-content [class*="-card"]:not([class*="-actions"]),
+.delivery-dark .delivery-content [class*="-panel"]:not([class*="-heading"]),
+.delivery-dark .delivery-content article {
+  border-color: #292929;
+  background-color: #141414;
+  color: #e5e5e5;
+  box-shadow: 0 2px 8px #0005;
+}
+.delivery-dark .delivery-content .delivery-home-hero { border-color: #292929; background: #141414; }
+.delivery-dark .delivery-content .delivery-home-duty { border-color: #383838; background: #171717; color: #f5f5f5; }
+.delivery-dark .delivery-content .delivery-home-duty .delivery-online-dot.is-online {
+  background: #69c59a;
+  box-shadow: 0 0 0 3px #203b30;
+}
+.delivery-dark .delivery-content .delivery-home-duty .delivery-online-dot:not(.is-online) {
+  background: #8b9290;
+  box-shadow: 0 0 0 3px #292929;
+}
+.delivery-dark .delivery-content .delivery-home-duty .delivery-toggle { background: #393939; }
+.delivery-dark .delivery-content .delivery-home-duty .delivery-toggle.is-on { background: #4fbd8b; }
+.delivery-dark .delivery-content .delivery-route-summary,
+.delivery-dark .delivery-content .delivery-handover-box,
+.delivery-dark .delivery-content .handover-box,
+.delivery-dark .delivery-content .delivery-notification-preview,
+.delivery-dark .delivery-content .delivery-notification-preview.unread { border-color: #292929; background: #1b1b1b; }
+.delivery-dark .delivery-content .delivery-profile-heading,
+.delivery-dark .delivery-content .delivery-profile-card dl > div,
+.delivery-dark .delivery-content .delivery-route-step { border-color: #292929; }
+.delivery-dark .delivery-content .delivery-route-summary div b,
+.delivery-dark .delivery-content .delivery-route-step b,
+.delivery-dark .delivery-content .delivery-profile-card dd { color: #e5e5e5; }
+.delivery-dark .delivery-content .delivery-empty { border-color: #383838; background: #141414; color: #e5e5e5; }
+.delivery-dark .delivery-content .delivery-empty > span { background: #203b30; color: #a3e1bd; }
+.delivery-dark .delivery-content .delivery-assignment-empty { border-color: #383838; background: #1b1b1b; }
+.delivery-dark .delivery-content .delivery-order-metadata { border: 1px solid #292929; background: #1b1b1b; }
+.delivery-dark .delivery-content .delivery-order-metadata span { color: #a6a6a6; }
+.delivery-dark .delivery-content .delivery-profile-form:not(.delivery-setup-card) .delivery-profile-section {
+  border-color: #333;
+  background: #1b1b1b;
+}
+.delivery-dark .delivery-content .delivery-profile-section-heading h2 { color: #f5f5f5 !important; }
+.delivery-dark .delivery-content .delivery-profile-form:not(.delivery-setup-card) .delivery-profile-fields label { color: #e5e5e5; }
+.delivery-dark .delivery-content .delivery-profile-form:not(.delivery-setup-card) .delivery-profile-fields small { color: #a6a6a6; }
+.delivery-dark .delivery-content .delivery-profile-form:not(.delivery-setup-card) .delivery-profile-fields input,
+.delivery-dark .delivery-content .delivery-profile-form:not(.delivery-setup-card) .delivery-profile-fields select {
+  border-color: #383838 !important;
+  background: #171717 !important;
+  color: #f5f5f5 !important;
+}
+.delivery-dark .delivery-content .delivery-profile-form:not(.delivery-setup-card) .delivery-profile-fields input:disabled {
+  background: #202020 !important;
+  color: #b8b8b8 !important;
+}
+.delivery-dark .delivery-content .delivery-profile-form:not(.delivery-setup-card) .delivery-profile-actions { border-color: #292929; }
+.delivery-dark .delivery-content .delivery-profile-form:not(.delivery-setup-card) .delivery-profile-photo-button { border-color: #292929; background: #203b30; }
+.delivery-dark .delivery-content .delivery-profile-form:not(.delivery-setup-card) .delivery-profile-photo-actions { border-color: #383838; background: #1b1b1b; }
+.delivery-dark .delivery-content .delivery-profile-form:not(.delivery-setup-card) .delivery-profile-photo-remove { color: #fca5a5; }
+.delivery-dark .delivery-content .delivery-support-compose,
+.delivery-dark .delivery-content .delivery-support-requests {
+  border-color: #292929;
+  background: #141414;
+  color: #e5e5e5;
+}
+.delivery-dark .delivery-content .delivery-support-section-heading { border-color: #292929; }
+.delivery-dark .delivery-content .delivery-support-eyebrow,
+.delivery-dark .delivery-content .delivery-support-response strong { color: #a3e1bd; }
+.delivery-dark .delivery-content .delivery-support-form > label > span:first-child,
+.delivery-dark .delivery-content .delivery-support-attachment-label { color: #e5e5e5; }
+.delivery-dark .delivery-content .delivery-support-optional,
+.delivery-dark .delivery-content .delivery-support-form-hint,
+.delivery-dark .delivery-content .delivery-support-form-meta { color: #a6a6a6; }
+.delivery-dark .delivery-content .delivery-support-dropzone {
+  border-color: #4a4a4a;
+  background: #171717;
+  color: #e5e5e5;
+}
+.delivery-dark .delivery-content .delivery-support-dropzone:hover,
+.delivery-dark .delivery-content .delivery-support-dropzone.is-dragging { border-color: #70a98e; background: #203b30; }
+.delivery-dark .delivery-content .delivery-support-dropzone-copy strong { color: #e5e5e5; }
+.delivery-dark .delivery-content .delivery-support-dropzone-copy small,
+.delivery-dark .delivery-content .delivery-support-dropzone-icon { color: #a6a6a6; }
+.delivery-dark .delivery-content .delivery-support-list-heading { border-color: #292929; }
+.delivery-dark .delivery-content .delivery-support-list-heading > span { background: #292929; color: #b8b8b8; }
+.delivery-dark .delivery-content .delivery-support-no-results,
+.delivery-dark .delivery-content .delivery-support-response,
+.delivery-dark .delivery-content .delivery-support-ticket-details { border-color: #383838; background: #1b1b1b; }
+.delivery-dark .delivery-content .delivery-support-ticket-details > div { border-color: #383838; }
+.delivery-dark .delivery-content .delivery-support-status { background: #292929; color: #e5e5e5; }
+.delivery-dark .delivery-content .delivery-support-status.resolved { background: #203b30; color: #a3e1bd; }
+.delivery-dark .delivery-content .delivery-support-status.rejected { background: #361719; color: #fca5a5; }
+.delivery-dark .delivery-content .status-in_delivery { background: #2b263a; color: #c4b5fd; }
+.delivery-dark .delivery-content .status-delivered { background: #203b30; color: #a3e1bd; }
+.delivery-dark .delivery-content .status-failed_delivery,
+.delivery-dark .delivery-content .status-cancelled { background: #361719; color: #fca5a5; }
+.delivery-dark .delivery-content .status-ignored { background: #292929; color: #b8b8b8; }
+.delivery-dark .delivery-content input,
+.delivery-dark .delivery-content select,
+.delivery-dark .delivery-content textarea {
+  border-color: #383838 !important;
+  background: #171717 !important;
+  color: #f5f5f5 !important;
+  color-scheme: dark;
+}
+.delivery-dark .delivery-content input::placeholder,
+.delivery-dark .delivery-content textarea::placeholder { color: #888; }
+.delivery-dark .delivery-content button:not(.delivery-primary):not(.delivery-toggle):not(.delivery-text-button) {
+  border-color: #383838;
+  background: #171717;
+  color: #e5e5e5;
+}
+.delivery-dark .delivery-content button:not(.delivery-primary):not(.delivery-toggle):not(.delivery-text-button):hover:not(:disabled) { border-color: #555; background: #242424; color: #fff; }
+.delivery-dark .delivery-content .delivery-primary { border-color: #f5f5f5; background: #f5f5f5; color: #111; }
+.delivery-dark .delivery-content .delivery-primary:hover:not(:disabled) { border-color: #fff; background: #fff; }
+.delivery-dark .delivery-content .delivery-text-button,
+.delivery-dark .delivery-content .delivery-message button { border-color: transparent !important; background: transparent !important; color: #f5f5f5; }
+.delivery-dark .delivery-content .delivery-filter-row button.selected { border-color: #f5f5f5 !important; background: #f5f5f5 !important; color: #111 !important; }
+.delivery-dark .delivery-content .delivery-status,
+.delivery-dark .delivery-content [class*="-badge"] { border-color: #383838; background: #292929; color: #e5e5e5; }
+.delivery-dark .delivery-content .delivery-table-wrap { border-color: #292929; background: #111; }
+.delivery-dark .delivery-content .delivery-table th { border-color: #292929; background: #171717; color: #b8b8b8; }
+.delivery-dark .delivery-content .delivery-table td { border-color: #292929; background: transparent !important; color: #e5e5e5 !important; }
+.delivery-dark .delivery-content .delivery-table tbody tr.clickable-row:hover { background: #1b1b1b; }
+.delivery-dark .delivery-content .delivery-table-fee { color: #a3e1bd; }
+.delivery-dark .delivery-content .delivery-table-order-id,
+.delivery-dark .delivery-content .delivery-table-address strong { color: #e5e5e5; }
+.delivery-dark .delivery-content .delivery-table td span[style] { color: #b8b8b8 !important; }
+.delivery-dark .delivery-content .delivery-table-address { color: #a6a6a6; }
+.delivery-dark .delivery-content .delivery-stat > span,
+.delivery-dark .delivery-content .delivery-stat > small { color: #b8b8b8 !important; }
+.delivery-dark .delivery-content .delivery-support-filters button { border-color: #383838 !important; background: #171717 !important; color: #b8b8b8 !important; }
+.delivery-dark .delivery-content .delivery-support-filters button.is-active,
+.delivery-dark .delivery-content .delivery-support-filters button:hover { border-color: #f5f5f5 !important; background: #f5f5f5 !important; color: #111 !important; }
+.delivery-dark .delivery-content .delivery-error { border: 1px solid #5c2326; background: #361719; color: #fca5a5; }
+.delivery-dark .delivery-content .delivery-success { border: 1px solid #245332; background: #14291a; color: #86efac; }
+.delivery-dark .delivery-content .delivery-offline-note { border: 1px solid #5b4824; background: #302813; color: #f0d48b; }
+.delivery-dark .delivery-content .delivery-earnings-chart-grid { border-color: #383838; }
+.delivery-dark .delivery-content .delivery-earnings-chart .delivery-panel-heading p,
+.delivery-dark .delivery-content .delivery-earnings-chart-currency,
+.delivery-dark .delivery-content .delivery-earnings-chart-value,
+.delivery-dark .delivery-content .delivery-earnings-chart-label { color: #b8b8b8; }
+.delivery-dark .delivery-content .delivery-earnings-chart-track { background: #292929; }
+.delivery-dark .delivery-content .delivery-earnings-chart-bar { background: #69c59a; }
+.delivery-dark .delivery-notification-menu,
+.delivery-dark .delivery-notification-preview { border-color: #292929; background: #111; color: #f5f5f5; }
+.delivery-dark .delivery-notification-menu-heading,
+.delivery-dark .delivery-notification-preview { border-color: #292929; }
+.delivery-dark .delivery-notification-menu-heading strong,
+.delivery-dark .delivery-notification-preview strong { color: #f5f5f5; }
+.delivery-dark .delivery-notification-menu-heading span,
+.delivery-dark .delivery-notification-preview span,
+.delivery-dark .delivery-notification-preview small { color: #b8b8b8; }
+.delivery-dark .delivery-notification-close,
+.delivery-dark .delivery-notification-preview-content { background: transparent; color: #e5e5e5; }
+.delivery-dark .delivery-notification-error { background: #361719; color: #fca5a5; }
+.delivery-dark .delivery-notification-clear { border-color: #383838; background: #171717; color: #a3e1bd; }
+.delivery-dark .delivery-notification-more { border-color: #383838; background: #171717; color: #e5e5e5; }
+.delivery-dark .delivery-bottom-nav { border-color: #292929; background: #080808ed; }
+.delivery-dark .delivery-bottom-nav button { background: transparent; color: #a6a6a6; }
+.delivery-dark .delivery-bottom-nav button.active { color: #f5f5f5; }
+
+.nurse-workspace.nurse-dark { background: #050505; color: #e5e5e5; color-scheme: dark; }
+.nurse-workspace.nurse-dark .nurse-topbar { border-color: #292929; background: #050505; }
+.nurse-workspace.nurse-dark .nurse-brand strong,
+.nurse-workspace.nurse-dark .nurse-account > span,
+.nurse-workspace.nurse-dark .nurse-welcome h1,
+.nurse-workspace.nurse-dark .nurse-section-heading h2,
+.nurse-workspace.nurse-dark .nurse-profile-strip strong,
+.nurse-workspace.nurse-dark .nurse-visit-title h3,
+.nurse-workspace.nurse-dark .nurse-visit-patient strong { color: #f5f5f5; }
+.nurse-workspace.nurse-dark .nurse-brand small,
+.nurse-workspace.nurse-dark .nurse-eyebrow,
+.nurse-workspace.nurse-dark .nurse-welcome p,
+.nurse-workspace.nurse-dark .nurse-profile-strip span,
+.nurse-workspace.nurse-dark .nurse-section-heading p,
+.nurse-workspace.nurse-dark .nurse-visit-datetime,
+.nurse-workspace.nurse-dark .nurse-visit-address,
+.nurse-workspace.nurse-dark .nurse-visit-notes,
+.nurse-workspace.nurse-dark .nurse-empty { color: #a6a6a6; }
+.nurse-workspace.nurse-dark .nurse-visit-patient a { color: #a3e1bd; }
+.nurse-workspace.nurse-dark .nurse-welcome,
+.nurse-workspace.nurse-dark .nurse-profile-strip > div,
+.nurse-workspace.nurse-dark .nurse-visits-section,
+.nurse-workspace.nurse-dark .nurse-visit-card { border-color: #292929; background: #141414; }
+.nurse-workspace.nurse-dark .nurse-welcome-icon,
+.nurse-workspace.nurse-dark .nurse-visit-notes { border-color: #292929; background: #1b1b1b; color: #e5e5e5; }
+.nurse-workspace.nurse-dark .nurse-visit-status { background: #292929; color: #e5e5e5; }
+.nurse-workspace.nurse-dark .nurse-visit-status.assigned,
+.nurse-workspace.nurse-dark .nurse-visit-status.in_progress { background: #203b30; color: #a3e1bd; }
+.nurse-workspace.nurse-dark .delivery-secondary,
+.nurse-workspace.nurse-dark .delivery-theme-toggle { border-color: #383838; background: #171717; color: #e5e5e5; }
+.nurse-workspace.nurse-dark .delivery-primary { border-color: #f5f5f5; background: #f5f5f5; color: #111; }
+.nurse-workspace.nurse-dark .delivery-theme-toggle:hover,
+.nurse-workspace.nurse-dark .delivery-secondary:hover { border-color: #555; background: #242424; color: #fff; }
+.nurse-workspace.nurse-dark .nurse-alert.error { background: #361719; color: #fca5a5; }
+.nurse-workspace.nurse-dark .nurse-alert.success { background: #14291a; color: #86efac; }
+
 .portal-role-picker { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin: 0 0 18px; padding: 5px; border: 1px solid #e3ece6; border-radius: 12px; background: #f6f9f6; }
 .portal-role-picker button { min-height: 40px; padding: 8px 10px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: #65766b; font: 700 12px 'DM Sans', Arial, sans-serif; cursor: pointer; transition: color .16s ease, background .16s ease, box-shadow .16s ease; }
 .portal-role-picker button:hover { color: #236b47; }
 .portal-role-picker button.selected { border-color: #d4e8dc; background: #fff; color: #236b47; box-shadow: 0 2px 7px rgba(28, 74, 48, .08); }
 @media (max-width: 420px) { .portal-role-picker button { font-size: 11px; padding-inline: 5px; } }
 
-.nurse-workspace{min-height:100vh;background:#f4f8f5;color:#21392c;font-family:'DM Sans',Arial,sans-serif}.nurse-topbar{display:flex;align-items:center;justify-content:space-between;min-height:76px;padding:12px clamp(18px,5vw,64px);border-bottom:1px solid #e0eae3;background:#fff}.nurse-brand,.nurse-account{display:flex;align-items:center;gap:12px}.nurse-brand img{width:44px;height:44px;object-fit:contain}.nurse-brand strong,.nurse-brand small{display:block}.nurse-brand strong{font:800 16px Manrope,sans-serif;color:#153d2a;letter-spacing:.07em}.nurse-brand small{margin-top:3px;color:#6b8274;font-size:9px;font-weight:800;letter-spacing:.14em}.nurse-account>span{color:#53675b;font-size:13px;font-weight:700}.nurse-content{width:min(1120px,calc(100% - 36px));margin:28px auto 60px}.nurse-welcome{display:flex;align-items:center;justify-content:space-between;gap:22px;padding:clamp(24px,5vw,46px);border:1px solid #dcebe1;border-radius:24px;background:linear-gradient(115deg,#e3f4e9,#f1f7e9 60%,#e4f3ed)}.nurse-eyebrow{color:#26704a;font-size:10px;font-weight:800;letter-spacing:.15em}.nurse-welcome h1{margin:11px 0 8px;color:#163f2c;font:800 clamp(27px,4vw,42px) Manrope,sans-serif;letter-spacing:-.035em}.nurse-welcome p{margin:0;color:#526b5b;font-size:14px;line-height:1.6}.nurse-welcome-icon{display:grid;place-items:center;flex:0 0 68px;height:68px;border-radius:22px;background:#fff;color:#278454;font-size:35px;box-shadow:0 8px 20px #28634416}.nurse-profile-strip{display:grid;grid-template-columns:1.1fr 1.5fr .6fr;gap:12px;margin:16px 0 25px}.nurse-profile-strip>div{display:grid;gap:7px;min-width:0;padding:15px 17px;border:1px solid #e2eae4;border-radius:14px;background:#fff}.nurse-profile-strip span{color:#75857b;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em}.nurse-profile-strip strong{overflow:hidden;color:#304b39;font-size:12px;text-overflow:ellipsis}.nurse-visits-section{margin-top:22px;padding:21px;border:1px solid #e1e9e3;border-radius:18px;background:#fff}.nurse-section-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:15px}.nurse-section-heading h2{margin:0;color:#263e30;font:750 18px Manrope,sans-serif}.nurse-section-heading p{margin:5px 0 0;color:#79877e;font-size:11px}.nurse-visit-list{display:grid;gap:11px}.nurse-visit-card{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:17px;border:1px solid #e8eee9;border-radius:14px;background:#fbfdfb}.nurse-visit-main{min-width:0;flex:1}.nurse-visit-title{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.nurse-visit-title h3{margin:0;color:#263d30;font-size:15px;text-transform:capitalize}.nurse-visit-status{padding:4px 8px;border-radius:20px;background:#edf3ee;color:#586d5f;font-size:9px;font-weight:800;text-transform:capitalize}.nurse-visit-status.assigned,.nurse-visit-status.in_progress{background:#e5f4eb;color:#27734a}.nurse-visit-datetime,.nurse-visit-address,.nurse-visit-notes{margin:8px 0 0;color:#66766c;font-size:12px;line-height:1.5}.nurse-visit-patient{display:flex;align-items:center;gap:12px;margin-top:10px;font-size:12px}.nurse-visit-patient strong{color:#324a39}.nurse-visit-patient a{color:#28764c;text-decoration:none}.nurse-visit-notes{padding:9px 11px;border-left:3px solid #afd0b8;background:#f2f7f2;color:#496050}.nurse-empty{padding:22px;text-align:center;color:#829087;font-size:12px}.nurse-alert{margin:12px 0;padding:11px 14px;border-radius:9px;font-size:12px}.nurse-alert.error{background:#fff0ee;color:#a14d45}.nurse-alert.success{background:#ecf7ee;color:#327348}@media(max-width:650px){.nurse-topbar{padding:10px 16px}.nurse-brand img{width:37px;height:37px}.nurse-account{gap:8px}.nurse-account>span{max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nurse-content{width:calc(100% - 24px);margin-top:16px}.nurse-welcome{border-radius:18px}.nurse-welcome-icon{flex-basis:48px;height:48px;border-radius:15px;font-size:26px}.nurse-profile-strip{grid-template-columns:1fr 1fr}.nurse-profile-strip>div:last-child{grid-column:1/-1}.nurse-visits-section{padding:15px}.nurse-visit-card{align-items:stretch;flex-direction:column}.nurse-visit-card>.delivery-primary{width:100%}.nurse-section-heading{align-items:flex-start}}
+.nurse-workspace{min-height:100vh;background:#fff;color:#21392c;font-family:'DM Sans',Arial,sans-serif}.nurse-topbar{display:flex;align-items:center;justify-content:space-between;min-height:76px;padding:12px clamp(18px,5vw,64px);border-bottom:1px solid #e0eae3;background:#fff}.nurse-brand,.nurse-account{display:flex;align-items:center;gap:12px}.nurse-brand img{width:44px;height:44px;object-fit:contain}.nurse-brand strong,.nurse-brand small{display:block}.nurse-brand strong{font:800 16px Manrope,sans-serif;color:#153d2a;letter-spacing:.07em}.nurse-brand small{margin-top:3px;color:#6b8274;font-size:9px;font-weight:800;letter-spacing:.14em}.nurse-account>span{color:#53675b;font-size:13px;font-weight:700}.nurse-content{width:min(1120px,calc(100% - 36px));margin:28px auto 60px}.nurse-welcome{display:flex;align-items:center;justify-content:space-between;gap:22px;padding:clamp(24px,5vw,46px);border:1px solid #dcebe1;border-radius:24px;background:linear-gradient(115deg,#e3f4e9,#f1f7e9 60%,#e4f3ed)}.nurse-eyebrow{color:#26704a;font-size:10px;font-weight:800;letter-spacing:.15em}.nurse-welcome h1{margin:11px 0 8px;color:#163f2c;font:800 clamp(27px,4vw,42px) Manrope,sans-serif;letter-spacing:-.035em}.nurse-welcome p{margin:0;color:#526b5b;font-size:14px;line-height:1.6}.nurse-welcome-icon{display:grid;place-items:center;flex:0 0 68px;height:68px;border-radius:22px;background:#fff;color:#278454;font-size:35px;box-shadow:0 8px 20px #28634416}.nurse-profile-strip{display:grid;grid-template-columns:1.1fr 1.5fr .6fr;gap:12px;margin:16px 0 25px}.nurse-profile-strip>div{display:grid;gap:7px;min-width:0;padding:15px 17px;border:1px solid #e2eae4;border-radius:14px;background:#fff}.nurse-profile-strip span{color:#75857b;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em}.nurse-profile-strip strong{overflow:hidden;color:#304b39;font-size:12px;text-overflow:ellipsis}.nurse-visits-section{margin-top:22px;padding:21px;border:1px solid #e1e9e3;border-radius:18px;background:#fff}.nurse-section-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:15px}.nurse-section-heading h2{margin:0;color:#263e30;font:750 18px Manrope,sans-serif}.nurse-section-heading p{margin:5px 0 0;color:#79877e;font-size:11px}.nurse-visit-list{display:grid;gap:11px}.nurse-visit-card{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:17px;border:1px solid #e8eee9;border-radius:14px;background:#fbfdfb}.nurse-visit-main{min-width:0;flex:1}.nurse-visit-title{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.nurse-visit-title h3{margin:0;color:#263d30;font-size:15px;text-transform:capitalize}.nurse-visit-status{padding:4px 8px;border-radius:20px;background:#edf3ee;color:#586d5f;font-size:9px;font-weight:800;text-transform:capitalize}.nurse-visit-status.assigned,.nurse-visit-status.in_progress{background:#e5f4eb;color:#27734a}.nurse-visit-datetime,.nurse-visit-address,.nurse-visit-notes{margin:8px 0 0;color:#66766c;font-size:12px;line-height:1.5}.nurse-visit-patient{display:flex;align-items:center;gap:12px;margin-top:10px;font-size:12px}.nurse-visit-patient strong{color:#324a39}.nurse-visit-patient a{color:#28764c;text-decoration:none}.nurse-visit-notes{padding:9px 11px;border-left:3px solid #afd0b8;background:#f2f7f2;color:#496050}.nurse-empty{padding:22px;text-align:center;color:#829087;font-size:12px}.nurse-alert{margin:12px 0;padding:11px 14px;border-radius:9px;font-size:12px}.nurse-alert.error{background:#fff0ee;color:#a14d45}.nurse-alert.success{background:#ecf7ee;color:#327348}@media(max-width:650px){.nurse-topbar{padding:10px 16px}.nurse-brand img{width:37px;height:37px}.nurse-account{gap:8px}.nurse-account>span{max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nurse-content{width:calc(100% - 24px);margin-top:16px}.nurse-welcome{border-radius:18px}.nurse-welcome-icon{flex-basis:48px;height:48px;border-radius:15px;font-size:26px}.nurse-profile-strip{grid-template-columns:1fr 1fr}.nurse-profile-strip>div:last-child{grid-column:1/-1}.nurse-visits-section{padding:15px}.nurse-visit-card{align-items:stretch;flex-direction:column}.nurse-visit-card>.delivery-primary{width:100%}.nurse-section-heading{align-items:flex-start}}

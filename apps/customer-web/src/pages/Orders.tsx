@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import type { Order, NavItem } from '../types';
+import type { Order, NavItem, TrackingRoute } from '../types';
 import { formatRequiredStatus, isOrderTrackable } from '../types';
+import { CustomerTrackingMap } from '../components/CustomerTrackingMap';
 import {
   Truck,
   Check,
@@ -8,19 +9,15 @@ import {
   Receipt,
   RotateCcw,
   Package,
-  MapPin,
-  Clock,
   ShieldCheck,
   ChevronDown,
   ChevronRight,
-  Navigation,
   Heart,
   Sparkles,
   CheckCircle2,
   Building2,
   House,
   X,
-  Star,
   DoorOpen,
   BellOff,
   Shield,
@@ -37,6 +34,7 @@ export interface OrdersProps {
   onViewReceipt: (order: Order) => void;
   onReorder: (order: Order) => void;
   onRequestDeliveryCode: (orderId: string) => Promise<{ code: string; expiresAt: string }>;
+  onRequestTrackingRoute: (orderId: string) => Promise<TrackingRoute>;
   onBack?: () => void;
 }
 
@@ -50,6 +48,7 @@ export const Orders: React.FC<OrdersProps> = ({
   onViewReceipt,
   onReorder,
   onRequestDeliveryCode,
+  onRequestTrackingRoute,
   onBack,
 }) => {
   const [orderHistoryFilter, setOrderHistoryFilter] = useState<'ALL' | 'ACTIVE' | 'DELIVERED' | 'CANCELLED'>('ALL');
@@ -101,27 +100,7 @@ export const Orders: React.FC<OrdersProps> = ({
   const [selectedTip, setSelectedTip] = useState<number | null>(null);
   const [activeInstructions, setActiveInstructions] = useState<string[]>(['doorstep']);
   const [timelineExpanded, setTimelineExpanded] = useState<boolean>(true);
-  const [simulatedProgress, setSimulatedProgress] = useState<number>(0.68);
-  const [isSimulating, setIsSimulating] = useState<boolean>(true);
-  const [secondsRemaining, setSecondsRemaining] = useState<number>(720); // 12 mins
   const [feedbackNotice, setFeedbackNotice] = useState<string | null>(null);
-  const [zoomLevel, setZoomLevel] = useState<number>(1);
-
-  // Live countdown timer simulation
-  useEffect(() => {
-    if (!isSimulating || !effectiveTrackingOrder || effectiveTrackingOrder.status === 'DELIVERED') return;
-    const interval = setInterval(() => {
-      setSecondsRemaining((prev) => {
-        if (prev <= 120) return 120;
-        return prev - 1;
-      });
-      setSimulatedProgress((prev) => {
-        if (prev >= 0.92) return 0.92;
-        return +(prev + 0.002).toFixed(4);
-      });
-    }, 2000);
-    return () => clearInterval(interval);
-  }, [isSimulating, effectiveTrackingOrder]);
 
   const deliveryOtp = useMemo(() => {
     return deliveryCode || '••••••';
@@ -193,9 +172,6 @@ export const Orders: React.FC<OrdersProps> = ({
       : 'Address unavailable';
     const customerName = effectiveTrackingOrder.address?.receiverName || effectiveTrackingOrder.customer?.name || 'Customer';
 
-    const etaMinutes = Math.max(2, Math.floor(secondsRemaining / 60));
-    const etaSeconds = secondsRemaining % 60;
-
     // 4 high-level phases matching Swiggy/Blinkit
     const getPhaseWeights = (status: string) => {
       if (status === 'DELIVERED') return 4;
@@ -204,27 +180,6 @@ export const Orders: React.FC<OrdersProps> = ({
       return 1;
     };
     const currentPhase = getPhaseWeights(effectiveTrackingOrder.status);
-
-    // Calculate rider coordinate along smooth bezier curve for live map
-    // Curve M 110,110 C 190,110 210,190 320,185 S 430,160 500,225
-    const t = simulatedProgress;
-    // Cubic bezier approx points
-    const p0 = { x: 110, y: 110 };
-    const p1 = { x: 210, y: 150 };
-    const p2 = { x: 340, y: 195 };
-    const p3 = { x: 500, y: 225 };
-    const riderX = Math.round(
-      Math.pow(1 - t, 3) * p0.x +
-        3 * Math.pow(1 - t, 2) * t * p1.x +
-        3 * (1 - t) * Math.pow(t, 2) * p2.x +
-        Math.pow(t, 3) * p3.x
-    );
-    const riderY = Math.round(
-      Math.pow(1 - t, 3) * p0.y +
-        3 * Math.pow(1 - t, 2) * t * p1.y +
-        3 * (1 - t) * Math.pow(t, 2) * p2.y +
-        Math.pow(t, 3) * p3.y
-    );
 
     return (
       <div className="swiggy-tracking-wrap">
@@ -284,8 +239,8 @@ export const Orders: React.FC<OrdersProps> = ({
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
             <div>
               <div className="swiggy-live-tag">
-                <span className="swiggy-radar-dot" />
-                <span>Live GPS Tracking · Express Pharmacy</span>
+                <span className="swiggy-radar-dot swiggy-radar-dot--idle" />
+                <span>Order status and GPS refresh when updates arrive</span>
               </div>
               <h1 className="swiggy-eta-heading">
                 {!hasPartner && effectiveTrackingOrder.status !== 'DELIVERED' ? (
@@ -293,20 +248,15 @@ export const Orders: React.FC<OrdersProps> = ({
                 ) : effectiveTrackingOrder.status === 'DELIVERED' ? (
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><CheckCircle2 size={20} /> Delivery Completed</span>
                 ) : (
-                  <>
-                    <span>Arriving in {etaMinutes} mins</span>
-                    <span className="swiggy-eta-timer">
-                      {etaMinutes}:{etaSeconds < 10 ? `0${etaSeconds}` : etaSeconds}
-                    </span>
-                  </>
+                  <span>{['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes(effectiveTrackingOrder.status) ? 'Order is on the way' : 'Order is being prepared'}</span>
                 )}
               </h1>
               <p className="swiggy-hero-sub">
                 {!hasPartner && effectiveTrackingOrder.status !== 'DELIVERED'
-                  ? 'Your order is ready and we are finding a delivery partner.'
+                  ? 'Your order is being prepared while we find a delivery partner.'
                   : effectiveTrackingOrder.status === 'DELIVERED'
                   ? 'Your medicine package was safely delivered to your doorstep. Delivery completed.'
-                  : `${partnerDisplayName} has picked up your temperature-controlled medicine package and is speeding towards ${effectiveTrackingOrder.address?.area || 'your delivery address'}.`}
+                  : `We’ll show ${partnerDisplayName}’s latest GPS location and road-route ETA when updates are available.`}
               </p>
             </div>
             <div className="swiggy-order-id-box">
@@ -325,7 +275,7 @@ export const Orders: React.FC<OrdersProps> = ({
                   currentPhase === 4
                     ? 'calc(100% - 40px)'
                     : currentPhase === 3
-                    ? `${Math.round(simulatedProgress * 70 + 20)}%`
+                  ? '70%'
                     : currentPhase === 2
                     ? '35%'
                     : '10%',
@@ -348,233 +298,11 @@ export const Orders: React.FC<OrdersProps> = ({
           </div>
         </div>
 
-        {/* =========================================================================
-            2. INTERACTIVE LIVE ANIMATED ROUTE MAP (SWIGGY / BLINKIT CENTERPIECE)
-            ========================================================================= */}
-        <div className="swiggy-map-card">
-          {/* Floating Map HUD */}
-          <div className="swiggy-map-hud-top">
-            <div className="swiggy-map-badge">
-              <span className="swiggy-radar-dot" />
-              <span>LIVE GPS · Satellite Linked (±3m)</span>
-            </div>
-            <div className="swiggy-map-badge swiggy-map-badge--distance">
-              <Navigation size={13} color="var(--color-primary)" />
-              <span>1.2 km away · 26 km/h</span>
-            </div>
-          </div>
-
-          {/* Floating Map Controls */}
-          {/* Vector Map Canvas */}
-          <div className="swiggy-map-canvas">
-            <div className="swiggy-map-controls">
-              <button
-                type="button"
-                className="swiggy-map-btn"
-                title="Recenter Map"
-                onClick={() => {
-                  setZoomLevel(1);
-                  setFeedbackNotice('Map centered on delivery partner route.');
-                }}
-              >
-                <Navigation size={18} color="currentColor" />
-              </button>
-              <button
-                type="button"
-                className="swiggy-map-btn"
-                title="Zoom In"
-                onClick={() => setZoomLevel((z) => Math.min(1.4, z + 0.1))}
-              >
-                +
-              </button>
-              <button
-                type="button"
-                className="swiggy-map-btn"
-                title="Zoom Out"
-                onClick={() => setZoomLevel((z) => Math.max(0.8, z - 0.1))}
-              >
-                -
-              </button>
-              <button
-                type="button"
-                className="swiggy-map-btn"
-                title={isSimulating ? 'Pause Movement' : 'Resume Live Tracking'}
-                onClick={() => {
-                  setIsSimulating(!isSimulating);
-                  setFeedbackNotice(isSimulating ? 'Live simulation paused.' : 'Live GPS updates resumed.');
-                }}
-                style={{ color: isSimulating ? 'var(--color-primary)' : '#8F9A94' }}
-              >
-                {isSimulating ? '⏸' : '▶'}
-              </button>
-            </div>
-
-            <svg
-              viewBox="0 0 600 340"
-              style={{
-                width: '100%',
-                height: '100%',
-                display: 'block',
-                transform: `scale(${zoomLevel})`,
-                transformOrigin: `${riderX}px ${riderY}px`,
-                transition: 'transform 0.3s ease',
-              }}
-            >
-              <defs>
-                {/* Route Linear Gradient */}
-                <linearGradient id="routeGradient" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#146C43" />
-                  <stop offset="100%" stopColor="#20C997" />
-                </linearGradient>
-                {/* Drop Shadows */}
-                <filter id="mapShadow" x="-20%" y="-20%" width="140%" height="140%">
-                  <feDropShadow dx="0" dy="2" stdDeviation="3" floodOpacity="0.25" />
-                </filter>
-                <filter id="riderGlow" x="-50%" y="-50%" width="200%" height="200%">
-                  <feDropShadow dx="0" dy="2" stdDeviation="4" floodColor="#146C43" floodOpacity="0.35" />
-                </filter>
-              </defs>
-
-              {/* Base Map Terrain Blocks */}
-              <rect x="0" y="0" width="600" height="340" className="map-terrain-bg" />
-
-              {/* Park Zone (Adyar Eco Park) */}
-              <polygon points="20,20 180,20 220,110 50,130" className="map-park-zone" />
-
-              {/* Waterway (Adyar River) */}
-              <path
-                d="M -10,290 Q 180,260 360,300 T 610,275 L 610,350 L -10,350 Z"
-                className="map-water-zone"
-              />
-              <text x="240" y="325" fontSize="11" className="map-water-label" fontWeight="600" opacity="0.75">
-                Adyar River 〰️
-              </text>
-
-              {/* City Street Road Grid */}
-              <path
-                d="M -20,110 L 620,110 M -20,225 L 620,225 M 220,-20 L 220,360 M 420,-20 L 420,360 M 110,-20 L 110,360 M 320,-20 L 320,360"
-                className="map-road-base"
-                strokeWidth="18"
-                strokeLinecap="round"
-              />
-              <path
-                d="M -20,110 L 620,110 M -20,225 L 620,225 M 220,-20 L 220,360 M 420,-20 L 420,360 M 110,-20 L 110,360 M 320,-20 L 320,360"
-                className="map-road-center"
-                strokeWidth="2"
-                strokeDasharray="6 4"
-                strokeLinecap="round"
-              />
-
-              {/* Landmark & Street Name Labels */}
-              <text x="125" y="54" fontSize="10.5" className="map-park-label" fontWeight="600" opacity="0.9">
-                Adyar Eco Park
-              </text>
-              <text x="240" y="105" fontSize="9.5" className="map-street-label" fontWeight="600" letterSpacing="0.4">
-                SARDAR PATEL ROAD
-              </text>
-              <text x="130" y="220" fontSize="9.5" className="map-street-label" fontWeight="600" letterSpacing="0.4">
-                GANDHI NAGAR 3RD MAIN
-              </text>
-              <text x="430" y="70" fontSize="9" className="map-street-label" fontWeight="600">
-                L.B. ROAD
-              </text>
-
-              {/* Full Route Path (Grey Underlay) */}
-              <path
-                d="M 110,110 C 190,110 210,150 320,185 S 430,195 500,225"
-                fill="none"
-                className="map-route-underlay"
-                strokeWidth="7"
-                strokeLinecap="round"
-              />
-
-              {/* Animated Traveled Path (Bold Gradient) */}
-              <path
-                d="M 110,110 C 190,110 210,150 320,185 S 430,195 500,225"
-                fill="none"
-                stroke="url(#routeGradient)"
-                strokeWidth="5"
-                strokeLinecap="round"
-                className="swiggy-route-anim"
-                strokeDasharray="10 6"
-              />
-
-              {/* START PIN: PHARMACY STORE */}
-              <g transform="translate(110, 110)">
-                <circle cx="0" cy="0" r="18" fill="#146C43" filter="url(#mapShadow)" />
-                <circle cx="0" cy="0" r="14" className="map-pin-inner" />
-                <path d="M -5,0 L 5,0 M 0,-5 L 0,5" stroke="#146C43" strokeWidth="3" strokeLinecap="round" />
-                {/* Store Label */}
-                <rect x="-70" y="-34" width="140" height="20" rx="10" className="map-label-pill" filter="url(#mapShadow)" />
-                <text x="0" y="-20" textAnchor="middle" fontSize="10.5" fontWeight="700" className="map-label-pharmacy">
-                  {pharmacyName.length > 18 ? `${pharmacyName.slice(0, 16)}…` : pharmacyName}
-                </text>
-              </g>
-
-              {/* DESTINATION PIN: CUSTOMER HOME */}
-              <g transform="translate(500, 225)">
-                <circle cx="0" cy="0" r="18" fill="#dc2626" filter="url(#mapShadow)" />
-                <circle cx="0" cy="0" r="14" className="map-pin-inner" />
-                <circle cx="0" cy="0" r="6" fill="#dc2626" />
-                {/* Home Label */}
-                <rect x="-55" y="-34" width="110" height="20" rx="10" className="map-label-pill" filter="url(#mapShadow)" />
-                <text x="0" y="-20" textAnchor="middle" fontSize="10.5" fontWeight="700" className="map-label-home">
-                  Home (Delivery)
-                </text>
-              </g>
-
-              {/* MOVING DELIVERY RIDER MARKER & RADAR PULSE */}
-              <g transform={`translate(${riderX}, ${riderY})`}>
-                {/* Pulsing Concentric Radar Rings */}
-                <circle cx="0" cy="0" r="14" fill="none" stroke="#20C997" className="swiggy-radar-ring-1" />
-                <circle cx="0" cy="0" r="14" fill="none" stroke="#146C43" className="swiggy-radar-ring-2" />
-
-                {/* Rider Outer Circle */}
-                <circle cx="0" cy="0" r="17" fill="#146C43" filter="url(#riderGlow)" />
-                <circle cx="0" cy="0" r="14" fill="#20C997" />
-
-                {/* Scooter / Rider Silhouette Icon */}
-                <g transform="translate(-8, -8) scale(0.7)">
-                  <path
-                    d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10l-1.4-3.4c-.2-.6-.8-1-1.5-1H9.8c-.8 0-1.4.5-1.7 1.2L7 10H4c-1.1 0-2 .9-2 2v4c0 .6.4 1 1 1h2"
-                    fill="none"
-                    stroke="#ffffff"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <circle cx="7" cy="17" r="2.5" fill="#ffffff" />
-                  <circle cx="17" cy="17" r="2.5" fill="#ffffff" />
-                </g>
-
-                {/* Floating Rider Speech Bubble */}
-                <g transform="translate(0, -36)">
-                  <rect x="-80" y="-12" width="160" height="22" rx="11" className="map-rider-bubble-bg" strokeWidth="1.5" filter="url(#mapShadow)" />
-                  <polygon points="0,14 -5,10 5,10" className="map-rider-bubble-tail" />
-                  <text x="0" y="3" textAnchor="middle" fontSize="10" fontWeight="700" className="map-rider-bubble-text">
-                    {hasPartner ? partner.name.trim() : 'Dispatching Rider'} · {etaMinutes}m ETA
-                  </text>
-                </g>
-              </g>
-            </svg>
-          </div>
-
-          {/* Map Bottom Stats Bar */}
-          <div className="swiggy-map-stats-strip">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <ShieldCheck size={16} color="var(--color-primary)" />
-              <span><strong>Temperature Controlled:</strong> 22°C Insulated Carrier Box</span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-              <span>Speed: <strong>26 km/h</strong></span>
-              <span>·</span>
-              <span>Traffic: <strong className="swiggy-traffic-fast">Light / Fast</strong></span>
-              <span>·</span>
-              <span>Handoff: <strong>Contactless</strong></span>
-            </div>
-          </div>
-        </div>
-
+        <CustomerTrackingMap
+          order={effectiveTrackingOrder}
+          apiKey={import.meta.env.VITE_GOOGLE_MAPS_API_KEY || ''}
+          onRequestRoute={onRequestTrackingRoute}
+        />
         {/* =========================================================================
             3. DELIVERY PARTNER PROFILE & QUICK ACTIONS (SWIGGY / BLINKIT SIGNATURE)
             ========================================================================= */}
@@ -583,7 +311,6 @@ export const Orders: React.FC<OrdersProps> = ({
             <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
               <div className="swiggy-rider-avatar">
                 <Truck size={26} color="currentColor" />
-                <span className="swiggy-rider-verified" title="Verified Delivery Partner"><Check size={12} color="#ffffff" /></span>
               </div>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -591,16 +318,16 @@ export const Orders: React.FC<OrdersProps> = ({
                     {hasPartner ? partner.name.trim() : 'Assigning Delivery Partner'}
                   </strong>
                   <span className="swiggy-rating-chip">
-                    {hasPartner ? <><Star size={13} color="#f59e0b" /> 4.9 (1,420+ deliveries)</> : 'Express Dispatch'}
+                    {hasPartner ? 'Assigned to your order' : 'Express dispatch'}
                   </span>
                 </div>
                 <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)', marginTop: 2 }}>
-                  Vehicle: <strong>{partner.vehicle || 'Two-Wheeler'}</strong> · Verified Medigo Partner
+                  Vehicle: <strong>{partner.vehicle || 'Not provided'}</strong>
                 </div>
                 <div style={{ fontSize: 12, color: 'var(--color-primary)', fontWeight: 700, marginTop: 3 }}>
-                  {hasPartner
-                    ? `Status: En route to destination · ~${etaMinutes} mins ETA`
-                    : `Status: Coordinating express dispatch · ~${etaMinutes} mins est.`}
+                  {['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes(effectiveTrackingOrder.status)
+                    ? 'Status: On the way to your delivery address'
+                    : `Status: ${effectiveTrackingOrder.status.replaceAll('_', ' ').toLowerCase()}`}
                 </div>
               </div>
             </div>
@@ -980,8 +707,8 @@ export const Orders: React.FC<OrdersProps> = ({
             <div key={ord.id} className="order-history-card" style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
                 <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <strong style={{ fontSize: 17, color: 'var(--color-primary)' }}>{ord.publicId}</strong>
+                  <div className="order-card-header-identity" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 4 }}>
+                    <strong style={{ fontSize: 17, color: 'var(--color-primary)', whiteSpace: 'nowrap' }}>{ord.publicId}</strong>
                     <span className={`status-badge status-${ord.status}`}>
                       {formatRequiredStatus(ord.status, ord.paymentStatus, ord.decisions?.[0]?.decision, ord.statusHistory?.[0]?.note)}
                     </span>
@@ -1029,7 +756,7 @@ export const Orders: React.FC<OrdersProps> = ({
               </div>
 
               {/* Actions */}
-              <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <div className="order-card-actions" style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   className="btn-primary"
@@ -1039,24 +766,26 @@ export const Orders: React.FC<OrdersProps> = ({
                   <Truck size={14} />
                   <span>{ord.status === 'DELIVERED' ? 'Delivery Completed (Details)' : 'Track Order & Follow-ups'}</span>
                 </button>
-                <button
-                  type="button"
-                  className="btn-outline"
-                  style={{ padding: '8px 16px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                  onClick={() => onViewReceipt(ord)}
-                >
-                  <Receipt size={14} />
-                  <span>View Receipt</span>
-                </button>
-                <button
-                  type="button"
-                  className="btn-outline"
-                  style={{ padding: '8px 16px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                  onClick={() => onReorder(ord)}
-                >
-                  <RotateCcw size={14} />
-                  <span>Reorder</span>
-                </button>
+                <div className="order-card-secondary-actions" style={{ display: 'inline-flex', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn-outline"
+                    style={{ padding: '8px 16px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                    onClick={() => onViewReceipt(ord)}
+                  >
+                    <Receipt size={14} />
+                    <span>View Receipt</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-outline"
+                    style={{ padding: '8px 16px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                    onClick={() => onReorder(ord)}
+                  >
+                    <RotateCcw size={14} />
+                    <span>Reorder</span>
+                  </button>
+                </div>
               </div>
             </div>
           ))}

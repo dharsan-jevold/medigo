@@ -9,7 +9,7 @@
   --color-primary-light: #ebf5ee;
   --color-accent: #146C43;
   --color-accent-hover: #104D35;
-  --color-bg: #F5F7F6;
+  --color-bg: #FFFFFF;
   --color-surface: #F3F5F4;
   --color-card: #FFFFFF;
   --color-card-elevated: #FFFFFF;
@@ -1788,12 +1788,13 @@ html, body {
 }
 
 .sidebar-header {
-  height: 68px;
-  min-height: 68px;
+  height: 64px;
+  min-height: 64px;
+  box-sizing: border-box;
   padding: 0 16px;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   border-bottom: 1px solid var(--color-border);
   cursor: pointer;
   background-color: #FFFFFF;
@@ -1805,8 +1806,8 @@ html, body {
 }
 
 .sidebar-brand-logo {
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   object-fit: contain;
   flex-shrink: 0;
 }
@@ -1820,10 +1821,12 @@ html, body {
 }
 
 .sidebar-brand-sub {
-  font-size: 10px;
+  font-size: 9.5px;
   color: var(--color-text-secondary);
   font-weight: 700;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.35px;
+  line-height: 1.2;
+  white-space: nowrap;
   text-transform: uppercase;
 }
 
@@ -1988,8 +1991,9 @@ html, body {
 }
 
 .medigo-topbar {
-  height: 60px;
-  min-height: 60px;
+  height: 64px;
+  min-height: 64px;
+  box-sizing: border-box;
   background-color: #FFFFFF;
   border-bottom: 1px solid var(--color-border);
   display: flex;
@@ -2152,8 +2156,8 @@ html, body {
    5. DASHBOARD HERO BANNER (MATCHING REFERENCE IMAGE)
    ========================================================================= */
 .dashboard-hero-card {
-  background: #FFFFFF;
-  border: 1px solid #D9E2DC;
+  background: radial-gradient(circle at 82% 25%, rgba(255, 255, 255, 0.34), transparent 23%), linear-gradient(120deg, #e4f6eb, #f4f8e8 58%, #e8f3ee);
+  border: 1px solid #d4eadc;
   border-radius: 16px;
   padding: 24px 28px;
   margin-bottom: 22px;
@@ -2224,19 +2228,34 @@ html, body {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: #FFFFFF;
-  color: #146C43;
   font-weight: 700;
   font-size: 13px;
   padding: 8px 16px;
   border-radius: 8px;
-  border: 1.5px solid #146C43;
   cursor: pointer;
   transition: all 0.15s ease;
   font-family: inherit;
 }
 
-.hero-btn-light:hover,
+.hero-btn-light {
+  background: #82C34F;
+  color: #0E3B23;
+  border: 1.5px solid #82C34F;
+}
+
+.hero-btn-light:hover {
+  background: #72B33F;
+  border-color: #72B33F;
+  color: #0A2E1B;
+  transform: translateY(-1px);
+}
+
+.hero-btn-ghost {
+  background: #FFFFFF;
+  color: #146C43;
+  border: 1.5px solid #146C43;
+}
+
 .hero-btn-ghost:hover {
   background: #F0FDF4;
   border-color: #0F5132;
@@ -2249,33 +2268,181 @@ html, body {
    ========================================================================= */
 .dashboard-two-column {
   display: grid;
-  grid-template-columns: 1fr 370px;
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  gap: 14px;
   align-items: start;
 }
 
 .dashboard-left-col {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 12px;
 }
 
 .dashboard-right-col {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 12px;
+}
+
+.dashboard-partner-section {
+  background-color: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  padding: 14px 16px 12px;
+  margin: 12px 0 10px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.025);
+}
+
+.dashboard-partner-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.dashboard-partner-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 2px;
+  flex-wrap: wrap;
+}
+
+.dashboard-partner-heading h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.dashboard-partner-header p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.dashboard-partner-count {
+  font-size: 10.5px;
+  background: #dcfce7;
+  color: #166534;
+  padding: 2px 7px;
+  border-radius: 12px;
+  font-weight: 600;
+}
+
+.dashboard-partner-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.dashboard-partner-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.dashboard-partner-shop-card {
+  border: 1px solid var(--color-border-subtle) !important;
+  border-radius: 10px !important;
+  padding: 12px 14px !important;
+  background-color: var(--color-surface) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 10px !important;
+  position: relative;
+  overflow: hidden;
+  height: 100%;
+}
+
+.dashboard-partner-card-inner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.dashboard-partner-logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  background-color: var(--color-primary-light);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--color-primary);
+  font-weight: 700;
+  font-size: 15px;
+  overflow: hidden;
+}
+
+.dashboard-partner-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.dashboard-partner-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.dashboard-partner-copy h4 {
+  margin: 0 0 2px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dashboard-partner-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--color-text-secondary);
+  margin-bottom: 3px;
+}
+
+.dashboard-partner-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.dashboard-partner-verified {
+  font-size: 10px;
+  color: #166534;
+  background-color: #dcfce7;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+.dashboard-partner-hours {
+  font-size: 10.5px;
+  color: var(--color-text-muted);
 }
 
 /* =========================================================================
    7. ACTION ALERT CARDS (ESTIMATE READY & RX CLARIFICATION - IMAGE 2)
    ========================================================================= */
 .action-alert-card {
+  min-height: 82px;
   border-radius: 12px;
-  padding: 16px 18px;
+  padding: 14px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 14px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
 }
 
@@ -2402,7 +2569,7 @@ html, body {
   background-color: #FFFFFF;
   border: 1px solid #D9E2DC;
   border-radius: 14px;
-  padding: 18px 20px;
+  padding: 16px 18px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
 }
 
@@ -2584,8 +2751,28 @@ html, body {
   background-color: #FFFFFF;
   border: 1px solid #D9E2DC;
   border-radius: 14px;
-  padding: 18px;
+  padding: 14px 16px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
+}
+
+.dashboard-partner-shop-card {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 12px;
+  padding: 16px;
+  position: relative;
+  overflow: hidden;
+  transition: all 0.2s ease;
+}
+
+.dashboard-partner-shop-card:hover {
+  border-color: var(--color-primary-light);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+}
+
+[data-theme='dark'] .dashboard-partner-shop-card {
+  background-color: var(--color-surface) !important;
+  border-color: var(--color-border) !important;
 }
 
 .right-card-header {
@@ -3444,8 +3631,9 @@ html, body {
 /* Floating Global Toast Notifications */
 .global-toast-container {
   position: fixed;
-  bottom: 24px;
+  top: 76px;
   right: 24px;
+  max-width: min(460px, calc(100vw - 32px));
   z-index: 9999;
   display: flex;
   flex-direction: column;
@@ -3503,12 +3691,21 @@ html, body {
 
 @keyframes toastSlideIn {
   from {
-    transform: translateY(16px);
+    transform: translateY(-12px);
     opacity: 0;
   }
   to {
     transform: translateY(0);
     opacity: 1;
+  }
+}
+
+@media (max-width: 640px) {
+  .global-toast-container {
+    top: 68px;
+    left: 16px;
+    right: 16px;
+    max-width: none;
   }
 }
 
@@ -3580,6 +3777,14 @@ strong, b {
   background-color: #16a34a;
   position: relative;
   display: inline-block;
+}
+
+.swiggy-radar-dot--idle {
+  background-color: #64748b;
+}
+
+.swiggy-radar-dot--idle::after {
+  display: none;
 }
 
 .swiggy-radar-dot::after {
@@ -4512,7 +4717,7 @@ strong, b {
 
 /* Dashboard Elements */
 [data-theme="dark"] .dashboard-hero-card {
-  background: #111111 !important;
+  background: radial-gradient(circle at 82% 25%, rgba(255, 255, 255, 0.05), transparent 28%), linear-gradient(120deg, #171717, #111111 60%, #16161a) !important;
   border-color: #292929 !important;
 }
 
@@ -4533,6 +4738,8 @@ strong, b {
 [data-theme="dark"] .live-delivery-card,
 [data-theme="dark"] .category-section-card,
 [data-theme="dark"] .right-summary-card,
+[data-theme="dark"] .dashboard-partner-shop-card,
+[data-theme="dark"] .themed-card,
 [data-theme="dark"] .medicine-card-modern {
   background-color: var(--color-card) !important;
   border-color: var(--color-border) !important;
@@ -4664,45 +4871,6 @@ strong, b {
   color: var(--color-primary);
 }
 
-.service-switcher { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 16px; align-items: center; margin: 0 0 22px; padding: 16px; border: 1px solid var(--color-border); border-radius: 20px; background: var(--color-card); box-shadow: 0 8px 26px rgba(27, 54, 40, .05); }
-.service-module-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 12px 12px 0; padding: 4px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-bg); flex: 0 0 auto; }
-.service-module-switch button { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 36px; padding: 6px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--color-text-secondary); font: 700 11px inherit; cursor: pointer; outline: none; transition: background .16s ease, color .16s ease, border-color .16s ease, box-shadow .16s ease; }
-.service-module-switch button.active { border-color: #d4e8dc; background: var(--color-card); color: #187248; box-shadow: 0 2px 7px rgba(28, 74, 48, .08); }
-.service-module-switch button:hover:not(.active) { color: #187248; }
-.service-module-switch button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
-.service-switcher-heading { display: flex; align-items: center; gap: 11px; }
-.service-switcher-heading strong, .service-switcher-heading small { display: block; }
-.service-switcher-heading strong { color: var(--color-text-primary); font-size: 14px; }
-.service-switcher-heading small { margin-top: 4px; color: var(--color-text-secondary); font-size: 12px; }
-.service-switcher-mark { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 13px; background: #e9f5ee; color: #16804d; font-size: 18px; font-weight: 800; }
-.service-switcher-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.service-switcher-option { display: flex; align-items: center; gap: 11px; min-width: 0; padding: 11px 13px; text-align: left; border: 1px solid var(--color-border); border-radius: 15px; background: var(--color-bg); color: var(--color-text-primary); cursor: pointer; transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
-.service-switcher-option:hover { transform: translateY(-1px); border-color: #69b888; box-shadow: 0 5px 16px rgba(27, 95, 57, .09); }
-.service-switcher-option.selected { border-color: #6db98a; background: #f1faf4; }
-.service-switcher-option > span:nth-child(2) { flex: 1; min-width: 0; }
-.service-switcher-option strong, .service-switcher-option small { display: block; }
-.service-switcher-option strong { font-size: 13px; }
-.service-switcher-option small { margin-top: 3px; color: var(--color-text-secondary); font-size: 11px; }
-.service-switcher-icon { display: grid; place-items: center; flex: 0 0 34px; height: 34px; border-radius: 11px; background: white; color: #238251; font-size: 21px; }
-.service-switcher-arrow { color: #16804d; font-size: 15px; font-weight: 700; }
-.nursing-page { width: 100%; max-width: 100%; margin: 0; padding: 0; }
-.nursing-hero { position: relative; overflow: hidden; padding: 26px 30px; border-radius: 16px; background: radial-gradient(circle at 82% 25%, rgba(255,255,255,.34), transparent 23%), linear-gradient(120deg, #e4f6eb, #f4f8e8 58%, #e8f3ee); }
-.nursing-eyebrow { color: #187248; font-size: 11px; font-weight: 800; letter-spacing: .12em; }
-.nursing-hero h1 { max-width: 680px; margin: 8px 0 8px; color: #153e2c; font-size: clamp(26px, 3vw, 34px); line-height: 1.12; letter-spacing: -0.8px; }
-.nursing-hero p { max-width: 620px; margin: 0; color: #426251; font-size: 13.5px; line-height: 1.55; }
-.nursing-service-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin: 18px 0; }
-.nursing-service-card { padding: 18px 20px; border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-card); }
-.nursing-service-card > span { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 11px; background: #edf7f0; color: #20804d; font-size: 20px; }
-.nursing-service-card h2 { margin: 12px 0 6px; color: var(--color-text-primary); font-size: 15px; }
-.nursing-service-card p { margin: 0; color: var(--color-text-secondary); font-size: 12.5px; line-height: 1.55; }
-.nursing-booking-card { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 18px 24px; border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-card); }
-.nursing-booking-card h2 { margin: 5px 0 4px; color: var(--color-text-primary); font-size: 19px; }
-.nursing-booking-card p { margin: 0; color: var(--color-text-secondary); font-size: 13px; line-height: 1.45; }
-.nursing-booking-card > button, .nursing-booking-submit { flex: 0 0 auto; padding: 11px 18px; border: 0; border-radius: 10px; background: #21824f; color: white; font-weight: 700; font-size: 13.5px; cursor: pointer; }
-.nursing-booking-submit:disabled { opacity: .55; cursor: not-allowed; }
-.nursing-back-link { margin-top: 14px; padding: 6px 0; border: 0; background: none; color: #25754b; font-weight: 700; font-size: 13.5px; cursor: pointer; }
-@media (max-width: 900px) { .nursing-service-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 480px) { .nursing-hero { padding: 20px 18px; border-radius: 14px; } .nursing-service-grid { grid-template-columns: 1fr; gap: 10px; } .nursing-service-card { padding: 14px 16px; } .nursing-booking-card { align-items: flex-start; flex-direction: column; padding: 16px 18px; gap: 14px; } }
 
 [data-theme="dark"] .swiggy-phase-label {
   color: var(--color-text-muted);
@@ -6105,6 +6273,15 @@ body,
   overflow: hidden;
 }
 
+.swiggy-map-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+  color: var(--color-text-secondary);
+  text-align: center;
+}
+
 .map-terrain-bg { fill: #F4F7F5; }
 .map-park-zone { fill: #E8F5EC; }
 .map-park-label { fill: #4A7C59; }
@@ -6278,50 +6455,6 @@ body,
   color: #F5F5F5;
   box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.12);
 }
-[data-theme="dark"] .service-module-switch {
-  border-color: #292929;
-  background: #141417;
-}
-[data-theme="dark"] .service-module-switch button {
-  color: #94A0B8;
-}
-[data-theme="dark"] .service-module-switch button:hover:not(.active) {
-  background: rgba(255, 255, 255, 0.06);
-  color: #F5F5F5;
-}
-[data-theme="dark"] .service-module-switch button.active {
-  border-color: #FFFFFF;
-  background: #FFFFFF;
-  color: #111111;
-  box-shadow: 0 2px 10px rgba(255, 255, 255, 0.08);
-}
-[data-theme="dark"] .service-module-switch button:focus-visible {
-  outline: 2px solid #FACC15;
-  outline-offset: 2px;
-}
-[data-theme="dark"] .nursing-hero {
-  background: radial-gradient(circle at 82% 25%, rgba(255, 255, 255, 0.05), transparent 28%), linear-gradient(120deg, #171717, #111111 60%, #16161a);
-  border: 1px solid #292929;
-}
-[data-theme="dark"] .nursing-eyebrow { color: #FACC15; }
-[data-theme="dark"] .nursing-hero h1 { color: var(--color-text-primary); }
-[data-theme="dark"] .nursing-hero p { color: var(--color-text-secondary); }
-[data-theme="dark"] .nursing-service-card > span {
-  background: #1B1B20;
-  color: #F5F5F5;
-  border: 1px solid #292929;
-}
-[data-theme="dark"] .nursing-booking-card > button,
-[data-theme="dark"] .nursing-booking-submit {
-  background: #FACC15;
-  color: #111111;
-}
-[data-theme="dark"] .nursing-booking-card > button:hover,
-[data-theme="dark"] .nursing-booking-submit:hover:not(:disabled) {
-  background: #EAB308;
-}
-[data-theme="dark"] .nursing-back-link { color: #F5F5F5; }
-
 /* Upload Prescription Page — Unified Theme & Viewport Fit */
 .upload-rx-page {
   width: 100%;
@@ -6501,7 +6634,170 @@ body,
 }
 
 @media (max-width: 900px) {
-  .upload-rx-grid {
-    grid-template-columns: 1fr;
+  .upload-rx-grid,
+  .prescription-success-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+/* Prescription Success Confirmation Page — Full Viewport Fit */
+.prescription-success-page {
+  width: 100%;
+  margin: 0;
+  box-sizing: border-box;
+}
+
+.prescription-success-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+
+/* =========================================================================
+   CUSTOMER WEB MOBILE ALIGNMENT & RESPONSIVENESS (MOBILE ONLY: <= 768px)
+   Addresses mobile layout squishing, reference ID wrapping, action buttons,
+   and bottom navigation dock clearance.
+   ========================================================================= */
+
+@media (max-width: 768px) {
+  /* 1. Page Header Rows & Section Action Buttons (Screenshot 1 & Screenshot 3) */
+  .page-header-row,
+  .profile-address-header {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 12px !important;
+    margin-bottom: 16px !important;
+  }
+
+  .page-header-row > div:first-child,
+  .profile-address-header > div:first-child {
+    width: 100% !important;
+  }
+
+  .page-header-row > button,
+  .page-header-row .btn-primary,
+  .page-header-row .btn-outline,
+  .profile-address-header > button,
+  .profile-address-header .btn-primary {
+    width: 100% !important;
+    max-width: 100% !important;
+    justify-content: center !important;
+    text-align: center !important;
+    white-space: nowrap !important;
+    min-height: 42px !important;
+    padding: 10px 16px !important;
+    font-size: 13.5px !important;
+    box-sizing: border-box !important;
+  }
+
+  .profile-save-btn {
+    width: 100% !important;
+    justify-content: center !important;
+    text-align: center !important;
+    min-height: 42px !important;
+  }
+
+  /* 2. Request & Order Reference ID: Prevent splitting across lines (Screenshots 1 & 2) */
+  .request-card-header-identity,
+  .order-card-header-identity {
+    display: flex !important;
+    align-items: center !important;
+    flex-wrap: wrap !important;
+    gap: 6px 8px !important;
+    min-width: 0 !important;
+  }
+
+  .request-card-header-identity > strong,
+  .order-card-header-identity > strong {
+    white-space: nowrap !important;
+    word-break: keep-all !important;
+    flex-shrink: 0 !important;
+  }
+
+  /* 3. Card Action Buttons on Mobile (Screenshots 1 & 2) */
+  .order-card-actions {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    width: 100% !important;
+    gap: 8px !important;
+    margin-top: 14px !important;
+  }
+
+  .order-card-actions > .btn-primary,
+  .order-card-actions > button {
+    width: 100% !important;
+    justify-content: center !important;
+    text-align: center !important;
+    min-height: 38px !important;
+  }
+
+  .order-card-secondary-actions {
+    display: flex !important;
+    gap: 8px !important;
+    width: 100% !important;
+  }
+
+  .order-card-secondary-actions > button {
+    flex: 1 1 0% !important;
+    width: 100% !important;
+    justify-content: center !important;
+    text-align: center !important;
+    padding: 8px 10px !important;
+    min-height: 38px !important;
+  }
+
+  .request-card-actions {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    width: 100% !important;
+    margin-top: 12px !important;
+  }
+
+  .request-card-actions > button,
+  .request-card-actions > .btn-primary,
+  .request-card-actions > .btn-outline,
+  .request-card-actions > .btn-danger-outline {
+    flex: 1 1 calc(50% - 4px) !important;
+    min-width: 130px !important;
+    justify-content: center !important;
+    text-align: center !important;
+    min-height: 38px !important;
+  }
+
+  .request-card-actions > button:only-child,
+  .request-card-actions > .btn-primary:only-child {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+  }
+
+  /* 4. Bottom Dock Clearance: Ensure content can scroll completely past the fixed bottom navigation */
+  .medigo-content-body {
+    padding-bottom: calc(112px + env(safe-area-inset-bottom, 20px)) !important;
+  }
+
+  /* 5. Profile Form Inputs & Cards on Mobile (Screenshot 3) */
+  .profile-form-grid {
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+  }
+
+  .profile-addresses-card {
+    padding: 16px !important;
+  }
+
+  .addresses-grid {
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+  }
+
+  /* 6. Filter Tabs Smooth Scroll */
+  .category-tab-btn {
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
   }
 }

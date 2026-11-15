@@ -13,7 +13,16 @@ export const orderStatuses = [
   'CANCELLED',
 ] as const;
 
-const statusGroups: Record<(typeof orderStatuses)[number], readonly string[]> = {
+const rawOrderStatuses = [
+  'NEW', 'NEEDS_DETAILS', 'ASSIGNED', 'REVIEWING', 'ESTIMATED', 'APPROVED', 'PREPARING', 'READY', 'IN_DELIVERY',
+  'DELIVERED', 'CANCELLED', 'UNAVAILABLE', 'FAILED_DELIVERY', 'PRESCRIPTION_SUBMITTED', 'ADMIN_REVIEW', 'PHARMACY_ASSIGNED',
+  'AWAITING_PHARMACY_QUOTATION', 'QUOTATION_RECEIVED', 'ADMIN_APPROVED_QUOTATION', 'AWAITING_CUSTOMER_APPROVAL',
+  'CUSTOMER_APPROVED', 'PAYMENT_PENDING', 'PAYMENT_SUCCESSFUL', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER',
+  'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'PHARMACY_UNAVAILABLE',
+  'PAYMENT_FAILED', 'REFUND_PENDING', 'REFUNDED',
+];
+
+const statusGroups: Record<(typeof orderStatuses)[number] | 'AWAITING_ACTION', readonly string[]> = {
   PRESCRIPTION_SUBMITTED: ['PRESCRIPTION_SUBMITTED', 'NEW', 'ADMIN_REVIEW'],
   NEEDS_DETAILS: ['NEEDS_DETAILS'],
   PHARMACY_ASSIGNED: ['PHARMACY_ASSIGNED', 'AWAITING_PHARMACY_QUOTATION', 'ASSIGNED', 'REVIEWING'],
@@ -26,10 +35,20 @@ const statusGroups: Record<(typeof orderStatuses)[number], readonly string[]> = 
   FAILED_DELIVERY: ['FAILED_DELIVERY'],
   PHARMACY_UNAVAILABLE: ['PHARMACY_UNAVAILABLE', 'UNAVAILABLE', 'ADMIN_REJECTED', 'CUSTOMER_REJECTED'],
   CANCELLED: ['CANCELLED'],
+  AWAITING_ACTION: ['NEW', 'NEEDS_DETAILS', 'ASSIGNED', 'REVIEWING', 'ESTIMATED', 'PRESCRIPTION_SUBMITTED', 'ADMIN_REVIEW', 'PHARMACY_ASSIGNED', 'AWAITING_PHARMACY_QUOTATION', 'QUOTATION_RECEIVED', 'ADMIN_APPROVED_QUOTATION', 'AWAITING_CUSTOMER_APPROVAL'],
 };
 
 export function statusesForFilter(status: string) {
-  return statusGroups[status as keyof typeof statusGroups];
+  if (status.startsWith('EXACT:')) {
+    const exactStatus = status.slice('EXACT:'.length);
+    return rawOrderStatuses.includes(exactStatus) ? [exactStatus] : undefined;
+  }
+  return statusGroups[status as keyof typeof statusGroups] || (Object.values(statusGroups).some((group) => group.includes(status)) ? [status] : undefined);
+}
+
+export function isOrderStatusFilter(status: string) {
+  if (status.startsWith('EXACT:')) return rawOrderStatuses.includes(status.slice('EXACT:'.length));
+  return Boolean(statusGroups[status as keyof typeof statusGroups]) || rawOrderStatuses.includes(status);
 }
 
 export function formatOrderStatus(status: string) {

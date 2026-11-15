@@ -84,12 +84,27 @@ model User {
   homeNurseId        String?                  @unique
   customerId         String?                  @unique
   registration       RegistrationApplication?
+  authSessions       AuthSession[]
   pharmacy           Pharmacy?                @relation(fields: [pharmacyId], references: [id])
   deliveryPartner    DeliveryPartner?         @relation(fields: [deliveryPartnerId], references: [id])
   homeNurse          HomeNurse?               @relation(fields: [homeNurseId], references: [id])
   customer           Customer?                @relation(fields: [customerId], references: [id])
   adminNotifications AdminNotification[]
   createdAt          DateTime                 @default(now())
+}
+
+model AuthSession {
+  id         String    @id
+  userId     String
+  ipAddress  String?
+  userAgent  String?
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([expiresAt, revokedAt])
 }
 
 model RegistrationApplication {
@@ -191,6 +206,9 @@ model Pharmacy {
   postalCode                String?
   licenseType               String?
   licenseRef                String?
+  licenseExpiresAt          DateTime?
+  licenseVerifiedAt         DateTime?
+  licenseVerifiedBy         String?
   pharmacistName            String?
   pharmacistRegistrationRef String?
   panNumberEncrypted        String?
@@ -209,6 +227,7 @@ model Pharmacy {
   serviceAreas              PharmacyServiceArea[]
 
   @@index([area, active])
+  @@index([licenseExpiresAt])
 }
 
 model Medicine {

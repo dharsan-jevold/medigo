@@ -149,6 +149,29 @@ describe('automatic delivery dispatch', () => {
     });
   });
 
+  it('waits for the fixed 30-second offer window before retrying', async () => {
+    const { service, tx } = makeService({
+      order: {
+        id: 'order-1',
+        publicId: 'MG-1',
+        status: 'READY',
+        address: { area: 'Adyar', city: 'Chennai', postalCode: '600020' },
+        deliveryAssignments: [{
+          id: 'assignment-1',
+          partnerId: 'partner-1',
+          status: 'ASSIGNED',
+          assignedAt: new Date(Date.now() - 15_000),
+        }],
+      },
+      candidates: [{ id: 'partner-2', name: 'Second Driver' }],
+    });
+
+    await service.broadcastOrderOffers('order-1');
+
+    expect(tx.deliveryAssignment.updateMany).not.toHaveBeenCalled();
+    expect(tx.deliveryAssignment.create).not.toHaveBeenCalled();
+  });
+
   it('waits when there is no available partner in the delivery area', async () => {
     const { service, tx, pushNotifications } = makeService({ candidates: [] });
 

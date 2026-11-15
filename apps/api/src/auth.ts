@@ -4,7 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Request } from 'express';
 import { createHash } from 'node:crypto';
 import { PrismaService } from './prisma.service';
-export type Principal = { sub:string; role:'ADMIN'|'PHARMACY'|'DELIVERY'|'HOME_NURSE'|'CUSTOMER'; pharmacyId?:string; customerId?:string; deliveryPartnerId?:string; homeNurseId?:string; registrationSetup?:boolean };
+export type Principal = { sub:string; jti?:string; role:'ADMIN'|'PHARMACY'|'DELIVERY'|'CUSTOMER'; pharmacyId?:string; customerId?:string; deliveryPartnerId?:string; registrationSetup?:boolean };
 export const Public=()=>SetMetadata('public',true);
 export const RegistrationSetup=()=>SetMetadata('registrationSetup',true);
 export const RegistrationSetupOnly=()=>SetMetadata('registrationSetupOnly',true);
@@ -28,9 +28,12 @@ export class JwtGuard implements CanActivate {
     if(user?.role!=='DELIVERY'||user.registration?.role!=='DELIVERY'||!['PENDING','APPROVED','REJECTED'].includes(status||'')||user.active!==(status==='APPROVED'))throw new UnauthorizedException('Invalid or expired session');
    }else{
     if(registrationSetupOnly)throw new ForbiddenException('This route is only available while completing your delivery partner profile.');
-    const user=await this.db.user.findUnique({where:{id:claims.sub},select:{active:true,role:true,passwordHash:true,deliveryPartnerId:true,deliveryPartner:{select:{active:true}},homeNurseId:true,homeNurse:{select:{active:true,verifiedAt:true}}}});
+    if(typeof claims.jti!=='string')throw new UnauthorizedException('Invalid or expired session');
+    const session=await this.db.authSession.findUnique({where:{id:claims.jti},select:{userId:true,expiresAt:true,revokedAt:true}});
+    if(!session||session.userId!==claims.sub||session.revokedAt||session.expiresAt<=new Date())throw new UnauthorizedException('Invalid or expired session');
+    const user=await this.db.user.findUnique({where:{id:claims.sub},select:{active:true,role:true,passwordHash:true,deliveryPartnerId:true,deliveryPartner:{select:{active:true}}}});
     const passwordVersion=user?createHash('sha256').update(user.passwordHash).digest('hex'):null;
-    if(!user?.active||user.role!==claims.role||claims.pwdv!==passwordVersion||(claims.role==='DELIVERY'&&(!user.deliveryPartnerId||user.deliveryPartnerId!==claims.deliveryPartnerId||!user.deliveryPartner?.active))||(claims.role==='HOME_NURSE'&&(!user.homeNurseId||user.homeNurseId!==claims.homeNurseId||!user.homeNurse?.active||!user.homeNurse.verifiedAt)))throw new UnauthorizedException('Invalid or expired session');
+    if(!user?.active||user.role==='HOME_NURSE'||user.role!==claims.role||claims.pwdv!==passwordVersion||(claims.role==='DELIVERY'&&(!user.deliveryPartnerId||user.deliveryPartnerId!==claims.deliveryPartnerId||!user.deliveryPartner?.active)))throw new UnauthorizedException('Invalid or expired session');
    }
    (req as any).user=claims;
   }catch(error){if(error instanceof UnauthorizedException||error instanceof ForbiddenException)throw error;throw new UnauthorizedException('Invalid or expired session');}

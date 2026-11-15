@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import '../portals.css';
+import '../../../shared-assets/medigo-card-background.css';
 import { InlineIcon } from '../components/InlineIcon';
 
 type Session = { accessToken: string; user: { id: string; email: string; role: string; homeNurse?: { id: string; name: string; phone: string }; registrationRequired?: boolean; registration?: { name: string; phone: string } } };
@@ -142,7 +143,7 @@ const deliveryBasePath = import.meta.env.BASE_URL;
 const tabs: Tab[] = ['home', 'deliveries', 'history', 'earnings', 'support', 'notifications', 'profile'];
 type SidebarTab = 'home' | 'deliveries' | 'history' | 'earnings' | 'support' | 'profile';
 const sidebarTabs: SidebarTab[] = ['home', 'deliveries', 'history', 'earnings', 'support', 'profile'];
-const mascotLogo = new URL('../assets/medigo-mascot.png', import.meta.url).href;
+const mascotLogo = new URL('../assets/medigo-logo.png', import.meta.url).href;
 const tokenKey = 'medigo-delivery-web-token';
 const portalRoleKey = 'medigo-delivery-web-role';
 const registrationSetupKey = 'medigo-delivery-registration-setup';
@@ -200,6 +201,7 @@ export default function DeliveryPortal() {
   const [token, setToken] = useState(() => localStorage.getItem(tokenKey) || '');
   const [portalRole, setPortalRole] = useState<'DELIVERY' | 'HOME_NURSE'>(() => localStorage.getItem(portalRoleKey) === 'HOME_NURSE' ? 'HOME_NURSE' : 'DELIVERY');
   const [registrationSetup, setRegistrationSetup] = useState(() => localStorage.getItem(registrationSetupKey) === 'true');
+  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('medigo-delivery-theme') === 'dark');
   const [registrationSubmitted, setRegistrationSubmitted] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -1215,6 +1217,14 @@ export default function DeliveryPortal() {
     }
   }
 
+  function toggleTheme() {
+    setDarkMode((dark) => {
+      const next = !dark;
+      localStorage.setItem('medigo-delivery-theme', next ? 'dark' : 'light');
+      return next;
+    });
+  }
+
   function navigateTo(nextTab: Tab) {
     setTab(nextTab);
     setSelectedOrderId('');
@@ -1533,9 +1543,7 @@ export default function DeliveryPortal() {
                 {busy ? 'PROCESSING…' : authMode === 'login' ? 'SIGN IN' : 'SUBMIT REGISTRATION'}
               </button>
             <div className="medigo-switch-row">
-                {loginRole === 'HOME_NURSE' ? (
-                  <span>Nurse accounts are provisioned by MediGo operations.</span>
-                ) : authMode === 'login' ? (
+                {authMode === 'login' ? (
                   <>
                     <span>New to MediGo? </span>
                     <button
@@ -1580,7 +1588,7 @@ export default function DeliveryPortal() {
     );
   }
 
-  if (portalRole === 'HOME_NURSE') return <HomeNurseWorkspace token={token} onSignOut={() => void signOut()} />;
+  if (portalRole === 'HOME_NURSE') return <HomeNurseWorkspace token={token} onSignOut={() => void signOut()} darkMode={darkMode} onToggleTheme={toggleTheme} />;
 
   const pickupCount = activeOrders.filter((order) => ['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER'].includes(order.status)).length;
   const inProgressCount = assignedOrders.filter((order) => ['DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status)).length;
@@ -1591,7 +1599,7 @@ export default function DeliveryPortal() {
   const todayLabel = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date());
 
   return (
-    <div className="delivery-shell">
+    <div className={`delivery-shell${darkMode ? ' delivery-dark' : ''}`}>
       <aside className="delivery-sidebar">
         <div className="delivery-brand">
           <img src={mascotLogo} alt="" />
@@ -1618,6 +1626,9 @@ export default function DeliveryPortal() {
           <span>Delivery partner</span>
           <div className="delivery-top-actions">
             <span className={`delivery-connectivity ${online ? '' : 'is-offline'}`}>{online ? 'Connected' : 'Offline'}</span>
+            <button type="button" className="delivery-theme-toggle" aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'} title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'} onClick={toggleTheme}>
+              <InlineIcon name={darkMode ? 'sun' : 'moon'} size={16} />
+            </button>
             <div className="delivery-notification-anchor" ref={notificationMenuRef}>
               <button className={`delivery-notification-bell${notificationMenuOpen || tab === 'notifications' ? ' active' : ''}`} onClick={() => {
                 const open = !notificationMenuOpen;
@@ -1738,7 +1749,7 @@ export default function DeliveryPortal() {
                       ))}
                     </div>
                     <button className="delivery-text-button delivery-home-view-all" onClick={() => navigateTo('deliveries')}>View all available deliveries →</button>
-                  </> : <div className="delivery-empty"><b>No new offers right now</b><p>We’ll show new delivery offers here as soon as they’re available.</p></div>}
+                  </> : <div className="delivery-empty delivery-empty-no-art"><b>No new offers right now</b><p>We’ll show new delivery offers here as soon as they’re available.</p></div>}
                 </section>
                 <section className="delivery-panel">
                   <div className="delivery-panel-heading">
@@ -1756,8 +1767,7 @@ export default function DeliveryPortal() {
                       ))}
                     </div>
                   ) : (
-                    <div className="delivery-empty">
-                      <span><InlineIcon name="check" size={18} /></span>
+                    <div className="delivery-empty delivery-empty-no-art">
                       <b>You’re all caught up</b>
                       <p>Accepted deliveries will appear here so you can pick up where you left off.</p>
                       <button className="delivery-secondary" onClick={() => navigateTo('deliveries')}>Browse deliveries</button>
@@ -3166,7 +3176,7 @@ type NursingVisit = {
 };
 type NurseProfile = { id: string; name: string; phone: string; email?: string; specialties: string[]; serviceAreas: string[] };
 
-function HomeNurseWorkspace({ token, onSignOut }: { token: string; onSignOut: () => void }) {
+function HomeNurseWorkspace({ token, onSignOut, darkMode, onToggleTheme }: { token: string; onSignOut: () => void; darkMode: boolean; onToggleTheme: () => void }) {
   const [profile, setProfile] = useState<NurseProfile | null>(null);
   const [visits, setVisits] = useState<NursingVisit[]>([]);
   const [loading, setLoading] = useState(true);
@@ -3219,8 +3229,8 @@ function HomeNurseWorkspace({ token, onSignOut }: { token: string; onSignOut: ()
     {visit.status === 'IN_PROGRESS' && <button className="delivery-primary" disabled={busyId === visit.id} onClick={() => void updateVisit(visit)}>{busyId === visit.id ? 'Saving…' : 'Complete visit'}</button>}
   </article>;
 
-  return <main className="nurse-workspace">
-    <header className="nurse-topbar"><div className="nurse-brand"><img src={mascotLogo} alt="" /><span><strong>MEDIGO</strong><small>HOME NURSING</small></span></div><div className="nurse-account"><span>{profile?.name || 'Home nurse'}</span><button className="delivery-secondary" onClick={onSignOut}>Sign out</button></div></header>
+  return <main className={`nurse-workspace${darkMode ? ' nurse-dark' : ''}`}>
+    <header className="nurse-topbar"><div className="nurse-brand"><img src={mascotLogo} alt="" /><span><strong>MEDIGO</strong><small>HOME NURSING</small></span></div><div className="nurse-account"><span>{profile?.name || 'Home nurse'}</span><button type="button" className="delivery-theme-toggle" aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'} title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'} onClick={onToggleTheme}><InlineIcon name={darkMode ? 'sun' : 'moon'} size={16} /></button><button className="delivery-secondary" onClick={onSignOut}>Sign out</button></div></header>
     <div className="nurse-content"><section className="nurse-welcome"><div><span className="nurse-eyebrow">NURSING WORKSPACE</span><h1>Your care visits</h1><p>Review only the visits assigned to your account and update their progress.</p></div><div className="nurse-welcome-icon" aria-hidden="true">✚</div></section>
       {error && <p className="nurse-alert error" role="alert">{error}</p>}{notice && <p className="nurse-alert success" role="status">{notice}</p>}
       <section className="nurse-profile-strip"><div><span>Specialties</span><strong>{profile?.specialties.join(' · ') || 'Nursing care'}</strong></div><div><span>Service areas</span><strong>{profile?.serviceAreas.join(' · ') || 'Assigned areas'}</strong></div><div><span>Active visits</span><strong>{activeVisits.length}</strong></div></section>

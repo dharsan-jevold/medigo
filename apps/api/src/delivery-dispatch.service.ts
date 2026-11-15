@@ -3,7 +3,7 @@ import { OrderStatus } from '@prisma/client';
 import { PrismaService } from './prisma.service';
 import { PushNotificationService } from './push-notification.service';
 
-const OFFER_TIMEOUT_MS = 30_000;
+const DEFAULT_OFFER_TIMEOUT_SECONDS = 30;
 const DISPATCH_INTERVAL_MS = 5_000;
 const OFFERABLE_ORDER_STATUSES: OrderStatus[] = [
   'READY_FOR_PICKUP',
@@ -34,6 +34,7 @@ export class DeliveryDispatchService implements OnModuleInit, OnModuleDestroy {
   }
 
   async broadcastOrderOffers(orderId: string) {
+    const offerTimeoutMs = DEFAULT_OFFER_TIMEOUT_SECONDS * 1000;
     const notificationTargets = await this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${orderId} FOR UPDATE`;
       const order = await tx.order.findUnique({
@@ -44,7 +45,7 @@ export class DeliveryDispatchService implements OnModuleInit, OnModuleDestroy {
 
       const activeAssignments = order.deliveryAssignments;
       if (activeAssignments.some((assignment) => assignment.status !== 'ASSIGNED')) return [];
-      if (activeAssignments.some((assignment) => assignment.assignedAt.getTime() > Date.now() - OFFER_TIMEOUT_MS)) return [];
+      if (activeAssignments.some((assignment) => assignment.assignedAt.getTime() > Date.now() - offerTimeoutMs)) return [];
 
       if (activeAssignments.length) {
         await tx.deliveryAssignment.updateMany({
@@ -166,7 +167,7 @@ export class DeliveryDispatchService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async scanReadyOrders() {
-    const expiredBefore = new Date(Date.now() - OFFER_TIMEOUT_MS);
+    const expiredBefore = new Date(Date.now() - DEFAULT_OFFER_TIMEOUT_SECONDS * 1000);
     const [unassigned, expiredOffers] = await Promise.all([
       this.db.order.findMany({
         where: { status: { in: OFFERABLE_ORDER_STATUSES }, deliveryAssignments: { none: { active: true } } },
@@ -196,4 +197,5 @@ export class DeliveryDispatchService implements OnModuleInit, OnModuleDestroy {
       }
     }
   }
+
 }

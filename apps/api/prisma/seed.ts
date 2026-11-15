@@ -64,31 +64,6 @@ async function main() {
   await db.user.upsert({where:{email:'pharmacy@medigo.local'},update:{passwordHash},create:{email:'pharmacy@medigo.local',passwordHash,role:Role.PHARMACY,pharmacyId:apollo.id}});
   await db.user.upsert({where:{email:'delivery@medigo.local'},update:{passwordHash},create:{email:'delivery@medigo.local',passwordHash,role:Role.DELIVERY,deliveryPartnerId:rider.id}});
   const customer = await db.customer.upsert({where:{phone:'+919876543210'},update:{name:'Priya Raman'},create:{phone:'+919876543210',name:'Priya Raman'}});
-  const nursingCustomer = await db.customer.upsert({where:{phone:'+919876543211'},update:{name:'Arun Nair'},create:{phone:'+919876543211',name:'Arun Nair'}});
-  const nursingCustomer2 = await db.customer.upsert({where:{phone:'+919876543212'},update:{name:'Lakshmi Nair'},create:{phone:'+919876543212',name:'Lakshmi Nair'}});
-  const nurseAnanya = await db.homeNurse.upsert({
-    where: { phone: '+919876541101' },
-    update: { name: 'Ananya Iyer', email: 'ananya.iyer@nursing.medigo.local', licenseRef: 'TN-NUR-2021-1042', specialties: ['Post-operative care', 'Wound dressing'], serviceAreas: ['Adyar', 'Besant Nagar', 'Mylapore'], active: true, verifiedAt: new Date() },
-    create: { id: 'seed-nurse-ananya', name: 'Ananya Iyer', phone: '+919876541101', email: 'ananya.iyer@nursing.medigo.local', licenseRef: 'TN-NUR-2021-1042', specialties: ['Post-operative care', 'Wound dressing'], serviceAreas: ['Adyar', 'Besant Nagar', 'Mylapore'], active: true, verifiedAt: new Date() },
-  });
-  const nurseMeera = await db.homeNurse.upsert({
-    where: { phone: '+919876541102' },
-    update: { name: 'Meera Krishnan', email: 'meera.krishnan@nursing.medigo.local', licenseRef: 'TN-NUR-2019-0876', specialties: ['Elder care', 'Vital signs monitoring'], serviceAreas: ['T. Nagar', 'Velachery', 'Guindy'], active: true, verifiedAt: new Date() },
-    create: { id: 'seed-nurse-meera', name: 'Meera Krishnan', phone: '+919876541102', email: 'meera.krishnan@nursing.medigo.local', licenseRef: 'TN-NUR-2019-0876', specialties: ['Elder care', 'Vital signs monitoring'], serviceAreas: ['T. Nagar', 'Velachery', 'Guindy'], active: true, verifiedAt: new Date() },
-  });
-  await db.user.upsert({where:{email:'ananya.iyer@nursing.medigo.local'},update:{passwordHash,role:Role.HOME_NURSE,homeNurseId:nurseAnanya.id,active:true},create:{email:'ananya.iyer@nursing.medigo.local',passwordHash,role:Role.HOME_NURSE,homeNurseId:nurseAnanya.id}});
-  await db.user.upsert({where:{email:'meera.krishnan@nursing.medigo.local'},update:{passwordHash,role:Role.HOME_NURSE,homeNurseId:nurseMeera.id,active:true},create:{email:'meera.krishnan@nursing.medigo.local',passwordHash,role:Role.HOME_NURSE,homeNurseId:nurseMeera.id}});
-  const nursingBookings = [
-    { id: 'seed-nursing-001', customerId: customer.id, serviceType: 'WOUND_DRESSING', scheduledAt: new Date(Date.now() + 4 * 60 * 60 * 1000), durationMinutes: 45, status: 'REQUESTED' as const, customerNotes: 'Post-surgery dressing change; please call on arrival.', addressSnapshot: { line1: '12, Gandhi Street', area: 'Adyar', city: 'Chennai', postalCode: '600020' }, quotedPrice: new Prisma.Decimal('750.00') },
-    { id: 'seed-nursing-002', customerId: nursingCustomer.id, serviceType: 'POST_OPERATIVE_CARE', scheduledAt: new Date(Date.now() + 20 * 60 * 60 * 1000), durationMinutes: 90, status: 'CONFIRMED' as const, customerNotes: 'Follow-up home visit after knee surgery.', addressSnapshot: { line1: '8, First Main Road', area: 'Besant Nagar', city: 'Chennai', postalCode: '600090' }, quotedPrice: new Prisma.Decimal('1250.00') },
-    { id: 'seed-nursing-003', customerId: nursingCustomer2.id, homeNurseId: nurseAnanya.id, serviceType: 'ELDER_CARE', scheduledAt: new Date(Date.now() + 28 * 60 * 60 * 1000), durationMinutes: 60, status: 'ASSIGNED' as const, customerNotes: 'Routine assistance and blood pressure check for my mother.', addressSnapshot: { line1: '24, Kamarajar Avenue', area: 'Adyar', city: 'Chennai', postalCode: '600020' }, quotedPrice: new Prisma.Decimal('900.00') },
-    { id: 'seed-nursing-004', customerId: customer.id, homeNurseId: nurseMeera.id, serviceType: 'VITAL_SIGNS_MONITORING', scheduledAt: new Date(Date.now() - 15 * 60 * 1000), durationMinutes: 45, status: 'IN_PROGRESS' as const, customerNotes: 'Please bring a thermometer; patient is recovering at home.', addressSnapshot: { line1: '12, Gandhi Street', area: 'Adyar', city: 'Chennai', postalCode: '600020' }, quotedPrice: new Prisma.Decimal('650.00') },
-    { id: 'seed-nursing-005', customerId: nursingCustomer.id, homeNurseId: nurseAnanya.id, serviceType: 'INJECTION', scheduledAt: new Date(Date.now() - 24 * 60 * 60 * 1000), durationMinutes: 30, status: 'COMPLETED' as const, customerNotes: 'Sample completed home-care visit.', addressSnapshot: { line1: '8, First Main Road', area: 'Besant Nagar', city: 'Chennai', postalCode: '600090' }, quotedPrice: new Prisma.Decimal('500.00') },
-  ];
-  for (const booking of nursingBookings) {
-    const { id, ...data } = booking;
-    await db.nursingBooking.upsert({ where: { id }, update: data, create: { id, ...data } });
-  }
   await db.user.upsert({where:{email:'ramesh.delivery@medigo.local'},update:{passwordHash},create:{email:'ramesh.delivery@medigo.local',passwordHash,role:Role.DELIVERY,deliveryPartnerId:rider2.id}});
   await db.user.upsert({where:{email:'vikram.delivery@medigo.local'},update:{passwordHash},create:{email:'vikram.delivery@medigo.local',passwordHash,role:Role.DELIVERY,deliveryPartnerId:rider3.id}});
   await db.user.upsert({where:{email:'karthik.delivery@medigo.local'},update:{passwordHash},create:{email:'karthik.delivery@medigo.local',passwordHash,role:Role.DELIVERY,deliveryPartnerId:rider4.id,active:false}});
@@ -200,6 +175,41 @@ async function main() {
   
   // MG-DEMO008: Failed delivery case for issues section
   await ensureOrder('MG-DEMO008','FAILED_DELIVERY',['Intake created','Packed by pharmacy','Out for delivery','Customer phone unreachable at destination gate after 3 attempts'],'Thiruvanmiyur, Chennai',rider3.id);
+
+  // Seed active Service Areas and provider assignments for medicine delivery
+  const seededServiceAreas = [
+    { name: 'Adyar Service Zone', city: 'Chennai', locality: 'Adyar', postalCode: '600020' },
+    { name: 'Besant Nagar Service Zone', city: 'Chennai', locality: 'Besant Nagar', postalCode: '600090' },
+    { name: 'T. Nagar Service Zone', city: 'Chennai', locality: 'T. Nagar', postalCode: '600017' },
+    { name: 'Thiruvanmiyur Service Zone', city: 'Chennai', locality: 'Thiruvanmiyur', postalCode: '600041' },
+    { name: 'Velachery Service Zone', city: 'Chennai', locality: 'Velachery', postalCode: '600042' },
+    { name: 'Coimbatore RS Puram Zone', city: 'Coimbatore', locality: 'RS Puram', postalCode: '641001' },
+    { name: 'Dindigul Central Zone', city: 'Dindigul', locality: 'Dindigul Town', postalCode: '624001' },
+    { name: 'Dindigul Nagal Nagar Zone', city: 'Dindigul', locality: 'Nagal Nagar', postalCode: '624003' },
+  ];
+  const activePharmacyIds = [apollo.id, 'seed-wellness'];
+  const activeDeliveryPartnerIds = [rider.id, rider2.id, rider3.id];
+  for (const areaDef of seededServiceAreas) {
+    const area = await db.serviceArea.upsert({
+      where: {
+        city_locality_postalCode: {
+          city: areaDef.city,
+          locality: areaDef.locality,
+          postalCode: areaDef.postalCode,
+        },
+      },
+      update: { name: areaDef.name, active: true },
+      create: { ...areaDef, active: true },
+    });
+    await db.pharmacyServiceArea.createMany({
+      data: activePharmacyIds.map((pharmacyId) => ({ serviceAreaId: area.id, pharmacyId })),
+      skipDuplicates: true,
+    });
+    await db.deliveryPartnerServiceArea.createMany({
+      data: activeDeliveryPartnerIds.map((deliveryPartnerId) => ({ serviceAreaId: area.id, deliveryPartnerId })),
+      skipDuplicates: true,
+    });
+  }
 
   console.log('Seed complete. Demo accounts: admin@, pharmacy@, delivery@, customer@medigo.local / ChangeMe123!');
 }

@@ -29,6 +29,8 @@ export type Pharmacy = {
   logoUrl?: string;
   addressLine1?: string;
   city?: string;
+  latitude?: string | number | null;
+  longitude?: string | number | null;
 };
 
 export type Address = {
@@ -80,6 +82,15 @@ export type Estimate = {
 export type DeliveryLocation = { latitude: string | number; longitude: string | number; recordedAt: string };
 export type DeliveryPartner = { id: string; name: string; phone: string; vehicle?: string };
 export type DeliveryAssignment = { partner: DeliveryPartner; locations?: DeliveryLocation[]; status?: string };
+export type TrackingRoute = {
+  origin: { latitude: number; longitude: number };
+  destination: { latitude: number; longitude: number };
+  path: Array<{ latitude: number; longitude: number }>;
+  distanceMeters: number;
+  durationSeconds: number;
+  originType: 'DELIVERY_PARTNER' | 'PHARMACY';
+  locationRecordedAt: string | null;
+};
 export type OrderItem = { id: string; description: string; quantity: number; prescribedQuantity?: number; availability?: string; strength?: string; form?: string };
 export type StatusHistory = { toStatus: string; createdAt: string; note?: string };
 export type PrescriptionFileRef = { id: string; originalName: string; mimeType: string; size: number; createdAt: string; url?: string };
@@ -356,11 +367,11 @@ export function isOrderTrackable(order: Order | null | undefined): boolean {
 
 export type NavItem =
   | 'dashboard'
-  | 'nursing'
   | 'pharmacies'
   | 'pharmacy-detail'
   | 'medicines'
   | 'upload-rx'
+  | 'prescription-success'
   | 'requests'
   | 'request-detail'
   | 'orders'
@@ -376,4 +387,3 @@ export type NavItem =
   | 'order-tracking'
   | 'login'
   | 'register';
-

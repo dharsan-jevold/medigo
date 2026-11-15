@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom';
+import { createPortal } from 'react-dom';
 import AdminOperations from './AdminOperations';
 import { InlineIcon } from '../components/InlineIcon';
 import {
@@ -11,6 +12,7 @@ import {
   type PharmacyWorkflowFilter,
 } from '../services/order-statuses';
 import '../dashboard.css';
+import '../../../shared-assets/medigo-card-background.css';
 
 type Role = 'ADMIN' | 'PHARMACY';
 type Session = { accessToken: string; user: { email: string; role: Role } };
@@ -45,7 +47,13 @@ type Order = {
   rejectionReason?: string | null;
 };
 type Choice = { id: string; name: string; active?: boolean };
-type MedicineSearchResult = { id: string; name: string; strength: string; dosageForm: string };
+type MedicineSearchResult = {
+  id: string;
+  name: string;
+  strength: string;
+  dosageForm: string;
+  genericName?: string | null;
+};
 type Registration = { id: string; role: string; name: string; organizationName?: string; area?: string; phone?: string; email?: string; user?: { email: string } };
 type OrderFilters = {
   query: string;
@@ -1168,7 +1176,7 @@ function DashboardApp({ application }: { application: Role }) {
             </svg>
           </span>
           <span className="pharmacy-urgent-banner-text">
-            <strong>{pharmacyReviewCount} {pharmacyReviewCount === 1 ? 'order requires' : 'orders require'} immediate review & pricing.</strong> Prepare itemized estimates so customers can approve medications and proceed to delivery.
+            <strong>{pharmacyReviewCount} {pharmacyReviewCount === 1 ? 'order is' : 'orders are'} awaiting a quotation.</strong> Open an order to review its prescription and prepare itemized pricing for admin approval.
           </span>
         </div>
         <button
@@ -1876,20 +1884,8 @@ function PharmacyOrdersPage({
                     </td>
                     <td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
                       <div className="pharmacy-table-actions">
-                        {/* 1. New or assigned requests awaiting initial review */}
-                        {!isRejectedTerminal && ['NEW', 'ASSIGNED', 'NEEDS_DETAILS', 'PHARMACY_ASSIGNED', 'AWAITING_PHARMACY_QUOTATION'].includes(order.status) && (
-                          <button
-                            type="button"
-                            className="pharmacy-action-btn primary"
-                            disabled={isMutating}
-                            onClick={(e) => handleStatusMutation(e, order.id, `/orders/${order.id}/status`, { status: 'REVIEWING' }, 'Prescription review started')}
-                          >
-                            {isMutating ? 'Starting...' : 'Start Review'}
-                          </button>
-                        )}
-
-                        {/* 2. Reviewing: pharmacist can jump straight into creating wholesale quote */}
-                        {!isRejectedTerminal && order.status === 'REVIEWING' && (
+                        {/* Incoming orders go directly to the quotation form. */}
+                        {!isRejectedTerminal && ['NEW', 'ASSIGNED', 'NEEDS_DETAILS', 'PHARMACY_ASSIGNED', 'AWAITING_PHARMACY_QUOTATION', 'REVIEWING'].includes(order.status) && (
                           <button
                             type="button"
                             className="pharmacy-action-btn accent"
@@ -1897,7 +1893,7 @@ function PharmacyOrdersPage({
                               e.stopPropagation();
                               openOrder(order.id);
                             }}
-                            title="Open order and prepare itemized pricing quotation"
+                            title="Open the order and prepare its itemized quotation"
                           >
                             Create Quote
                           </button>
@@ -2803,11 +2799,87 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
   }, [requestedItems]);
 
   const [medicineRows, setMedicineRows] = useState(initialRows);
+  const [activeSearchRowId, setActiveSearchRowId] = useState<string | null>(null);
+  const [medicineSearchResults, setMedicineSearchResults] = useState<MedicineSearchResult[]>([]);
+  const [isSearchingMedicines, setIsSearchingMedicines] = useState(false);
+  const [medicineSearchError, setMedicineSearchError] = useState<string | null>(null);
+  const [medicineDropdownPosition, setMedicineDropdownPosition] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+  } | null>(null);
+  const medicineInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const [partnerDiscountPercent, setPartnerDiscountPercent] = useState('');
   const [stockNotes, setStockNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [localSuccess, setLocalSuccess] = useState<string | null>(null);
+  const activeSearchQuery = medicineRows.find((row) => row.id === activeSearchRowId)?.name.trim() || '';
+
+  useLayoutEffect(() => {
+    if (!activeSearchRowId) {
+      setMedicineDropdownPosition(null);
+      return;
+    }
+
+    const updatePosition = () => {
+      const input = medicineInputRefs.current[activeSearchRowId];
+      if (!input) return;
+      const rect = input.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - rect.bottom - 12;
+      const spaceAbove = rect.top - 12;
+      const opensAbove = spaceBelow < 180 && spaceAbove > spaceBelow;
+      const availableSpace = opensAbove ? spaceAbove : spaceBelow;
+      setMedicineDropdownPosition({
+        top: opensAbove ? Math.max(8, rect.top - Math.min(280, availableSpace) - 4) : rect.bottom + 4,
+        left: rect.left,
+        width: rect.width,
+        maxHeight: Math.max(100, Math.min(280, availableSpace)),
+      });
+    };
+
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [activeSearchRowId, activeSearchQuery, isSearchingMedicines, medicineSearchResults.length, medicineSearchError]);
+
+  useEffect(() => {
+    if (!activeSearchRowId || activeSearchQuery.length < 2) {
+      setMedicineSearchResults([]);
+      setIsSearchingMedicines(false);
+      setMedicineSearchError(null);
+      return;
+    }
+
+    let isCurrentSearch = true;
+    setIsSearchingMedicines(true);
+    setMedicineSearchError(null);
+    const timer = window.setTimeout(() => {
+      void request<MedicineSearchResult[]>(`/medicines?q=${encodeURIComponent(activeSearchQuery)}`)
+        .then((results) => {
+          if (isCurrentSearch) setMedicineSearchResults(results);
+        })
+        .catch((cause) => {
+          if (isCurrentSearch) {
+            setMedicineSearchResults([]);
+            setMedicineSearchError(cause instanceof Error ? cause.message : 'Could not search the medicine catalog.');
+          }
+        })
+        .finally(() => {
+          if (isCurrentSearch) setIsSearchingMedicines(false);
+        });
+    }, 250);
+
+    return () => {
+      isCurrentSearch = false;
+      window.clearTimeout(timer);
+    };
+  }, [activeSearchRowId, activeSearchQuery]);
 
   // Dynamic row additions and removals
   function addRow() {
@@ -2827,6 +2899,14 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
       if (i !== index) return row;
       return { ...row, [field]: val };
     }));
+  }
+
+  function selectMedicine(rowIndex: number, medicine: MedicineSearchResult) {
+    const details = [medicine.name, medicine.strength, medicine.dosageForm].filter(Boolean).join(' ');
+    updateRow(rowIndex, 'name', details);
+    setActiveSearchRowId(null);
+    setMedicineSearchResults([]);
+    setMedicineSearchError(null);
   }
 
   // Row total and subtotal calculations
@@ -2946,18 +3026,80 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
               const qty = Number(row.quantity) || 0;
               const unitPrice = Number(row.unitPrice) || 0;
               const rowTotal = (qty * unitPrice).toFixed(2);
+              const dropdownPortalTarget = medicineInputRefs.current[row.id]?.closest('.pharmacy-shell');
 
               return (
                 <tr key={row.id}>
                   <td>
-                    <input
-                      type="text"
-                      className="admin-input estimate-cell-input"
-                      placeholder="e.g. Paracetamol 500mg, Cough Syrup..."
-                      value={row.name}
-                      onChange={(e) => updateRow(index, 'name', e.target.value)}
-                      required
-                    />
+                    <div className="estimate-medicine-search">
+                      <input
+                        ref={(element) => { medicineInputRefs.current[row.id] = element; }}
+                        type="text"
+                        className="admin-input estimate-cell-input"
+                        placeholder="Search medicine by name, strength, or form..."
+                        value={row.name}
+                        role="combobox"
+                        aria-autocomplete="list"
+                        aria-expanded={activeSearchRowId === row.id && (isSearchingMedicines || medicineSearchResults.length > 0 || Boolean(medicineSearchError))}
+                        aria-controls={`estimate-medicine-results-${row.id}`}
+                        onFocus={() => {
+                          setMedicineSearchError(null);
+                          setActiveSearchRowId(row.id);
+                        }}
+                        onBlur={() => setActiveSearchRowId(null)}
+                        onChange={(e) => {
+                          updateRow(index, 'name', e.target.value);
+                          setActiveSearchRowId(row.id);
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Escape') setActiveSearchRowId(null);
+                        }}
+                        required
+                      />
+                      {activeSearchRowId === row.id && activeSearchQuery.length >= 2 && (
+                        medicineDropdownPosition && dropdownPortalTarget
+                          ? createPortal(
+                            <div
+                              id={`estimate-medicine-results-${row.id}`}
+                              className="estimate-medicine-results"
+                              role="listbox"
+                              aria-label="Medicine search results"
+                              style={{
+                                position: 'fixed',
+                                top: medicineDropdownPosition.top,
+                                left: medicineDropdownPosition.left,
+                                right: 'auto',
+                                width: medicineDropdownPosition.width,
+                                maxHeight: medicineDropdownPosition.maxHeight,
+                              }}
+                            >
+                              {isSearchingMedicines ? (
+                                <p className="muted" role="status">Searching medicines…</p>
+                              ) : medicineSearchError ? (
+                                <p className="muted" role="alert">{medicineSearchError}</p>
+                              ) : medicineSearchResults.length ? (
+                                medicineSearchResults.map((medicine) => (
+                                  <button
+                                    key={medicine.id}
+                                    type="button"
+                                    role="option"
+                                    aria-selected={false}
+                                    onMouseDown={(event) => event.preventDefault()}
+                                    onClick={() => selectMedicine(index, medicine)}
+                                  >
+                                    <strong>{medicine.name} {medicine.strength} {medicine.dosageForm}</strong>
+                                    {medicine.genericName ? <small>{medicine.genericName}</small> : null}
+                                  </button>
+                                ))
+                              ) : (
+                                <p className="muted" role="status">No medicines found. Try a different search.</p>
+                              )}
+                            </div>,
+                            dropdownPortalTarget
+                          )
+                          : null
+                      )}
+                    </div>
                   </td>
                   <td style={{ textAlign: 'center' }}>
                     <input
@@ -3285,7 +3427,9 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
           <div className="actions">
             {!isRejectedTerminal && ['NEW', 'ASSIGNED', 'NEEDS_DETAILS', 'PHARMACY_ASSIGNED', 'AWAITING_PHARMACY_QUOTATION'].includes(order.status) && (
               <>
-                <button className="workflow-action-btn primary" onClick={() => void mutate(`/orders/${order.id}/status`, { status: 'REVIEWING' }, 'Prescription review started')}>Start Review</button>
+                <p className="pharmacy-workflow-banner tone-neutral">
+                  Review the prescription and requested medicines, then prepare the quotation above. The quotation is sent to MediGo Admin for pricing approval.
+                </p>
                 <button className="workflow-action-btn is-warning-outline" onClick={() => setVerificationModalOpen(true)}>
                   {order.status === 'NEEDS_DETAILS' ? 'Update Verification Request' : 'Mark Verification Required'}
                 </button>

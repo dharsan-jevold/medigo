@@ -118,94 +118,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </div>
       </div>
 
-      {/* OUR PARTNER MEDICAL SHOPS SECTION (INFORMATIONAL ONLY) */}
-      <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 16, padding: '22px 24px', marginBottom: 24, boxShadow: '0 2px 8px rgba(0,0,0,0.03)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-              <Building2 size={18} color="var(--color-primary)" />
-              <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: 'var(--color-text-primary)' }}>
-                Our Partner Medical Shops
-              </h2>
-              <span className="dashboard-partner-count" style={{ fontSize: 11, background: '#dcfce7', color: '#166534', padding: '2px 8px', borderRadius: 12, fontWeight: 600 }}>
-                {safePharmacies.length} Business Partners
-              </span>
-            </div>
-            <p style={{ margin: 0, fontSize: 12.5, color: 'var(--color-text-muted)' }}>
-              Verified business partner pharmacies. MediGo Admin centrally reviews all prescriptions and assigns fulfillment.
-            </p>
-          </div>
-          <button
-            type="button"
-            className="section-card-link"
-            onClick={() => onNavigate('pharmacies')}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 13, fontWeight: 600 }}
-          >
-            <span>View All Partner Shops</span>
-            <ArrowRight size={13} />
-          </button>
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 14 }}>
-          {safePharmacies.map((pharm) => (
-            <div
-              key={pharm.id}
-              style={{
-                border: '1px solid var(--color-border-subtle)',
-                borderRadius: 12,
-                padding: '16px',
-                background: 'var(--color-surface)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 12,
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-                <div
-                  style={{
-                    width: 48,
-                    height: 48,
-                    borderRadius: 10,
-                    backgroundColor: 'var(--color-primary-light)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                    color: 'var(--color-primary)',
-                    fontWeight: 700,
-                    fontSize: 16,
-                    overflow: 'hidden',
-                  }}
-                >
-                  {pharm.logoUrl ? (
-                    <img src={pharm.logoUrl} alt={pharm.name} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-                  ) : (
-                    <Building2 size={24} />
-                  )}
-                </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <h4 style={{ margin: '0 0 3px', fontSize: 15, fontWeight: 600, color: 'var(--color-text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {pharm.name}
-                  </h4>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, color: 'var(--color-text-secondary)', marginBottom: 4 }}>
-                    <MapPin size={12} color="var(--color-primary)" />
-                    <span>{pharm.addressLine1 ? `${pharm.addressLine1}, ` : ''}{pharm.area || 'Adyar'}, {pharm.city || 'Chennai'}</span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span className="dashboard-partner-verified" style={{ fontSize: 10.5, color: '#166534', backgroundColor: '#dcfce7', padding: '1px 6px', borderRadius: 4, fontWeight: 600 }}>
-                      ● Licensed Partner Shop
-                    </span>
-                    <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>
-                      {pharm.operatingHours || '8 AM – 11 PM'}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
       {/* TWO-COLUMN DASHBOARD HIERARCHY */}
       <div className="dashboard-two-column">
         {/* Left Column: Action Alerts, Live Delivery, Categories */}
@@ -355,7 +267,65 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </div>
           )}
 
+          {/* OUR PARTNER MEDICAL SHOPS SECTION (INFORMATIONAL ONLY) */}
+          <div className="dashboard-partner-section">
+            <div className="dashboard-partner-header">
+              <div>
+                <div className="dashboard-partner-heading">
+                  <Building2 size={18} color="var(--color-primary)" />
+                  <h2>Our Partner Medical Shops</h2>
+                  <span className="dashboard-partner-count">
+                    {safePharmacies.length} Business Partners
+                  </span>
+                </div>
+                <p>
+                  Verified business partner pharmacies. MediGo Admin centrally reviews all prescriptions and assigns fulfillment.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="section-card-link dashboard-partner-link"
+                onClick={() => onNavigate('pharmacies')}
+              >
+                <span>View All Partner Shops</span>
+                <ArrowRight size={13} />
+              </button>
+            </div>
 
+            <div className="dashboard-partner-grid">
+              {safePharmacies.map((pharm) => (
+                <div
+                  key={pharm.id}
+                  className="dashboard-partner-shop-card themed-card"
+                >
+                  <div className="dashboard-partner-card-inner">
+                    <div className="dashboard-partner-logo">
+                      {pharm.logoUrl ? (
+                        <img src={pharm.logoUrl} alt={pharm.name} />
+                      ) : (
+                        <Building2 size={24} />
+                      )}
+                    </div>
+                    <div className="dashboard-partner-copy">
+                      <h4>{pharm.name}</h4>
+                      <div className="dashboard-partner-meta">
+                        <MapPin size={12} color="var(--color-primary)" />
+                        <span>{pharm.addressLine1 ? `${pharm.addressLine1}, ` : ''}{pharm.area || 'Adyar'}, {pharm.city || 'Chennai'}</span>
+                      </div>
+                      <div className="dashboard-partner-meta-row">
+                        <span className="dashboard-partner-verified">
+                          ● Licensed Partner Shop
+                        </span>
+                        <span className="dashboard-partner-hours">
+                          {pharm.operatingHours || '8 AM – 11 PM'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
 
         {/* Right Column: Selected Pharmacy, Recent Orders, Helpline */}
@@ -528,6 +498,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </div>
         </div>
       </div>
+
     </div>
   );
 };

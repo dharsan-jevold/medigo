@@ -257,7 +257,6 @@ export default function AdminSignInPage({
           </form>
           </>
           )}
-          <p className="admin-signin-disclaimer">Synthetic demo data · Not for real prescription processing</p>
         </div>
       </section>
     </main>

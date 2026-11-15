@@ -51,7 +51,7 @@ export const Addresses: React.FC<AddressesProps> = ({
           </button>
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 16 }}>
+        <div className="addresses-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 16 }}>
           {savedAddresses.map((addr) => {
             const isCurrent = selectedAddress?.id === addr.id;
             return (

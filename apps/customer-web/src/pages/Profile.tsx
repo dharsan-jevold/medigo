@@ -167,7 +167,7 @@ export const Profile: React.FC<ProfileProps> = ({
           </div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 20 }}>
+        <div className="profile-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 20 }}>
           <div className="form-group">
             <label className="form-label">Full Name</label>
             <input
@@ -195,7 +195,7 @@ export const Profile: React.FC<ProfileProps> = ({
 
         <button
           type="button"
-          className="btn-primary"
+          className="btn-primary profile-save-btn"
           style={{ width: 'auto' }}
           disabled={busy}
           onClick={onSaveProfile}
@@ -205,8 +205,8 @@ export const Profile: React.FC<ProfileProps> = ({
       </div>
 
       {/* 2. DELIVERY ADDRESSES SECTION */}
-      <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 24 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 18 }}>
+      <div className="profile-card profile-addresses-card" style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 24 }}>
+        <div className="page-header-row profile-address-header" style={{ marginBottom: 18 }}>
           <div>
             <h3 style={{ margin: '0 0 4px', fontSize: 17, fontWeight: 600, color: 'var(--color-text)' }}>
               Saved Delivery Addresses
@@ -245,7 +245,7 @@ export const Profile: React.FC<ProfileProps> = ({
             </button>
           </div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))', gap: 14 }}>
+          <div className="addresses-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))', gap: 14 }}>
             {savedAddresses.map((addr) => {
               const isCurrent = selectedAddress?.id === addr.id;
               const recipientName = addr.receiverName || name || 'Customer';

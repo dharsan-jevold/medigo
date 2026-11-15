@@ -34,6 +34,8 @@ type DirectoryRecord = {
   ownerName?: string | null;
   area?: string;
   licenseRef?: string | null;
+  licenseExpiresAt?: string | null;
+  licenseVerifiedAt?: string | null;
   licenseType?: string | null;
   pharmacistName?: string | null;
   pharmacistRegistrationRef?: string | null;
@@ -70,6 +72,10 @@ type Customer = {
   _count?: { orders: number };
 };
 type AuditEvent = { id: string; actorId: string | null; action: string; resourceType: string; resourceId: string | null; createdAt: string };
+type DeliveryPerformanceData = {
+  partners: Array<{ id: string; name: string; active: boolean; available: boolean; offers: number; accepted: number; acceptanceRate: number | null; completedOrders: number; failedOrders: number; failedAttempts: number; averageAssignmentToDeliveryMinutes: number | null }>;
+  unclaimedOrders: Array<{ id: string; publicId: string; status: string; createdAt: string; deliveryReadyAt?: string; address: { area: string; postalCode: string | null } | null; eligiblePartners: Array<{ id: string; name: string }> }>;
+};
 type DeliverySupportTicket = { id: string; category: string; message: string; status: string; response?: string | null; respondedAt?: string | null; resolvedAt?: string | null; updatedAt: string; createdAt: string; partner: { id: string; name: string; phone: string; user?: { email: string } | null }; resourceId?: string | null; attachments?: Array<{ id: string; fileName: string; mimeType: string; size: number }> };
 type CustomerSupportQuery = { id: string; category: string; message: string; status: string; feedback?: string | null; feedbackSentAt?: string | null; resolvedAt?: string | null; createdAt: string; orderId?: string | null; customer: { id: string; name: string | null; phone: string; users?: Array<{ email: string }> } };
 type DeliveryEarningsDispute = {
@@ -106,14 +112,11 @@ type Metrics = {
   statusCounts: Array<{ status: string; count: number }>;
   daily: Array<{ day: string; count: number }>;
 };
-type NursingNurse = { id: string; name: string; phone: string; licenseRef?: string | null; active: boolean; verifiedAt?: string | null; specialties: string[]; serviceAreas: string[]; _count: { bookings: number } };
-type NursingBooking = { id: string; serviceType: string; scheduledAt: string; durationMinutes: number; status: string; customerNotes?: string | null; addressSnapshot: unknown; quotedPrice?: string | number | null; customer: { id: string; name?: string | null; phone: string }; homeNurse?: { id: string; name: string; phone: string } | null };
-type ServiceAreaChoice = { id: string; name: string; active?: boolean; verifiedAt?: string | null };
+type ServiceAreaChoice = { id: string; name: string; active?: boolean };
 type ServiceAreaRecord = {
   id: string; name: string; city: string; locality: string; postalCode: string; active: boolean;
   pharmacies: Array<{ pharmacy: ServiceAreaChoice }>;
   deliveryPartners: Array<{ deliveryPartner: ServiceAreaChoice }>;
-  homeNurses: Array<{ homeNurse: ServiceAreaChoice }>;
 };
 type RefundRecord = {
   id: string; publicId: string; status: string; paymentStatus: string | null; paymentMethod: string | null;
@@ -151,7 +154,7 @@ export default function AdminOperations({
   page: string;
   request: Request;
   openOrder: (id: string) => void;
-  navigate: (page: string) => void;
+  navigate: (page: string, params?: Record<string, string>) => void;
   openNotification: (notification: AdminNotification) => Promise<void>;
   onWorkflowCountsChange: () => Promise<void>;
 }) {
@@ -170,10 +173,10 @@ export default function AdminOperations({
       />
     );
   }
-  if (['Financials', 'Transactions', 'Pharmacy Settlements', 'Delivery Settlements', 'Refunds', 'Refunds & Cancellations'].includes(page)) {
+  if (page === 'Financials') return <FinancialsHome navigate={navigate} />;
+  if (['Transactions', 'Pharmacy Settlements', 'Delivery Settlements', 'Refunds', 'Refunds & Cancellations'].includes(page)) {
     return <FinancialManagement request={request} openOrder={openOrder} navigate={navigate} view={page === 'Refunds & Cancellations' ? 'Refunds' : page} />;
   }
-  if (page === 'Home Nursing') return <HomeNursingOperations request={request} />;
   if (page === 'Service Areas') return <ServiceAreaManagement request={request} />;
   if (page === 'Notification history') return <NotificationHistory request={request} openNotification={openNotification} />;
   if (page === 'Masters') return <MastersHome navigate={navigate} />;
@@ -191,142 +194,17 @@ export default function AdminOperations({
   if (page === 'Delivery disputes') return <DeliveryDisputes request={request} />;
   if (page === 'Reports') return <Reports request={request} />;
   if (page === 'Audit log') return <AuditLog request={request} />;
+  if (page === 'Delivery partner performance') return <DeliveryPartnerPerformance request={request} navigate={navigate} />;
+  if (page === 'Delivery assignments') return <DeliveryAssignments request={request} onWorkflowCountsChange={onWorkflowCountsChange} />;
   if (page === 'Support queries') return <SupportQueries request={request} />;
   return null;
-}
-
-function HomeNursingOperations({ request }: { request: Request }) {
-  const [bookings, setBookings] = useState<NursingBooking[]>([]);
-  const [nurses, setNurses] = useState<NursingNurse[]>([]);
-  const [serviceAreas, setServiceAreas] = useState<ServiceAreaRecord[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [busyId, setBusyId] = useState('');
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-  const [statusFilter, setStatusFilter] = useState('ALL');
-  const [nurseFormOpen, setNurseFormOpen] = useState(false);
-  const [nurseDraft, setNurseDraft] = useState({ name: '', phone: '', email: '', licenseRef: '', specialties: '' });
-  const [drafts, setDrafts] = useState<Record<string, { status: string; homeNurseId: string; quotedPrice: string }>>({});
-
-  const load = async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const [bookingRows, nurseRows, areaRows] = await Promise.all([
-        request<NursingBooking[]>('/admin/nursing/bookings'),
-        request<NursingNurse[]>('/admin/nursing/nurses'),
-        request<ServiceAreaRecord[]>('/admin/service-areas'),
-      ]);
-      setBookings(bookingRows);
-      setNurses(nurseRows);
-      setServiceAreas(areaRows);
-      setDrafts(Object.fromEntries(bookingRows.map((booking) => [booking.id, {
-        status: booking.status,
-        homeNurseId: booking.homeNurse?.id || '',
-        quotedPrice: booking.quotedPrice == null ? '' : String(booking.quotedPrice),
-      }])));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not load nursing operations.');
-    } finally { setLoading(false); }
-  };
-  useEffect(() => { void load(); }, [request]);
-
-  async function save(booking: NursingBooking) {
-    const draft = drafts[booking.id];
-    if (!draft || busyId) return;
-    const address = booking.addressSnapshot && typeof booking.addressSnapshot === 'object'
-      ? booking.addressSnapshot as Record<string, unknown>
-      : {};
-    const postalCode = typeof address.postalCode === 'string' ? address.postalCode : '';
-    const eligibleNurseIds = new Set(serviceAreas
-      .filter((area) => area.active && area.postalCode === postalCode)
-      .flatMap((area) => area.homeNurses.map(({ homeNurse }) => homeNurse.id)));
-    setBusyId(booking.id); setError(''); setNotice('');
-    try {
-      const updated = await request<NursingBooking>(`/admin/nursing/bookings/${booking.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          status: draft.status,
-          homeNurseId: eligibleNurseIds.has(draft.homeNurseId) ? draft.homeNurseId : null,
-          quotedPrice: draft.quotedPrice === '' ? null : Number(draft.quotedPrice),
-        }),
-      });
-      setBookings((rows) => rows.map((row) => row.id === updated.id ? updated : row));
-      setDrafts((rows) => ({ ...rows, [updated.id]: { status: updated.status, homeNurseId: updated.homeNurse?.id || '', quotedPrice: updated.quotedPrice == null ? '' : String(updated.quotedPrice) } }));
-      setNotice('Booking updated and recorded in the audit log.');
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not update booking.'); }
-    finally { setBusyId(''); }
-  }
-
-  async function addNurse(event: FormEvent) {
-    event.preventDefault();
-    setBusyId('new-nurse'); setError(''); setNotice('');
-    try {
-      await request<NursingNurse>('/admin/nursing/nurses', { method: 'POST', body: JSON.stringify({
-        ...nurseDraft,
-        specialties: nurseDraft.specialties.split(',').map((value) => value.trim()).filter(Boolean),
-        serviceAreas: [],
-      }) });
-      setNurseDraft({ name: '', phone: '', email: '', licenseRef: '', specialties: '' });
-      setNurseFormOpen(false); setNotice('Nurse profile added. Review credentials before activating the profile.');
-      await load();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not add nurse profile.'); }
-    finally { setBusyId(''); }
-  }
-
-  async function updateNurse(nurse: NursingNurse, verified: boolean, active: boolean) {
-    setBusyId(nurse.id); setError(''); setNotice('');
-    try {
-      await request<NursingNurse>(`/admin/nursing/nurses/${nurse.id}`, { method: 'PATCH', body: JSON.stringify({ verified, active }) });
-      setNotice(verified ? active ? 'Nurse credentials verified and profile activated.' : 'Nurse credentials verified.' : 'Nurse profile deactivated.');
-      await load();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not update nurse profile.'); }
-    finally { setBusyId(''); }
-  }
-
-  const visibleBookings = statusFilter === 'ALL' ? bookings : bookings.filter((booking) => booking.status === statusFilter);
-  const verifiedNurses = nurses.filter((nurse) => nurse.active && nurse.verifiedAt);
-  return <section className="workspace nursing-operations">
-    <header className="support-section-heading">
-      <p>Review visit requests, assign verified nurses, set quoted prices, and track visit status.</p>
-    </header>
-    {error && <p className="error" role="alert">{error}</p>}{notice && <p className="success" role="status">{notice}</p>}
-    <section className="admin-nursing-summary" aria-label="Nursing operations summary">
-      <article><span>Visit requests</span><strong>{bookings.length}</strong></article>
-      <article><span>Awaiting confirmation</span><strong>{bookings.filter((booking) => booking.status === 'REQUESTED').length}</strong></article>
-      <article><span>Verified nurses</span><strong>{verifiedNurses.length}</strong></article>
-      <article><span>Scheduled visits</span><strong>{bookings.filter((booking) => ['CONFIRMED', 'ASSIGNED'].includes(booking.status)).length}</strong></article>
-    </section>
-    <section className="admin-nursing-nurses panel">
-      <div className="nursing-admin-section-heading"><div><h3>Nurse directory</h3><p>Only active, verified nurses can be assigned to visits.</p></div><div className="nursing-directory-actions"><button className="quiet" type="button" onClick={() => void load()}>Refresh</button><button className="primary" type="button" onClick={() => setNurseFormOpen((open) => !open)}>{nurseFormOpen ? 'Close form' : 'Add nurse'}</button></div></div>
-      {nurseFormOpen && <form className="admin-nurse-create-form" onSubmit={(event) => void addNurse(event)}><label>Full name<input required minLength={2} maxLength={120} value={nurseDraft.name} onChange={(event) => setNurseDraft({ ...nurseDraft, name: event.target.value })} /></label><label>Phone<input required type="tel" minLength={7} maxLength={20} value={nurseDraft.phone} onChange={(event) => setNurseDraft({ ...nurseDraft, phone: event.target.value })} /></label><label>Email <small>(optional)</small><input type="email" value={nurseDraft.email} onChange={(event) => setNurseDraft({ ...nurseDraft, email: event.target.value })} /></label><label>Professional licence / registration ref<input required minLength={3} maxLength={80} value={nurseDraft.licenseRef} onChange={(event) => setNurseDraft({ ...nurseDraft, licenseRef: event.target.value })} /></label><label>Specialties <small>comma separated</small><input value={nurseDraft.specialties} onChange={(event) => setNurseDraft({ ...nurseDraft, specialties: event.target.value })} /></label><p className="muted">Assign a nurse to managed coverage areas under Masters → Service Areas.</p><button className="primary" disabled={busyId === 'new-nurse'}>{busyId === 'new-nurse' ? 'Saving…' : 'Add nurse profile'}</button></form>}
-      {loading ? <p className="muted">Loading nurse directory…</p> : nurses.length ? <div className="table-wrap"><table><thead><tr><th>Nurse</th><th>Phone</th><th>Specialties</th><th>Areas</th><th>Status</th><th>Visits</th><th>Actions</th></tr></thead><tbody>{nurses.map((nurse) => <tr key={nurse.id}><td>{nurse.name}<small className="nurse-license-ref">Licence: {nurse.licenseRef}</small></td><td>{nurse.phone}</td><td>{nurse.specialties.join(', ') || '—'}</td><td>{nurse.serviceAreas.join(', ') || '—'}</td><td>{nurse.verifiedAt ? nurse.active ? 'Verified · active' : 'Verified · inactive' : 'Verification required'}</td><td>{nurse._count.bookings}</td><td>{!nurse.verifiedAt ? <button type="button" className="quiet" disabled={busyId === nurse.id} onClick={() => void updateNurse(nurse, true, true)}>Verify & activate</button> : <button type="button" className="quiet" disabled={busyId === nurse.id} onClick={() => void updateNurse(nurse, true, !nurse.active)}>{nurse.active ? 'Deactivate' : 'Activate'}</button>}</td></tr>)}</tbody></table></div> : <p className="muted empty">No nurse profiles yet. Add a nurse to begin credential review.</p>}
-    </section>
-    <section className="admin-nursing-bookings panel">
-      <div className="nursing-admin-section-heading"><div><h3>Visit requests</h3><p>Customer address details are visible only to authorized administrators and the assigned care team.</p></div><label className="nursing-status-filter">Status<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="ALL">All statuses</option>{['REQUESTED','CONFIRMED','ASSIGNED','IN_PROGRESS','COMPLETED','CANCELLED'].map((status) => <option key={status}>{status}</option>)}</select></label></div>
-      {loading ? <p className="muted">Loading visit requests…</p> : visibleBookings.length ? <div className="admin-nursing-booking-list">{visibleBookings.map((booking) => {
-        const draft = drafts[booking.id] || { status: booking.status, homeNurseId: booking.homeNurse?.id || '', quotedPrice: '' };
-        const address = booking.addressSnapshot && typeof booking.addressSnapshot === 'object' ? booking.addressSnapshot as Record<string, unknown> : {};
-        const postalCode = typeof address.postalCode === 'string' ? address.postalCode : '';
-        const eligibleNurseIds = new Set(serviceAreas
-          .filter((area) => area.active && area.postalCode === postalCode)
-          .flatMap((area) => area.homeNurses.map(({ homeNurse }) => homeNurse.id)));
-        const eligibleNurses = verifiedNurses.filter((nurse) => eligibleNurseIds.has(nurse.id));
-        return <article className="admin-nursing-booking" key={booking.id}>
-          <div className="admin-nursing-booking-info"><div className="admin-nursing-booking-title"><strong>{booking.serviceType.replaceAll('_', ' ')}</strong><span className={`nursing-status-badge ${booking.status.toLowerCase()}`}>{booking.status.replaceAll('_', ' ')}</span></div><p>{booking.customer.name || 'Customer'} · {booking.customer.phone}</p><p>{new Date(booking.scheduledAt).toLocaleString()} · {booking.durationMinutes} min</p><p>{[address.line1, address.area, address.city, address.postalCode].filter(Boolean).join(', ') || 'Address unavailable'}</p>{booking.customerNotes && <p className="nursing-customer-notes">“{booking.customerNotes}”</p>}</div>
-          <div className="admin-nursing-booking-controls"><label>Assign verified nurse<select value={eligibleNurseIds.has(draft.homeNurseId) ? draft.homeNurseId : ''} onChange={(event) => setDrafts((rows) => ({ ...rows, [booking.id]: { ...draft, homeNurseId: event.target.value } }))}><option value="">Unassigned</option>{eligibleNurses.map((nurse) => <option key={nurse.id} value={nurse.id}>{nurse.name}</option>)}</select>{eligibleNurses.length === 0 && <small>No active, verified nurses assigned to PIN {postalCode || '—'}.</small>}</label><label>Status<select value={draft.status} onChange={(event) => setDrafts((rows) => ({ ...rows, [booking.id]: { ...draft, status: event.target.value } }))}>{['REQUESTED','CONFIRMED','ASSIGNED','IN_PROGRESS','COMPLETED','CANCELLED'].map((status) => <option key={status}>{status}</option>)}</select></label><label>Quoted price (₹)<input type="number" min="0" step="0.01" value={draft.quotedPrice} onChange={(event) => setDrafts((rows) => ({ ...rows, [booking.id]: { ...draft, quotedPrice: event.target.value } }))} /></label><button className="primary" type="button" disabled={busyId === booking.id || ['COMPLETED','CANCELLED'].includes(booking.status)} onClick={() => void save(booking)}>{busyId === booking.id ? 'Saving…' : 'Save changes'}</button></div>
-        </article>;
-      })}</div> : <p className="muted empty">{bookings.length ? 'No visit requests match this filter.' : 'No nursing requests have been received yet.'}</p>}
-    </section>
-  </section>;
 }
 
 function ServiceAreaManagement({ request }: { request: Request }) {
   const [areas, setAreas] = useState<ServiceAreaRecord[]>([]);
   const [pharmacies, setPharmacies] = useState<DirectoryRecord[]>([]);
   const [partners, setPartners] = useState<DirectoryRecord[]>([]);
-  const [nurses, setNurses] = useState<NursingNurse[]>([]);
-  const [draft, setDraft] = useState<{ id?: string; name: string; city: string; locality: string; postalCode: string; active: boolean; pharmacyIds: string[]; deliveryPartnerIds: string[]; homeNurseIds: string[] } | null>(null);
+  const [draft, setDraft] = useState<{ id?: string; name: string; city: string; locality: string; postalCode: string; active: boolean; pharmacyIds: string[]; deliveryPartnerIds: string[] } | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -336,16 +214,14 @@ function ServiceAreaManagement({ request }: { request: Request }) {
     setLoading(true);
     setError('');
     try {
-      const [areaRows, pharmacyRows, partnerRows, nurseRows] = await Promise.all([
+      const [areaRows, pharmacyRows, partnerRows] = await Promise.all([
         request<ServiceAreaRecord[]>('/admin/service-areas'),
         request<DirectoryRecord[]>('/admin/pharmacies'),
         request<DirectoryRecord[]>('/admin/delivery-partners'),
-        request<NursingNurse[]>('/admin/nursing/nurses'),
       ]);
       setAreas(areaRows);
       setPharmacies(pharmacyRows);
       setPartners(partnerRows);
-      setNurses(nurseRows);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load service areas.');
     } finally {
@@ -357,7 +233,7 @@ function ServiceAreaManagement({ request }: { request: Request }) {
   function startCreate() {
     setError('');
     setNotice('');
-    setDraft({ name: '', city: '', locality: '', postalCode: '', active: true, pharmacyIds: [], deliveryPartnerIds: [], homeNurseIds: [] });
+    setDraft({ name: '', city: '', locality: '', postalCode: '', active: true, pharmacyIds: [], deliveryPartnerIds: [] });
   }
   function startEdit(area: ServiceAreaRecord) {
     setError('');
@@ -366,7 +242,6 @@ function ServiceAreaManagement({ request }: { request: Request }) {
       id: area.id, name: area.name, city: area.city, locality: area.locality, postalCode: area.postalCode, active: area.active,
       pharmacyIds: area.pharmacies.map(({ pharmacy }) => pharmacy.id),
       deliveryPartnerIds: area.deliveryPartners.map(({ deliveryPartner }) => deliveryPartner.id),
-      homeNurseIds: area.homeNurses.map(({ homeNurse }) => homeNurse.id),
     });
   }
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -401,25 +276,25 @@ function ServiceAreaManagement({ request }: { request: Request }) {
       setError(cause instanceof Error ? cause.message : 'Could not update service area.');
     }
   }
-  function toggleAssignment(field: 'pharmacyIds' | 'deliveryPartnerIds' | 'homeNurseIds', id: string) {
+  function toggleAssignment(field: 'pharmacyIds' | 'deliveryPartnerIds', id: string) {
     setDraft((current) => {
       if (!current) return current;
       const ids = current[field];
       return { ...current, [field]: ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id] };
     });
   }
-  function assignmentPicker(title: string, field: 'pharmacyIds' | 'deliveryPartnerIds' | 'homeNurseIds', records: Array<{ id: string; name: string; active?: boolean; verifiedAt?: string | null }>) {
+  function assignmentPicker(title: string, field: 'pharmacyIds' | 'deliveryPartnerIds', records: Array<{ id: string; name: string; active?: boolean }>) {
     return <fieldset className="service-area-assignment">
       <legend>{title}</legend>
       {records.length ? <div className="service-area-assignment-list">{records.map((record) => <label key={record.id}>
         <input type="checkbox" checked={draft?.[field].includes(record.id) || false} onChange={() => toggleAssignment(field, record.id)} />
-        <span>{record.name}{record.active === false ? ' · inactive' : ''}{field === 'homeNurseIds' && !record.verifiedAt ? ' · unverified' : ''}</span>
+        <span>{record.name}{record.active === false ? ' · inactive' : ''}</span>
       </label>)}</div> : <p className="muted">No records available.</p>}
     </fieldset>;
   }
   return <section className="workspace service-area-management">
     <header className="support-section-heading">
-      <p>Define coverage by city, locality, and PIN code, then link it to pharmacies, delivery partners, and home nurses.</p>
+      <p>Define coverage by city, locality, and PIN code, then link it to pharmacies and delivery partners.</p>
     </header>
     {error && <p className="error" role="alert">{error}</p>}
     {notice && <p className="success" role="status">{notice}</p>}
@@ -435,14 +310,13 @@ function ServiceAreaManagement({ request }: { request: Request }) {
       <div className="service-area-assignment-grid">
         {assignmentPicker('Pharmacies', 'pharmacyIds', pharmacies)}
         {assignmentPicker('Delivery partners', 'deliveryPartnerIds', partners)}
-        {assignmentPicker('Home nurses', 'homeNurseIds', nurses)}
       </div>
       <div className="actions"><button type="button" className="quiet" onClick={() => setDraft(null)}>Cancel</button><button className="primary" disabled={busy}>{busy ? 'Saving…' : draft.id ? 'Save changes' : 'Create service area'}</button></div>
     </form>}
     {loading ? <p className="muted" role="status">Loading service areas…</p> : areas.length ? <div className="service-area-list">{areas.map((area) => <article className="service-area-card panel" key={area.id}>
       <div className="service-area-card-heading"><div><span className="service-area-location">{area.city} · {area.postalCode}</span><h3>{area.name}</h3><p>{area.locality}</p></div><span className={`service-area-state${area.active ? ' active' : ''}`}>{area.active ? 'Active' : 'Inactive'}</span></div>
       <div className="service-area-assigned-summary">
-        <span><strong>{area.pharmacies.length}</strong> pharmacies</span><span><strong>{area.deliveryPartners.length}</strong> delivery partners</span><span><strong>{area.homeNurses.length}</strong> home nurses</span>
+        <span><strong>{area.pharmacies.length}</strong> pharmacies</span><span><strong>{area.deliveryPartners.length}</strong> delivery partners</span>
       </div>
       <div className="service-area-card-actions"><button type="button" className="quiet" onClick={() => startEdit(area)}>Edit coverage</button><button type="button" className="quiet" onClick={() => void toggleActive(area)}>{area.active ? 'Deactivate' : 'Activate'}</button></div>
     </article>)}</div> : <p className="panel muted empty">No service areas have been configured yet.</p>}
@@ -595,7 +469,6 @@ function MastersHome({ navigate }: { navigate: (page: string) => void }) {
     { title: 'Customers', description: 'Browse and manage customer records.', action: 'Open customers', page: 'Customers' },
     { title: 'Pharmacies', description: 'Manage pharmacy access and pharmacy records.', action: 'Open pharmacies', page: 'Pharmacies' },
     { title: 'Delivery partners', description: 'Manage delivery partner access and records.', action: 'Open delivery partners', page: 'Delivery partners' },
-    { title: 'Home Nursing', description: 'Review nursing bookings, assign nurses, and manage care services.', action: 'Open home nursing', page: 'Home Nursing' },
     { title: 'Service Areas', description: 'Define city, locality, and PIN coverage for the care network.', action: 'Manage service areas', page: 'Service Areas' },
   ];
   return <section className="workspace">
@@ -606,6 +479,24 @@ function MastersHome({ navigate }: { navigate: (page: string) => void }) {
       {masters.map((master) => <button key={master.page} type="button" className="admin-partner-operation-card" onClick={() => navigate(master.page)}>
         <span className="admin-partner-operation-copy"><strong>{master.title}</strong><small>{master.description}</small></span>
         <span className="admin-partner-operation-action">{master.action} <span aria-hidden="true">→</span></span>
+      </button>)}
+    </div>
+  </section>;
+}
+
+function FinancialsHome({ navigate }: { navigate: (page: string) => void }) {
+  const sections = [
+    { title: 'Transactions', description: 'Review payment activity and order transaction records.', action: 'View transactions', page: 'Transactions' },
+    { title: 'Pharmacy settlements', description: 'Record and review payments owed to pharmacies.', action: 'Manage settlements', page: 'Pharmacy Settlements' },
+    { title: 'Delivery settlements', description: 'Review delivery earnings and payout batches.', action: 'Manage payouts', page: 'Delivery Settlements' },
+    { title: 'Refunds and cancellations', description: 'Review cancelled orders and record refund outcomes.', action: 'Review refunds', page: 'Refunds' },
+  ];
+  return <section className="workspace">
+    <header className="support-section-heading"><p>Choose a financial workflow to continue.</p></header>
+    <div className="admin-partner-operation-cards financial-workflow-cards">
+      {sections.map((section) => <button key={section.page} type="button" className="admin-partner-operation-card" onClick={() => navigate(section.page)}>
+        <span className="admin-partner-operation-copy"><strong>{section.title}</strong><small>{section.description}</small></span>
+        <span className="admin-partner-operation-action">{section.action} <span aria-hidden="true">→</span></span>
       </button>)}
     </div>
   </section>;
@@ -680,7 +571,7 @@ function PartnerOperationsHome({ page, navigate }: { page: 'Pharmacies' | 'Deliv
     <header className="support-section-heading">
       <p>Choose an operation to manage {pharmacy ? 'pharmacies' : 'delivery partners'}.</p>
     </header>
-    <div className="admin-partner-operation-cards">
+    <div className="admin-partner-operation-cards admin-master-workflow-cards">
       <button type="button" className="admin-partner-operation-card" onClick={() => navigate(accessPage)}>
         <span className="admin-partner-operation-copy"><strong>Manage access</strong><small>Review and manage {entity} access requests.</small></span>
         <span className="admin-partner-operation-action">Open access management <span aria-hidden="true">→</span></span>
@@ -878,13 +769,13 @@ function SupportQueries({ request }: { request: Request }) {
     {loading && <p className="muted" role="status">Loading support queries...</p>}
     {!section && <div className="support-query-cards">
       <button type="button" className="support-query-card" onClick={() => openSection('customers')} disabled={loading}>
-        <span className="support-query-card-copy"><strong>Customer queries</strong><small>Help & Support requests from customers</small></span>
-        <span className="support-query-card-count">{customers.length}</span>
+        <span className="support-query-card-top"><span className="support-query-card-icon"><InlineIcon name="mail" size={19} /></span><span className="support-query-card-copy"><strong>Customer queries</strong><small>Help &amp; support requests from customers</small></span>
+        <span className="support-query-card-count">{customers.length}</span></span>
         <span className="support-query-card-action">View customer queries <span aria-hidden="true">→</span></span>
       </button>
       <button type="button" className="support-query-card" onClick={() => openSection('partners')} disabled={loading}>
-        <span className="support-query-card-copy"><strong>Delivery partner queries</strong><small>Support tickets raised by delivery partners</small></span>
-        <span className="support-query-card-count">{partners.length}</span>
+        <span className="support-query-card-top"><span className="support-query-card-icon"><InlineIcon name="truck" size={19} /></span><span className="support-query-card-copy"><strong>Delivery partner queries</strong><small>Support tickets raised by delivery partners</small></span>
+        <span className="support-query-card-count">{partners.length}</span></span>
         <span className="support-query-card-action">View delivery partner queries <span aria-hidden="true">→</span></span>
       </button>
     </div>}
@@ -1054,7 +945,7 @@ function DeliveryDisputes({ request }: { request: Request }) {
   </section>;
 }
 
-function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: string; isCreatePage: boolean; request: Request; navigate: (page: string) => void }) {
+function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: string; isCreatePage: boolean; request: Request; navigate: (page: string, params?: Record<string, string>) => void }) {
   const pharmacy = page === 'Pharmacy table';
   const endpoint = pharmacy ? '/admin/pharmacies' : '/admin/delivery-partners';
   const [records, setRecords] = useState<DirectoryRecord[]>([]);
@@ -1289,6 +1180,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
           postalCode: value('postalCode'),
           licenseType: value('licenseType'),
           licenseRef: value('licenseRef'),
+          licenseExpiresAt: value('licenseExpiresAt') || undefined,
           pharmacistName: value('pharmacistName'),
           pharmacistRegistrationRef: value('pharmacistRegistrationRef'),
           panNumber: value('panNumber'),
@@ -1371,6 +1263,17 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
     }
   }
 
+  async function verifyPharmacyLicense(record: DirectoryRecord) {
+    if (!window.confirm(`Confirm that you checked ${record.name}'s pharmacy license with an official source?`)) return;
+    setError('');
+    try {
+      await request(`/admin/pharmacies/${encodeURIComponent(record.id)}/verify-license`, { method: 'POST' });
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not verify pharmacy license');
+    }
+  }
+
   return (
     <section className={isCreatePage ? 'partner-create-page' : 'panel admin-panel'}>
       {isCreatePage ? <header className="partner-create-page-heading">
@@ -1415,7 +1318,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
                   <label>Legal business name<input className={inputClass} name="legalName" required maxLength={160} defaultValue={editor === 'new' ? '' : editor.legalName || ''} /></label>
                   <label>Owner / authorized contact<input className={inputClass} name="ownerName" required maxLength={120} defaultValue={editor === 'new' ? '' : editor.ownerName || ''} /></label>
                   <label>Contact phone<input className={inputClass} name="phone" type="tel" required autoComplete="tel" placeholder="+91 98765 43210" defaultValue={editor === 'new' ? '' : editor.phone || ''} onChange={() => setDuplicateNotice('')} onBlur={(event) => { if (!pharmacy && isNew) void checkDeliveryPhone(event.currentTarget.value); }} /></label>
-                  <label className="wide">Business email<input className={inputClass} name="contactEmail" type="email" required autoComplete="email" placeholder="name@pharmacy.com" defaultValue={editor === 'new' ? '' : editor.contactEmail || ''} onChange={(event) => { const email = event.currentTarget.value.trim().toLowerCase(); setCurrentEmail(email); setEmailVerification((current) => current.email === email ? current : { email: '', token: '', sent: false }); setOtpCode(''); }} /></label>
+                  <label className="wide">Business email<input className={inputClass} name="contactEmail" type="email" required autoComplete="off" placeholder="name@pharmacy.com" defaultValue={editor === 'new' ? '' : editor.contactEmail || ''} onChange={(event) => { const email = event.currentTarget.value.trim().toLowerCase(); setCurrentEmail(email); setEmailVerification((current) => current.email === email ? current : { email: '', token: '', sent: false }); setOtpCode(''); }} /></label>
                   {emailVerificationRequired && <div className="onboarding-email-verification">
                     <button type="button" disabled={otpBusy} onClick={(event) => { const form = event.currentTarget.form; if (form) void sendEmailOtp(form); }}>{otpBusy ? 'Sending…' : emailVerification.sent ? 'Resend email code' : 'Send code to email'}</button>
                     {emailVerification.sent && <>
@@ -1440,6 +1343,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
                 <div className="onboarding-fields">
                   <label>Drug license type<select className={inputClass} name="licenseType" required defaultValue={editor === 'new' ? '' : editor.licenseType || ''}><option value="" disabled>Select license type</option><option value="RETAIL">Retail</option><option value="WHOLESALE">Wholesale</option><option value="RETAIL_AND_WHOLESALE">Retail and wholesale</option><option value="OTHER">Other</option></select></label>
                   <label>Drug license number<input className={inputClass} name="licenseRef" required maxLength={100} defaultValue={editor === 'new' ? '' : editor.licenseRef || ''} /></label>
+                  <label>License expiry date <span className="onboarding-optional">Optional</span><input className={inputClass} name="licenseExpiresAt" type="date" defaultValue={editor === 'new' || !editor.licenseExpiresAt ? '' : editor.licenseExpiresAt.slice(0, 10)} /></label>
                   <label>Pharmacist in charge<input className={inputClass} name="pharmacistName" required maxLength={120} defaultValue={editor === 'new' ? '' : editor.pharmacistName || ''} /></label>
                   <label>Pharmacist registration number<input className={inputClass} name="pharmacistRegistrationRef" required maxLength={100} defaultValue={editor === 'new' ? '' : editor.pharmacistRegistrationRef || ''} /></label>
                   <label>PAN<input className={inputClass} name="panNumber" type="password" required pattern="[A-Za-z]{5}[0-9]{4}[A-Za-z]" maxLength={10} autoComplete="off" placeholder="ABCDE1234F" defaultValue={editor === 'new' ? '' : editor.panNumber || ''} /></label>
@@ -1563,14 +1467,21 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
         </aside>}
         </div>
       )}
-      {!isCreatePage && <div className="table-wrap"><table><thead><tr><th>Name</th><th>{pharmacy ? 'Area' : 'Phone'}</th><th>{pharmacy ? 'License' : 'Login'}</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-        {records.map((record) => <tr key={record.id}>
-          <td>{record.name}</td>
-          <td>{pharmacy ? record.area : record.phone}</td>
-          <td>{pharmacy ? record.licenseRef || '—' : record.user?.email || 'No login'}</td>
-          <td><span className="status">{record.active ? 'Active' : 'Inactive'}</span></td>
-          <td><div className="actions"><button onClick={() => openEditor(record)}>Edit</button><button onClick={() => void toggleActive(record)}>{record.active ? 'Deactivate' : 'Activate'}</button></div></td>
-        </tr>)}
+      {!isCreatePage && <div className="table-wrap"><table className={pharmacy ? 'pharmacy-directory-table' : 'partner-directory-table'}><thead><tr><th>Name</th><th>{pharmacy ? 'Area' : 'Phone'}</th><th>{pharmacy ? 'License' : 'Login'}</th>{pharmacy && <th>Compliance</th>}<th>Status</th><th>Actions</th></tr></thead><tbody>
+        {records.map((record) => {
+          const expiry = record.licenseExpiresAt ? new Date(record.licenseExpiresAt) : null;
+          const isExpired = expiry !== null && expiry.getTime() < Date.now();
+          const expiringSoon = expiry !== null && !isExpired && expiry.getTime() <= Date.now() + 90 * 24 * 60 * 60 * 1000;
+          const complianceStatus = isExpired ? 'Expired' : expiringSoon ? 'Expires within 90 days' : expiry ? 'Expiry recorded' : 'Expiry not recorded';
+          return <tr key={record.id}>
+            <td>{record.name}</td>
+            <td>{pharmacy ? record.area : record.phone}</td>
+            <td>{pharmacy ? record.licenseRef || '—' : record.user?.email || 'No login'}</td>
+            {pharmacy && <td><span className={`status${isExpired ? ' overdue' : ''}`}>{record.licenseVerifiedAt ? 'Verified' : 'Verification needed'}</span><small style={{ display: 'block' }}>{complianceStatus}{expiry ? ` · ${expiry.toLocaleDateString()}` : ''}</small></td>}
+            <td><span className="status">{record.active ? 'Active' : 'Inactive'}</span></td>
+            <td><div className="actions">{!pharmacy && <button type="button" onClick={() => navigate('Delivery partner performance', { partnerId: record.id })}>Performance</button>}<button onClick={() => openEditor(record)}>Edit</button>{pharmacy && !record.licenseVerifiedAt && <button onClick={() => void verifyPharmacyLicense(record)}>Verify license</button>}<button onClick={() => void toggleActive(record)}>{record.active ? 'Deactivate' : 'Activate'}</button></div></td>
+          </tr>;
+        })}
       </tbody></table>{!busy && records.length === 0 && <p className="muted empty">No {page.toLowerCase()} found.</p>}{busy && <p className="muted">Loading…</p>}</div>}
       {duplicateNotice && <div className="registration-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setDuplicateNotice(''); }}>
         <section className="registration-dialog" role="alertdialog" aria-modal="true" aria-labelledby="registration-dialog-title" aria-describedby="registration-dialog-message">
@@ -1722,6 +1633,7 @@ function MedicineCatalog({ request, navigate }: { request: Request; navigate: (p
   const [medicines, setMedicines] = useState<Medicine[]>([]);
   const [query, setQuery] = useState('');
   const [editor, setEditor] = useState<Medicine | null>(null);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'deleted'>('active');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -1766,6 +1678,20 @@ function MedicineCatalog({ request, navigate }: { request: Request; navigate: (p
     }
   }
 
+  async function softDelete(medicine: Medicine) {
+    if (!window.confirm(`Are you sure you want to remove "${medicine.name}"? This will soft delete and deactivate it.`)) return;
+    setError('');
+    try {
+      await request(`/admin/medicines/${medicine.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ active: false }),
+      });
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not soft delete medicine');
+    }
+  }
+
   async function toggleActive(medicine: Medicine) {
     setError('');
     try {
@@ -1779,8 +1705,22 @@ function MedicineCatalog({ request, navigate }: { request: Request; navigate: (p
     }
   }
 
+  const filteredMedicines = medicines.filter((m) => {
+    if (statusFilter === 'active') return m.active;
+    if (statusFilter === 'deleted') return !m.active;
+    return true;
+  });
+
   return <section className="panel admin-panel">
-    <div className="admin-toolbar"><input className={inputClass} aria-label="Search medicines" placeholder="Search name, strength, or form" value={query} onChange={(event) => setQuery(event.target.value)} /><button className="primary" onClick={() => navigate('Add medicine')}>Add medicine</button></div>
+    <div className="admin-toolbar">
+      <input className={inputClass} aria-label="Search medicines" placeholder="Search name, strength, or form" value={query} onChange={(event) => setQuery(event.target.value)} />
+      <div className="orders-filter-tabs" style={{ display: 'inline-flex', gap: 6, margin: '0 8px' }}>
+        <button type="button" className={statusFilter === 'active' ? 'active' : ''} onClick={() => setStatusFilter('active')}>Active ({medicines.filter((m) => m.active).length})</button>
+        <button type="button" className={statusFilter === 'deleted' ? 'active' : ''} onClick={() => setStatusFilter('deleted')}>Deleted / Inactive ({medicines.filter((m) => !m.active).length})</button>
+        <button type="button" className={statusFilter === 'all' ? 'active' : ''} onClick={() => setStatusFilter('all')}>All ({medicines.length})</button>
+      </div>
+      <button className="primary" onClick={() => navigate('Add medicine')}>Add medicine</button>
+    </div>
     {error && <p className="error">{error}</p>}
     {editor && <form className="admin-editor" onSubmit={save}>
       <h3>Edit medicine</h3>
@@ -1793,9 +1733,9 @@ function MedicineCatalog({ request, navigate }: { request: Request; navigate: (p
       <label className="onboarding-checkbox"><input type="checkbox" name="requiresPrescription" defaultChecked={editor.requiresPrescription || false} /><span>Prescription required</span></label>
       <div className="actions"><button className="primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button><button type="button" onClick={() => setEditor(null)}>Cancel</button></div>
     </form>}
-    <div className="table-wrap"><table><thead><tr><th>Medicine</th><th>Strength</th><th>Dosage form</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-      {medicines.map((medicine) => <tr key={medicine.id}><td>{medicine.name}</td><td>{medicine.strength}</td><td>{medicine.dosageForm}</td><td><span className="status">{medicine.active ? 'Active' : 'Inactive'}</span></td><td><div className="actions"><button onClick={() => setEditor(medicine)}>Edit</button><button onClick={() => void toggleActive(medicine)}>{medicine.active ? 'Deactivate' : 'Activate'}</button></div></td></tr>)}
-    </tbody></table>{medicines.length === 0 && <p className="muted empty">No medicines found.</p>}</div>
+    <div className="table-wrap"><table className="admin-responsive-table medicine-catalog-table"><thead><tr><th>Medicine</th><th>Strength</th><th>Dosage form</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+      {filteredMedicines.map((medicine) => <tr key={medicine.id}><td>{medicine.name}</td><td>{medicine.strength}</td><td>{medicine.dosageForm}</td><td><span className={`status ${medicine.active ? 'active' : 'cancelled'}`}>{medicine.active ? 'Active' : 'Soft Deleted'}</span></td><td><div className="actions"><button onClick={() => setEditor(medicine)}>Edit</button>{medicine.active ? <button onClick={() => void softDelete(medicine)}>Soft Delete</button> : <button onClick={() => void toggleActive(medicine)}>Restore</button>}</div></td></tr>)}
+    </tbody></table>{filteredMedicines.length === 0 && <p className="muted empty">No {statusFilter === 'deleted' ? 'soft-deleted' : statusFilter === 'active' ? 'active' : ''} medicines found.</p>}</div>
   </section>;
 }
 
@@ -1880,7 +1820,7 @@ function CustomerDirectory({ request, openOrder }: { request: Request; openOrder
     </> : <>
       <div className="admin-toolbar"><input className={inputClass} aria-label="Search customers" placeholder="Search name, phone, ID, or email" value={query} onChange={(event) => setQuery(event.target.value)} /></div>
       {error && <p className="error">{error}</p>}
-      <div className="table-wrap"><table><thead><tr><th>Customer</th><th>Phone</th><th>Email</th><th>Orders</th><th></th></tr></thead><tbody>
+      <div className="table-wrap"><table className="admin-responsive-table customer-directory-table"><thead><tr><th>Customer</th><th>Phone</th><th>Email</th><th>Orders</th><th>Actions</th></tr></thead><tbody>
         {customers.map((customer) => <tr key={customer.id}><td>{customer.name || 'Customer'}</td><td>{customer.phone}</td><td>{customer.users?.map((user) => user.email).join(', ') || '—'}</td><td>{customer._count?.orders ?? customer.orders?.length ?? 0}</td><td><button onClick={() => void showCustomer(customer.id)}>View</button></td></tr>)}
       </tbody></table>{busy && <p className="muted">Loading…</p>}{!busy && customers.length === 0 && <p className="muted empty">No customers found.</p>}</div>
     </>}
@@ -1914,26 +1854,34 @@ function Reports({ request }: { request: Request }) {
 
   const maxStatusCount = (metrics?.statusCounts || []).reduce((max, item) => Math.max(max, item.count), 1);
   const maxDailyCount = (metrics?.daily || []).reduce((max, item) => Math.max(max, item.count), 1);
+  const reportMetrics = metrics ? [
+    { label: 'Total orders', value: metrics.total, detail: 'Orders in this period', icon: 'file' as const, tone: 'total' },
+    { label: 'Awaiting action', value: metrics.awaiting, detail: 'Needs operational review', icon: 'alert' as const, tone: 'awaiting' },
+    { label: 'In delivery', value: metrics.inDelivery, detail: 'Currently out for delivery', icon: 'report' as const, tone: 'delivery' },
+    { label: 'Delivered', value: metrics.delivered, detail: 'Successfully completed', icon: 'check' as const, tone: 'delivered' },
+  ] : [];
 
   return <div>
     <section className="panel admin-panel reports-panel">
       <div className="reports-heading">
-        <div><h2>Fulfillment overview</h2><p className="muted">Order volume and current delivery progress for your selected period.</p></div>
+        <div className="reports-title">
+          <span className="reports-title-icon"><InlineIcon name="report" size={19} /></span>
+          <div><p className="reports-eyebrow">FULFILLMENT ANALYTICS</p><h2>Fulfillment overview</h2><p className="muted">Order volume and delivery progress for your selected period.</p></div>
+        </div>
         <form className="admin-toolbar report-filters" onSubmit={load}>
           <label>From<input className={inputClass} type="date" required value={from} onChange={(event) => setFrom(event.target.value)} /></label>
           <label>To<input className={inputClass} type="date" required value={to} onChange={(event) => setTo(event.target.value)} /></label>
-          <button className="primary" disabled={busy}>{busy ? 'Loading…' : 'Apply range'}</button>
+          <button className="primary report-apply-button" disabled={busy}>{busy ? 'Updating…' : 'Apply range'}</button>
         </form>
       </div>
       {error && <p className="error">{error}</p>}
       {metrics && <>
-        <div className="metrics">
-          {[
-            ['Total orders', metrics.total],
-            ['Awaiting action', metrics.awaiting],
-            ['In delivery', metrics.inDelivery],
-            ['Delivered', metrics.delivered],
-          ].map(([label, value]) => <article className="metric" key={String(label)}><span>{label}</span><strong>{value}</strong></article>)}
+        <div className="metrics report-metrics" aria-label="Fulfillment summary">
+          {reportMetrics.map((item) => <article className={`metric report-metric report-metric-${item.tone}`} key={item.label}>
+            <div className="report-metric-heading"><span>{item.label}</span><i className="report-metric-icon"><InlineIcon name={item.icon} size={16} /></i></div>
+            <strong>{item.value}</strong>
+            <small>{item.detail}</small>
+          </article>)}
         </div>
         <div className="report-grid">
           <section className="chart-card">
@@ -1941,8 +1889,9 @@ function Reports({ request }: { request: Request }) {
             {metrics.statusCounts.length ? <div className="status-chart" role="list" aria-label="Order counts by status">
               {[...metrics.statusCounts].sort((a, b) => b.count - a.count).map((item) => {
                 const width = Math.max(3, (item.count / maxStatusCount) * 100);
+                const share = metrics.total ? Math.round((item.count / metrics.total) * 100) : 0;
                 return <div className="status-chart-row" key={item.status} role="listitem" aria-label={`${formatOrderStatus(item.status)}: ${item.count} orders`}>
-                  <div className="status-chart-label"><span>{formatOrderStatus(item.status)}</span><strong>{item.count}</strong></div>
+                  <div className="status-chart-label"><span>{formatOrderStatus(item.status)}</span><strong>{item.count}<small>{share}%</small></strong></div>
                   <div className="status-track"><span className={`status-fill status-fill-${item.status.toLowerCase().replaceAll('_', '-')}`} style={{ width: `${width}%` }} /></div>
                 </div>;
               })}
@@ -1951,14 +1900,25 @@ function Reports({ request }: { request: Request }) {
           <section className="chart-card volume-card">
             <div className="chart-heading"><div><h3>Daily order volume</h3><p>Orders created during the selected period</p></div><span className="chart-total">{metrics.daily.length} active days</span></div>
             {metrics.daily.length ? <div className="volume-chart-scroll">
-              <div className="volume-chart" role="list" aria-label="Daily order volume bar chart">
+              <div
+                className="volume-chart"
+                role="list"
+                aria-label="Orders per day"
+                style={{
+                  gridTemplateColumns: `repeat(${metrics.daily.length}, minmax(52px, 1fr))`,
+                  minWidth: metrics.daily.length > 12 ? `${metrics.daily.length * 52}px` : '100%',
+                }}
+              >
                 {metrics.daily.map((item) => {
-                  const height = Math.max(5, (item.count / maxDailyCount) * 100);
-                  const label = new Date(`${item.day}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+                  const height = Math.max(4, (item.count / (maxDailyCount * 1.15)) * 100);
+                  const day = new Date(`${item.day}T12:00:00`);
+                  const label = day.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
                   return <div className="volume-bar-column" key={item.day} role="listitem" aria-label={`${label}: ${item.count} orders`}>
-                    <span className="volume-bar-value">{item.count}</span>
-                    <div className="volume-bar-track"><span className="volume-bar" style={{ height: `${height}%` }} /></div>
-                    <time>{label}</time>
+                    <div className="volume-bar-track">
+                      <span className="volume-bar-value" style={{ bottom: `calc(${height}% + 7px)` }}>{item.count}</span>
+                      <span className="volume-bar" style={{ height: `${height}%` }} title={`${label}: ${item.count} ${item.count === 1 ? 'order' : 'orders'}`} />
+                    </div>
+                    <time dateTime={item.day}>{label}</time>
                   </div>;
                 })}
               </div>
@@ -1992,9 +1952,161 @@ function AuditLog({ request }: { request: Request }) {
   return <section className="panel admin-panel">
     <div className="admin-toolbar"><p className="muted">Latest 100 recorded admin and order actions</p></div>
     {error && <p className="error">{error}</p>}
-    <div className="table-wrap"><table><thead><tr><th>Action</th><th>Resource</th><th>Resource ID</th><th>Actor ID</th><th>Time</th></tr></thead><tbody>
+    <div className="table-wrap"><table className="admin-responsive-table audit-log-table"><thead><tr><th>Action</th><th>Resource</th><th>Resource ID</th><th>Actor ID</th><th>Time</th></tr></thead><tbody>
       {events.map((event) => <tr key={event.id}><td>{event.action.replaceAll('_', ' ')}</td><td>{event.resourceType}</td><td>{event.resourceId || '—'}</td><td>{event.actorId || 'System'}</td><td>{new Date(event.createdAt).toLocaleString()}</td></tr>)}
     </tbody></table>{busy && <p className="muted">Loading…</p>}{!busy && events.length === 0 && <p className="muted empty">No audit events found.</p>}</div>
+  </section>;
+}
+
+function DeliveryPartnerPerformance({ request, navigate }: { request: Request; navigate: (page: string) => void }) {
+  const [data, setData] = useState<DeliveryPerformanceData | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const partnerId = new URLSearchParams(window.location.hash.split('?')[1] || '').get('partnerId') || '';
+
+  async function load() {
+    setBusy(true);
+    setError('');
+    try {
+      setData(await request<DeliveryPerformanceData>('/admin/delivery-performance'));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not load partner performance');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  useEffect(() => { void load(); }, []);
+
+  const partner = data?.partners.find((item) => item.id === partnerId);
+
+  const metrics = partner ? [
+    { label: 'Offers', value: partner.offers },
+    { label: 'Accepted', value: partner.accepted },
+    { label: 'Acceptance rate', value: partner.acceptanceRate === null ? '—' : `${partner.acceptanceRate}%` },
+    { label: 'Completed', value: partner.completedOrders },
+    { label: 'Failed orders', value: partner.failedOrders },
+    { label: 'Failed attempts', value: partner.failedAttempts },
+    { label: 'Avg. assignment to delivery', value: partner.averageAssignmentToDeliveryMinutes === null ? '—' : `${partner.averageAssignmentToDeliveryMinutes} min` },
+  ] : [];
+
+  return <section className="workspace delivery-partner-performance">
+    <button type="button" className="support-query-back" onClick={() => navigate('Delivery partner table')}>← Back to delivery partners</button>
+    {error && <p className="error" role="alert">{error}</p>}
+    {busy && <p className="muted" role="status">Loading partner performance…</p>}
+    {!busy && !error && !partner && <p className="muted empty">This delivery partner could not be found.</p>}
+    {partner && <section className="panel admin-panel">
+      <header className="delivery-partner-performance-heading">
+        <div><p className="eyebrow">DELIVERY PARTNER</p><h2>{partner.name}</h2><p className="muted">Performance from the partner’s latest 200 assignment offers.</p></div>
+        <span className={`status${partner.active ? '' : ' inactive'}`}>{partner.active ? partner.available ? 'Available' : 'Unavailable' : 'Inactive'}</span>
+      </header>
+      <div className="delivery-partner-performance-metrics">
+        {metrics.map((metric) => <article key={metric.label}><span>{metric.label}</span><strong>{metric.value}</strong></article>)}
+      </div>
+      {partner.offers === 0 && <p className="muted delivery-partner-performance-note">No assignment offers are recorded for this partner yet.</p>}
+    </section>}
+  </section>;
+}
+
+function DeliveryAssignments({ request, onWorkflowCountsChange }: { request: Request; onWorkflowCountsChange: () => Promise<void> }) {
+  const [orders, setOrders] = useState<DeliveryPerformanceData['unclaimedOrders']>([]);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [assigningOrderId, setAssigningOrderId] = useState<string | null>(null);
+  const [selectedPartners, setSelectedPartners] = useState<Record<string, string>>({});
+  const [cancellationReasons, setCancellationReasons] = useState<Record<string, string>>({});
+  const [cancellingOrderId, setCancellingOrderId] = useState<string | null>(null);
+
+  async function load() {
+    setBusy(true);
+    setError('');
+    try {
+      const data = await request<DeliveryPerformanceData>('/admin/delivery-performance');
+      setOrders(data.unclaimedOrders);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not load delivery assignments');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendPriorityOffer(order: DeliveryPerformanceData['unclaimedOrders'][number]) {
+    const partnerId = selectedPartners[order.id];
+    if (!partnerId) return;
+    setAssigningOrderId(order.id);
+    setError('');
+    setSuccess('');
+    try {
+      const result = await request<{ partnerName: string; pushSent: boolean }>(`/admin/orders/${order.id}/assign-delivery`, {
+        method: 'POST',
+        body: JSON.stringify({ partnerId }),
+      });
+      setSuccess(`Priority offer sent to ${result.partnerName} for ${order.publicId}. The partner must accept it.${result.pushSent ? '' : ' Push was unavailable; the in-app alert is recorded.'}`);
+      setSelectedPartners((current) => {
+        const next = { ...current };
+        delete next[order.id];
+        return next;
+      });
+      await load();
+      await onWorkflowCountsChange();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not send the priority delivery offer');
+    } finally {
+      setAssigningOrderId(null);
+    }
+  }
+
+  async function cancelOrder(order: DeliveryPerformanceData['unclaimedOrders'][number]) {
+    const reason = cancellationReasons[order.id]?.trim() || '';
+    if (reason.length < 5) {
+      setError('Enter a cancellation reason with at least 5 characters.');
+      return;
+    }
+    setCancellingOrderId(order.id);
+    setError('');
+    setSuccess('');
+    try {
+      await request(`/admin/orders/${order.id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) });
+      setSuccess(`Order ${order.publicId} cancelled. The customer was notified.`);
+      await load();
+      await onWorkflowCountsChange();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not cancel order');
+    } finally {
+      setCancellingOrderId(null);
+    }
+  }
+
+  useEffect(() => { void load(); }, []);
+
+  return <section className="panel admin-panel">
+    <div className="admin-toolbar"><div><h2>Ready orders without an active delivery assignment</h2><p className="muted">Send a priority offer to an active, available partner serving the PIN code. The partner must accept; if unanswered, normal dispatch resumes after 30 seconds.</p></div><span className="muted">{orders.length} waiting</span></div>
+    {error && <p className="error">{error}</p>}
+    {success && <p className="success">{success}</p>}
+    <div className="table-wrap"><table className="admin-responsive-table delivery-assignment-table"><thead><tr><th>Order</th><th>Status</th><th>Area</th><th>PIN code</th><th>Ready since</th><th>Time ready</th><th>Delivery action</th></tr></thead><tbody>
+      {orders.map((order) => {
+        const deliveryReadyAt = order.deliveryReadyAt || order.createdAt;
+        const ageMinutes = Math.max(0, Math.floor((Date.now() - new Date(deliveryReadyAt).getTime()) / 60_000));
+        const age = ageMinutes < 60 ? `${ageMinutes} min` : `${Math.floor(ageMinutes / 60)}h ${ageMinutes % 60}m`;
+        const partnerId = selectedPartners[order.id] || '';
+        return <tr key={order.id}><td>{order.publicId}</td><td>{formatOrderStatus(order.status)}</td><td>{order.address?.area || '—'}</td><td>{order.address?.postalCode || '—'}</td><td>{new Date(deliveryReadyAt).toLocaleString()}</td><td>{age}</td><td>
+          <div className="admin-toolbar">
+            <select className={inputClass} aria-label={`Select delivery partner for ${order.publicId}`} value={partnerId} disabled={busy || assigningOrderId !== null || order.eligiblePartners.length === 0} onChange={(event) => setSelectedPartners((current) => ({ ...current, [order.id]: event.target.value }))}>
+              <option value="">{order.eligiblePartners.length ? 'Select partner' : 'No eligible partner'}</option>
+              {order.eligiblePartners.map((partner) => <option key={partner.id} value={partner.id}>{partner.name}</option>)}
+            </select>
+            <input className={inputClass} aria-label={`Cancellation reason for ${order.publicId}`} minLength={5} maxLength={500} placeholder="Reason to cancel" value={cancellationReasons[order.id] || ''} onChange={(event) => setCancellationReasons((current) => ({ ...current, [order.id]: event.target.value }))} />
+            <button type="button" className="primary" disabled={!partnerId || busy || assigningOrderId !== null} onClick={() => void sendPriorityOffer(order)}>
+              {assigningOrderId === order.id ? 'Sending…' : 'Send offer'}
+            </button>
+            <button type="button" className="quiet" disabled={busy || assigningOrderId !== null || cancellingOrderId !== null || (cancellationReasons[order.id] || '').trim().length < 5} onClick={() => void cancelOrder(order)}>
+              {cancellingOrderId === order.id ? 'Cancelling...' : 'Cancel order'}
+            </button>
+          </div>
+        </td></tr>;
+      })}
+    </tbody></table>{busy && orders.length === 0 ? <p className="muted empty">Loading delivery assignments…</p> : !busy && orders.length === 0 && <p className="muted empty">No ready orders are waiting for a delivery assignment.</p>}</div>
   </section>;
 }
 
@@ -2293,22 +2405,22 @@ function PrescriptionManagement({
           </div>}
 
           {/* ACTION 2: PHARMACY QUOTATION REVIEW & FINAL PRICE MANAGEMENT */}
-          {isQuotation && <div className="admin-ops-quotation" style={{ background: '#f0fdf4', border: '1.5px solid #86efac', borderRadius: 10, padding: 18, marginTop: 12 }}>
+          {isQuotation && <div className="admin-ops-quotation" style={{ borderRadius: 10, padding: 18, marginTop: 12 }}>
             <div className="admin-ops-quotation-heading" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <div className="admin-ops-quotation-title">
-                <h4 style={{ margin: 0, fontSize: 15, color: '#14532d', fontWeight: 700 }}>Pharmacy quotation</h4>
+                <h4 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>Pharmacy quotation</h4>
                 <span>Received from {assignedPharmacyName}</span>
               </div>
-              <span style={{ fontSize: 12, background: '#dcfce7', color: '#15803d', border: '1px solid #86efac', padding: '3px 8px', borderRadius: 6, fontWeight: 700 }}>
+              <span className="admin-ops-quotation-tag" style={{ fontSize: 12, padding: '3px 8px', borderRadius: 6, fontWeight: 700 }}>
                 Pharmacy Quotation
               </span>
             </div>
 
             {/* Itemized Medicine Breakdown from Pharmacy */}
-            <div className="admin-ops-quotation-items" style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 8, padding: 14, marginBottom: 14 }}>
+            <div className="admin-ops-quotation-items" style={{ borderRadius: 8, padding: 14, marginBottom: 14 }}>
               <table className="admin-ops-quotation-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
-                  <tr style={{ background: '#f8fafc', borderBottom: '1.5px solid #cbd5e1', color: '#475569', textAlign: 'left' }}>
+                  <tr style={{ textAlign: 'left' }}>
                     <th style={{ padding: '8px 10px' }}>Medicine Name</th>
                     <th style={{ padding: '8px 10px', textAlign: 'center' }}>Quantity</th>
                     <th style={{ padding: '8px 10px', textAlign: 'right' }}>Unit Price</th>
@@ -2349,12 +2461,12 @@ function PrescriptionManagement({
               </div>
 
               <div className="admin-ops-quotation-summary" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, paddingTop: 10, borderTop: '1px solid #e2e8f0', flexWrap: 'wrap', gap: 8 }}>
-                <div className="admin-ops-quotation-notes" style={{ fontSize: 12.5, color: '#475569' }}>
+                <div className="admin-ops-quotation-notes" style={{ fontSize: 12.5 }}>
                   <strong>Pharmacy Notes:</strong> {estimate?.note || req.customerNotes || req.specialInstructions || 'Stock availability confirmed.'}
                 </div>
-                <div className="admin-ops-quotation-total" style={{ fontSize: 14, fontWeight: 700, color: '#0f172a' }}>
-                  Pharmacy price: <span style={{ color: '#166534', fontSize: 16 }}>₹{pharmacySubtotal.toFixed(2)}</span>
-                  <span style={{ display: 'block', marginTop: 4, fontSize: 12, color: '#475569' }}>
+                <div className="admin-ops-quotation-total" style={{ fontSize: 14, fontWeight: 700 }}>
+                  Pharmacy price: <span className="admin-ops-quotation-price" style={{ fontSize: 16 }}>₹{pharmacySubtotal.toFixed(2)}</span>
+                  <span className="admin-ops-quotation-subtext" style={{ display: 'block', marginTop: 4, fontSize: 12 }}>
                     MediGo discount ({discountPercent.toFixed(2)}%): −₹{partnerDiscount.toFixed(2)} · Pharmacy settlement: ₹{partnerSettlement.toFixed(2)}
                   </span>
                 </div>
@@ -2362,10 +2474,10 @@ function PrescriptionManagement({
             </div>
 
             {/* Editable Final Pricing Section */}
-            <div className="admin-ops-final-pricing" style={{ background: '#ffffff', border: '1px solid #86efac', borderRadius: 8, padding: 16, display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+            <div className="admin-ops-final-pricing" style={{ borderRadius: 8, padding: 16, display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap' }}>
               <div>
                 <span className="muted" style={{ fontSize: 12, display: 'block', marginBottom: 2 }}>Pharmacy Subtotal (after discount)</span>
-                <strong style={{ fontSize: 17, color: '#0f172a' }}>₹{partnerSettlement.toFixed(2)}</strong>
+                <strong className="admin-ops-final-price-value" style={{ fontSize: 17 }}>₹{partnerSettlement.toFixed(2)}</strong>
               </div>
               <label style={{ fontSize: 12.5, fontWeight: 600 }}>
                 Platform margin (₹):
@@ -2398,9 +2510,9 @@ function PrescriptionManagement({
                   onChange={(e) => setPricingInputs(prev => ({ ...prev, [req.id]: { ...pricing, delivery: e.target.value } }))}
                 />
               </label>
-              <div className="admin-ops-customer-total" style={{ background: '#dcfce7', padding: '8px 16px', borderRadius: 8, border: '1px solid #86efac' }}>
-                <span style={{ fontSize: 11, color: '#166534', fontWeight: 600 }}>Customer total (delivery included):</span>
-                <strong style={{ display: 'block', fontSize: 19, color: '#14532d' }}>₹{customerTotalVal.toFixed(2)}</strong>
+              <div className="admin-ops-customer-total" style={{ padding: '8px 16px', borderRadius: 8 }}>
+                <span style={{ fontSize: 11, fontWeight: 600 }}>Customer total (delivery included):</span>
+                <strong style={{ display: 'block', fontSize: 19 }}>₹{customerTotalVal.toFixed(2)}</strong>
               </div>
               <button type="button" className="admin-ops-approve-quotation primary" style={{ padding: '9px 22px', fontWeight: 700, borderRadius: 8 }} onClick={() => void approvePricing(req)}>
                 Save and Approve Final Quotation
@@ -2528,7 +2640,7 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
     </div>
 
     <section className="financial-panel">
-      <header className="financial-panel-heading"><div><h2>Pharmacy settlements</h2><p>Enter the bank or transfer reference after sending payment. This records the settlement; it does not initiate a transfer.</p></div><button type="button" className="quiet" onClick={() => void loadData()}>Refresh</button></header>
+      <header className="financial-panel-heading"><div><h2>Pharmacy settlements</h2><p>Enter the bank or transfer reference after sending payment. This records the settlement; it does not initiate a transfer.</p></div></header>
 
       {settlementsList.length === 0 ? (
         <p className="muted empty">No orders requiring settlement found.</p>
@@ -2684,7 +2796,7 @@ function DeliverySettlementManagement({ request }: { request: Request }) {
 
   const availablePartners = pendingEarnings.filter((row) => row.partner);
   return <section className="financial-panel">
-    <header className="financial-panel-heading"><div><h2>Delivery partner payouts</h2><p>Create a batch from pending delivery earnings, then record its transfer reference after paying manually.</p></div><button type="button" className="quiet" onClick={() => void load()}>Refresh</button></header>
+    <header className="financial-panel-heading"><div><h2>Delivery partner payouts</h2><p>Create a batch from pending delivery earnings, then record its transfer reference after paying manually.</p></div></header>
     {error && <p className="error" role="alert">{error}</p>}
     {notice && <p className="success" role="status">{notice}</p>}
     <div className="financial-payout-create">

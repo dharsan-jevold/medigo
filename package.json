@@ -17,6 +17,7 @@
                     "dev":  "npm run dev --workspace @medigo/api",
                     "dev:admin":  "npm run dev --workspace @medigo/admin-web",
                     "dev:pharmacy":  "npm run dev --workspace @medigo/pharmacy-web",
+                    "dev:customer":  "node scripts/dev-customer.mjs",
                     "dev:customer-web":  "npm run dev --workspace @medigo/customer-web",
                     "dev:delivery-web":  "npm run dev --workspace @medigo/delivery-web",
                     "dev:customer-mobile":  "npm run start --workspace @medigo/customer-mobile",

@@ -1,14 +1,33 @@
 require('dotenv').config({ path: '../../../.env' });
 
 const apiUrl = process.env.EXPO_PUBLIC_API_URL || 'http://10.0.2.2:3000/api';
+const androidMapsApiKey = process.env.GOOGLE_MAPS_ANDROID_API_KEY || '';
+const iosMapsApiKey = process.env.GOOGLE_MAPS_IOS_API_KEY || '';
 
 module.exports = ({ config }) => ({
   ...config,
+  android: {
+    ...config.android,
+    config: {
+      ...config.android?.config,
+      googleMaps: {
+        ...config.android?.config?.googleMaps,
+        apiKey: androidMapsApiKey,
+      },
+    },
+  },
+  ios: {
+    ...config.ios,
+    config: {
+      ...config.ios?.config,
+      googleMapsApiKey: iosMapsApiKey,
+    },
+  },
   plugins: [
     ...(config.plugins || []),
     ['expo-build-properties', { android: { usesCleartextTraffic: process.env.NODE_ENV !== 'production' } }],
     './plugins/withGradleWrapperTimeout',
     ['./plugins/withApiNetworkSecurity', { apiUrl }],
   ],
-  extra: { ...config.extra, apiUrl },
+  extra: { ...config.extra, apiUrl, androidMapsApiKey, iosMapsApiKey },
 });

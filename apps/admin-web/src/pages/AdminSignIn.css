@@ -19,7 +19,7 @@ html.admin-login-html body {
   overflow: hidden;
   color: #183c32;
   background: #fff;
-  font-family: 'Segoe UI', Arial, sans-serif;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
 .admin-branding-panel {
@@ -82,16 +82,16 @@ html.admin-login-html body {
 
 .admin-brand-title {
   color: #173d32;
-  font-size: 17px;
+  font-size: 20px;
   font-weight: 750;
   letter-spacing: -0.6px;
   line-height: 1;
 }
 
 .admin-brand-subtitle {
-  margin-top: 3px;
+  margin-top: 5px;
   color: #73877e;
-  font-size: 6px;
+  font-size: 8px;
   font-weight: 700;
   letter-spacing: 1.6px;
 }
@@ -105,7 +105,7 @@ html.admin-login-html body {
 .admin-hero-eyebrow {
   margin: 0 0 15px;
   color: #25806a;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 750;
   letter-spacing: 1.25px;
 }
@@ -113,18 +113,18 @@ html.admin-login-html body {
 .admin-hero-heading {
   margin: 0;
   color: #183d32;
-  font-size: clamp(34px, 3.15vw, 45px);
+  font-size: clamp(40px, 3.4vw, 56px);
   font-weight: 720;
-  letter-spacing: -1.8px;
-  line-height: 1.08;
+  letter-spacing: -2.3px;
+  line-height: 1.04;
 }
 
 .admin-hero-description {
   max-width: 365px;
   margin: 15px 0 0;
   color: #70847b;
-  font-size: 12px;
-  line-height: 1.7;
+  font-size: 15px;
+  line-height: 1.75;
 }
 
 .admin-features-bar {
@@ -188,10 +188,10 @@ html.admin-login-html body {
   position: relative;
   z-index: 2;
   width: 100%;
-  max-width: 420px;
-  padding: 44px 38px 36px;
+  max-width: 480px;
+  padding: 52px 48px 44px;
   border: 0;
-  border-radius: 20px;
+  border-radius: 24px;
   background: #ffffff;
   box-shadow: 0 20px 48px -10px rgba(18, 54, 42, 0.12), 0 4px 16px rgba(18, 54, 42, 0.04);
 }
@@ -199,7 +199,7 @@ html.admin-login-html body {
 .admin-card-brand-sub {
   margin: 0 0 15px;
   color: #25806a;
-  font-size: 8px;
+  font-size: 10px;
   font-weight: 750;
   letter-spacing: 1.15px;
 }
@@ -207,7 +207,7 @@ html.admin-login-html body {
 .admin-card-heading {
   margin: 0 0 7px;
   color: #183d32;
-  font-size: 24px;
+  font-size: 30px;
   font-weight: 680;
   letter-spacing: -0.7px;
   text-align: left;
@@ -216,14 +216,14 @@ html.admin-login-html body {
 .admin-card-subtitle {
   margin: 0 0 24px;
   color: #809087;
-  font-size: 11px;
+  font-size: 14px;
   text-align: left;
 }
 
 .admin-signin-form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
 }
 
 .admin-signin-field-group {
@@ -234,7 +234,7 @@ html.admin-login-html body {
 
 .admin-signin-field-group > label {
   color: #66786f;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.25;
 }
@@ -242,11 +242,11 @@ html.admin-login-html body {
 .admin-signin-input-wrap {
   position: relative;
   display: flex;
-  min-height: 42px;
+  min-height: 52px;
   align-items: center;
   padding: 0 11px;
   border: 1px solid #d4d9d6;
-  border-radius: 8px;
+  border-radius: 10px;
   background: #fff;
 }
 
@@ -265,7 +265,7 @@ html.admin-login-html body {
   background: transparent;
   color: #183d32;
   font: inherit;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .admin-signin-input-wrap input::placeholder {
@@ -372,7 +372,7 @@ html.admin-login-html body {
   gap: 12px;
   margin: 1px 0 2px;
   color: #61736a;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .admin-remember-option {
@@ -396,7 +396,7 @@ html.admin-login-html body {
   color: #287c62;
   cursor: pointer;
   font: inherit;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 650;
 }
 
@@ -430,17 +430,17 @@ html.admin-login-html body {
 .admin-signin-btn {
   display: flex;
   width: 100%;
-  min-height: 39px;
+  min-height: 50px;
   align-items: center;
   justify-content: center;
   margin-top: 5px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 9px;
   background: #287c62;
   color: #fff;
   cursor: pointer;
   font-family: inherit;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 750;
   letter-spacing: 0.3px;
   transition: background 0.15s ease, transform 0.15s ease;
@@ -459,7 +459,7 @@ html.admin-login-html body {
 .admin-signin-disclaimer {
   margin: 34px 0 0;
   color: #a2ada7;
-  font-size: 8px;
+  font-size: 10px;
   text-align: center;
 }
 

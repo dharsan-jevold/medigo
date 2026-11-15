@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="200" viewBox="0 0 480 200" fill="none">
+  <defs>
+    <linearGradient id="washDark" x1="120" y1="110" x2="480" y2="200" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#059669" stop-opacity="0"/>
+      <stop offset=".48" stop-color="#10B981" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#059669" stop-opacity=".22"/>
+    </linearGradient>
+  </defs>
+  <path d="M142 200c46-39 89-47 136-27 47 20 85 10 119-14 30-21 56-23 83-6v47H142Z" fill="url(#washDark)"/>
+  <path d="M218 200c35-28 66-33 99-17 38 18 71 14 103-8 22-15 41-17 60-7v32H218Z" fill="#10B981" fill-opacity=".15"/>
+  <g stroke="#34D399" stroke-linecap="round" stroke-linejoin="round" stroke-opacity=".35" stroke-width="2">
+    <path d="M336 163v-25a18 18 0 0 1 36 0v25"/>
+    <path d="M343 163v-25a11 11 0 0 1 22 0v25"/>
+    <path d="M352 137v13m-6.5-6.5h13"/>
+    <path d="M392 164c8-20 23-28 45-25-3 21-16 34-39 34"/>
+    <path d="M398 165c9-7 18-13 30-18"/>
+    <path d="M286 166c10-8 20-8 29 0s19 8 29 0" opacity=".75"/>
+    <path d="M279 177h16m7 0h8" opacity=".6"/>
+  </g>
+  <circle cx="430" cy="119" r="2.5" fill="#34D399" fill-opacity=".4"/>
+  <circle cx="313" cy="145" r="2.5" fill="#34D399" fill-opacity=".35"/>
+</svg>

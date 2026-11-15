@@ -82,8 +82,8 @@ export const PHARMACY_WORKFLOW_FILTERS: readonly PharmacyWorkflowFilterOption[] 
   },
   {
     value: 'NEW_REQUESTS',
-    label: 'New Requests',
-    description: 'Newly received customer requests awaiting pharmacy review.',
+    label: 'Awaiting Quote',
+    description: 'Newly received orders ready for prescription review and quotation.',
   },
   {
     value: 'REVIEWING',
