@@ -24,6 +24,7 @@
                     "dev:delivery-mobile":  "npm run start --workspace @medigo/delivery-mobile",
                     "android:customer":  "npm run android --workspace @medigo/customer-mobile",
                     "android:delivery":  "npm run android --workspace @medigo/delivery-mobile",
+                    "android:delivery:release":  "npm run android:release --workspace @medigo/delivery-mobile",
                     "dev:all":  "node scripts/dev-all.mjs",
                     "dev:portals": "node scripts/dev-portals.mjs",
                     "build":  "npm run build --workspaces --if-present",

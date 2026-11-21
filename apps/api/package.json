@@ -10,6 +10,7 @@
         "start:worker": "node dist/src/worker.js",
         "test": "jest --runInBand",
         "prisma:generate": "prisma generate",
+        "prisma:cleanup:delivery-demo": "ts-node prisma/cleanup-delivery-demo.ts",
         "preprisma:migrate": "node ../../scripts/ensure-db.mjs",
         "prisma:migrate": "prisma migrate dev",
         "preprisma:migrate:deploy": "node ../../scripts/ensure-db.mjs",

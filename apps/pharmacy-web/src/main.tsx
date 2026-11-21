@@ -20,6 +20,7 @@ createRoot(document.getElementById('root')!).render(
 					<Route path="order-approval" element={<Outlet />} />
 					<Route path="order-picked-up" element={<Outlet />} />
 					<Route path="completed" element={<Outlet />} />
+					<Route path="financials" element={<Outlet />} />
 					<Route path="reports-analytics" element={<Outlet />} />
 					<Route path="settings-user-roles" element={<Outlet />} />
 					<Route path="*" element={<Outlet />} />

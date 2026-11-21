@@ -1,7 +1,9 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import type { Order, NavItem, TrackingRoute } from '../types';
-import { formatRequiredStatus, isOrderTrackable } from '../types';
+import { formatRequiredStatus, isOrderTrackable, isAwaitingCustomerQuotationReview, needsCustomerPayment } from '../types';
 import { CustomerTrackingMap } from '../components/CustomerTrackingMap';
+import deliveryTruckExact from '../assets/delivery-truck-exact.png';
+import cartoonDeliveryGuyImg from '../assets/cartoon-delivery-guy-transparent.png';
 import {
   Truck,
   Check,
@@ -14,6 +16,7 @@ import {
   ChevronRight,
   Heart,
   Sparkles,
+  ArrowRight,
   CheckCircle2,
   Building2,
   House,
@@ -309,8 +312,8 @@ export const Orders: React.FC<OrdersProps> = ({
         <div className="swiggy-partner-card">
           <div className="swiggy-partner-header">
             <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-              <div className="swiggy-rider-avatar">
-                <Truck size={26} color="currentColor" />
+              <div className="swiggy-rider-avatar" style={{ overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <img src={cartoonDeliveryGuyImg} alt="Delivery Rider" style={{ width: 44, height: 44, objectFit: 'contain' }} />
               </div>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -701,94 +704,177 @@ export const Orders: React.FC<OrdersProps> = ({
           </button>
         </div>
       ) : (
-        /* Orders List */
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {filteredOrders.map((ord) => (
-            <div key={ord.id} className="order-history-card" style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
-                <div>
-                  <div className="order-card-header-identity" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 4 }}>
-                    <strong style={{ fontSize: 17, color: 'var(--color-primary)', whiteSpace: 'nowrap' }}>{ord.publicId}</strong>
-                    <span className={`status-badge status-${ord.status}`}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {filteredOrders.map((ord) => {
+            const isQuoteReady = isAwaitingCustomerQuotationReview(ord);
+            const isDelivered = ord.status === 'DELIVERED';
+            const isCancelled = ['CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'UNAVAILABLE', 'PHARMACY_UNAVAILABLE'].includes(ord.status);
+            const payableAmt = Number(ord.finalTotal || ord.customerPayable || (ord.estimates?.[0] as any)?.customerTotal || ord.estimates?.[0]?.total || 0);
+            const totalQty = ord.items?.reduce((sum, it) => sum + (it.quantity || 1), 0) || ord.items?.length || 1;
+            const pharmacyName = ord.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy';
+            const formattedDate = new Date(ord.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+
+            return (
+              <div
+                key={ord.id}
+                style={{
+                  backgroundColor: '#FFFFFF',
+                  borderRadius: 18,
+                  padding: '16px 18px',
+                  border: isQuoteReady ? '2px solid #FCD34D' : '1.5px solid #E2E8F0',
+                  boxShadow: isQuoteReady ? '0 4px 16px rgba(251, 191, 36, 0.12)' : '0 2px 6px rgba(0,0,0,0.03)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10,
+                }}
+              >
+                {/* Header Row: Public ID + Status Pill Badge (Exact Image 1) */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: 16, fontWeight: 800, color: '#064E3B' }}>{ord.publicId}</span>
+                  {isQuoteReady ? (
+                    <span style={{ backgroundColor: '#FEF9C3', border: '1px solid #FDE047', borderRadius: 9999, padding: '4px 12px', fontSize: 11, fontWeight: 800, color: '#854D0E', letterSpacing: '0.4px', textTransform: 'uppercase' }}>
+                      QUOTATION READY
+                    </span>
+                  ) : isDelivered ? (
+                    <span style={{ backgroundColor: '#DCFCE7', border: '1px solid #BBF7D0', borderRadius: 9999, padding: '4px 12px', fontSize: 11, fontWeight: 800, color: '#065F46', letterSpacing: '0.4px', textTransform: 'uppercase' }}>
+                      DELIVERED
+                    </span>
+                  ) : isCancelled ? (
+                    <span style={{ backgroundColor: '#FEE2E2', border: '1px solid #FECACA', borderRadius: 9999, padding: '4px 12px', fontSize: 11, fontWeight: 800, color: '#991B1B', letterSpacing: '0.4px', textTransform: 'uppercase' }}>
+                      CANCELLED
+                    </span>
+                  ) : (
+                    <span style={{ backgroundColor: '#F1F5F9', border: '1px solid #E2E8F0', borderRadius: 9999, padding: '4px 12px', fontSize: 11, fontWeight: 800, color: '#475569', letterSpacing: '0.4px', textTransform: 'uppercase' }}>
                       {formatRequiredStatus(ord.status, ord.paymentStatus, ord.decisions?.[0]?.decision, ord.statusHistory?.[0]?.note)}
                     </span>
-                    {ord.paymentStatus && (
-                      <span
-                        className={`order-payment-badge ${ord.paymentStatus === 'PAID' ? 'order-payment-badge--paid' : 'order-payment-badge--cod'}`}
-                        style={{
-                          fontSize: 11,
-                          padding: '2px 8px',
-                          borderRadius: 6,
-                          fontWeight: 700,
-                        }}
-                      >
-                        {ord.paymentStatus === 'PAID'
-                          ? 'PAID ONLINE'
-                          : ord.paymentStatus === 'COD_PENDING'
-                          ? 'CASH ON DELIVERY'
-                          : ord.paymentStatus}
-                      </span>
-                    )}
-                  </div>
-                  <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)', marginTop: 4 }}>
-                    Pharmacy: <strong>{ord.pharmacyAssignments?.[0]?.pharmacy?.name || 'Local Partner Pharmacy'}</strong> · Ordered: {new Date(ord.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
-                  </div>
+                  )}
                 </div>
 
-                {(ord.finalTotal || ord.customerPayable || ord.estimates?.[0]) && (
-                  <div style={{ textAlign: 'right' }}>
-                    <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Final Amount</span>
-                    <div style={{ fontSize: 20, fontWeight: 600, color: 'var(--color-primary)' }}>
-                      ₹{Number(ord.finalTotal || ord.customerPayable || (ord.estimates?.[0] as any)?.customerTotal || ord.estimates?.[0]?.total || 0).toFixed(2)}
-                    </div>
-                  </div>
-                )}
-              </div>
+                {/* Subtitle Row: Pharmacy Name + Ordered Date */}
+                <div style={{ fontSize: 13, color: '#64748B' }}>
+                  Pharmacy: <strong style={{ color: '#0F172A', fontWeight: 700 }}>{pharmacyName}</strong> · Ordered: {formattedDate}
+                </div>
 
-              {/* Item list */}
-              <div className="order-items-preview" style={{ background: 'var(--color-surface)', borderRadius: 8, padding: '10px 14px', marginBottom: 14, fontSize: 13 }}>
-                {ord.items?.map((it, idx) => (
-                  <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0' }}>
-                    <span>{it.description}</span>
-                    <strong>Qty: {it.quantity}</strong>
-                  </div>
-                ))}
-              </div>
+                {/* Summary Item Box: Desc + Qty Pill */}
+                <div style={{ backgroundColor: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 12, padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: 13, fontWeight: 500, color: '#334155' }}>
+                    {isQuoteReady
+                      ? `Pharmacist verified Rx · ${totalQty} medicines quoted`
+                      : isDelivered
+                      ? `Delivered safely · ${ord.paymentStatus === 'PAID' ? 'Paid via UPI' : ord.paymentStatus === 'COD_PENDING' ? 'Paid via Cash' : 'Paid'}`
+                      : `${totalQty} medicines attached · ${ord.status.replace(/_/g, ' ').toLowerCase()}`}
+                  </span>
+                  <span style={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '3px 10px', fontSize: 12, fontWeight: 800, color: '#0F172A', whiteSpace: 'nowrap' }}>
+                    Qty: {totalQty}
+                  </span>
+                </div>
 
-              {/* Actions */}
-              <div className="order-card-actions" style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className="btn-primary"
-                  style={{ padding: '8px 18px', width: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                  onClick={() => onTrackOrder(ord)}
-                >
-                  <Truck size={14} />
-                  <span>{ord.status === 'DELIVERED' ? 'Delivery Completed (Details)' : 'Track Order & Follow-ups'}</span>
-                </button>
-                <div className="order-card-secondary-actions" style={{ display: 'inline-flex', gap: 8 }}>
+                {/* Action 1: Review Quote & Pay (Primary Orange Button with Sparkles) */}
+                {isQuoteReady && (
                   <button
                     type="button"
-                    className="btn-outline"
-                    style={{ padding: '8px 16px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                    style={{
+                      width: '100%',
+                      backgroundColor: '#EA580C',
+                      color: '#FFFFFF',
+                      borderRadius: 12,
+                      padding: '12px 16px',
+                      border: 'none',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      fontWeight: 700,
+                      fontSize: 14.5,
+                      cursor: 'pointer',
+                    }}
+                    onClick={() => onNavigate('requests', ord.id)}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                      <Sparkles size={16} color="#FFFFFF" />
+                      <span>Review Quote &amp; Pay{payableAmt > 0 ? ` (₹${Math.round(payableAmt)})` : ''}</span>
+                    </span>
+                    <ArrowRight size={16} color="#FFFFFF" />
+                  </button>
+                )}
+
+                {/* Action 2: Track Delivery Button (if Active and Trackable) */}
+                {!isQuoteReady && isOrderTrackable(ord) && (
+                  <button
+                    type="button"
+                    style={{
+                      width: '100%',
+                      backgroundColor: '#047857',
+                      color: '#FFFFFF',
+                      borderRadius: 12,
+                      padding: '12px 16px',
+                      border: 'none',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      fontWeight: 700,
+                      fontSize: 14.5,
+                      cursor: 'pointer',
+                    }}
+                    onClick={() => onTrackOrder(ord)}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                      <img src={deliveryTruckExact} alt="Track" style={{ width: 18, height: 12, objectFit: 'contain' }} />
+                      <span>Track Delivery</span>
+                    </span>
+                    <ArrowRight size={16} color="#FFFFFF" />
+                  </button>
+                )}
+
+                {/* Secondary Button Row: View Receipt + Reorder */}
+                <div style={{ display: 'flex', gap: 10, marginTop: 2 }}>
+                  <button
+                    type="button"
+                    style={{
+                      flex: 1,
+                      backgroundColor: '#FFFFFF',
+                      border: '1px solid #E2E8F0',
+                      borderRadius: 10,
+                      padding: '10px 14px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 6,
+                      fontSize: 13,
+                      fontWeight: 700,
+                      color: '#334155',
+                      cursor: 'pointer',
+                    }}
                     onClick={() => onViewReceipt(ord)}
                   >
-                    <Receipt size={14} />
+                    <Receipt size={14} color="#64748B" />
                     <span>View Receipt</span>
                   </button>
                   <button
                     type="button"
-                    className="btn-outline"
-                    style={{ padding: '8px 16px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                    style={{
+                      flex: 1,
+                      backgroundColor: '#FFFFFF',
+                      border: '1px solid #E2E8F0',
+                      borderRadius: 10,
+                      padding: '10px 14px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 6,
+                      fontSize: 13,
+                      fontWeight: 700,
+                      color: '#0D9488',
+                      cursor: 'pointer',
+                    }}
                     onClick={() => onReorder(ord)}
                   >
-                    <RotateCcw size={14} />
+                    <RotateCcw size={14} color="#0D9488" />
                     <span>Reorder</span>
                   </button>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

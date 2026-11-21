@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import '../portals.css';
+import '../earnings.css';
 import '../../../shared-assets/medigo-card-background.css';
 import { InlineIcon } from '../components/InlineIcon';
 
@@ -118,9 +119,24 @@ type DeliveryNotification = { id: string; type: string; title: string; message: 
 type Tab = 'home' | 'deliveries' | 'history' | 'earnings' | 'support' | 'notifications' | 'profile';
 type SupportAttachment = { id: string; fileName: string; mimeType: string; size: number; createdAt?: string };
 type SupportTicket = { id: string; category: string; message: string; status: string; response?: string | null; createdAt: string; resourceId?: string | null; attachments?: SupportAttachment[] };
-type PayoutRecord = { id: string; payoutReference: string; amount: number; currency: string; status: string; settlementReference?: string | null; paidAt?: string | null; createdAt: string };
+type PayoutRecord = { id: string; payoutReference: string; amount: number; currency: string; status: string; method?: string | null; settlementReference?: string | null; paidAt?: string | null; createdAt: string };
 type DisputeRecord = { id: string; reason: string; description: string; status: string; resolutionNotes?: string | null; earningId?: string | null; payoutId?: string | null; createdAt: string; resolvedAt?: string | null };
-type EarningsRecord = { id: string; orderReference: string; amount: number; currency: string; status: string; note?: string | null; payoutId?: string | null; payoutReference?: string | null; payoutStatus?: string | null; settlementReference?: string | null; createdAt: string; settledAt?: string | null };
+type EarningsRecord = {
+  id: string;
+  orderId?: string;
+  orderReference: string;
+  amount: number;
+  currency: string;
+  status: string;
+  note?: string | null;
+  payoutId?: string | null;
+  payoutReference?: string | null;
+  payoutStatus?: string | null;
+  settlementReference?: string | null;
+  createdAt: string;
+  settledAt?: string | null;
+  orderDetails?: { pickupPharmacy?: string | null; deliveryCharge?: number | null };
+};
 type EarningsStatus = {
   ledgerConfigured: boolean;
   payoutsConfigured: boolean;
@@ -137,6 +153,10 @@ type EarningsStatus = {
   disputes: DisputeRecord[];
   message: string;
 };
+type EarningsDateRange = 'THIS_MONTH' | 'LAST_30_DAYS' | 'ALL_AVAILABLE';
+type EarningsFilter = 'ALL' | 'PENDING' | 'SETTLED' | 'DISPUTED';
+type EarningsChartDays = 7 | 30;
+type DisputeReason = 'INCORRECT_AMOUNT' | 'MISSING_PAYOUT' | 'DELAYED_SETTLEMENT' | 'OTHER' | 'MISSING_BONUS' | 'INCORRECT_DISTANCE';
 
 const apiUrl = import.meta.env.VITE_API_URL || '/api';
 const deliveryBasePath = import.meta.env.BASE_URL;
@@ -161,9 +181,45 @@ const dateTime = (value: unknown) => {
   const date = typeof value === 'string' || typeof value === 'number' ? new Date(value) : null;
   return date && !Number.isNaN(date.getTime()) ? date.toLocaleString() : 'Date unavailable';
 };
+const formatMoney = (currency: string, amount: number) => `${currency} ${Number(amount || 0).toFixed(2)}`;
+const earningsStatusLabel = (status: string) => {
+  if (status === 'PENDING_MANUAL_SETTLEMENT') return 'Pending manual settlement';
+  if (status === 'PROCESSING') return 'In processing';
+  if (status === 'SETTLED') return 'Settled';
+  if (status === 'DISPUTED') return 'Dispute under review';
+  return status.replaceAll('_', ' ').toLowerCase().replace(/^./, (letter) => letter.toUpperCase());
+};
 const list = <T,>(value: unknown): T[] => Array.isArray(value) ? value as T[] : [];
 const terminalStatuses = ['DELIVERED', 'FAILED_DELIVERY', 'CANCELLED'];
 const initials = (name?: string) => (name?.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || 'D');
+
+function downloadEarningsCsv(records: EarningsRecord[]) {
+  const rows = [
+    ['Order reference', 'Credit amount', 'Currency', 'Status', 'Payout batch', 'Credited date', 'Settled date', 'Ledger ID'],
+    ...records.map((record) => [
+      record.orderReference,
+      record.amount.toFixed(2),
+      record.currency,
+      earningsStatusLabel(record.status),
+      record.payoutReference || 'Pending settlement batch',
+      new Date(record.createdAt).toISOString(),
+      record.settledAt ? new Date(record.settledAt).toISOString() : '',
+      record.id,
+    ]),
+  ];
+  const csv = `\uFEFF${rows.map((row) => row.map((value) => {
+    const cell = String(value ?? '').replace(/^[=+\-@]/, (prefix) => `'${prefix}`);
+    return `"${cell.replace(/"/g, '""')}"`;
+  }).join(',')).join('\r\n')}`;
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `medigo-earnings-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 function tabFromPath(pathname: string): Tab {
   const route = pathname.startsWith(deliveryBasePath)
@@ -201,7 +257,33 @@ export default function DeliveryPortal() {
   const [token, setToken] = useState(() => localStorage.getItem(tokenKey) || '');
   const [portalRole, setPortalRole] = useState<'DELIVERY' | 'HOME_NURSE'>(() => localStorage.getItem(portalRoleKey) === 'HOME_NURSE' ? 'HOME_NURSE' : 'DELIVERY');
   const [registrationSetup, setRegistrationSetup] = useState(() => localStorage.getItem(registrationSetupKey) === 'true');
-  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('medigo-delivery-theme') === 'dark');
+  const [darkMode, setDarkMode] = useState(() => {
+    try {
+      const savedTheme = localStorage.getItem('medigo-delivery-theme');
+      if (savedTheme === 'dark') return true;
+      if (savedTheme === 'light') return false;
+      return window.matchMedia('(prefers-color-scheme: dark)').matches;
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const applyDeviceTheme = () => {
+      const savedTheme = localStorage.getItem('medigo-delivery-theme');
+      if (savedTheme === 'dark' || savedTheme === 'light') {
+        setDarkMode(savedTheme === 'dark');
+      } else {
+        setDarkMode(media.matches);
+      }
+    };
+    applyDeviceTheme();
+    media.addEventListener('change', applyDeviceTheme);
+    return () => media.removeEventListener('change', applyDeviceTheme);
+  }, []);
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', darkMode ? 'dark' : 'light');
+  }, [darkMode]);
   const [registrationSubmitted, setRegistrationSubmitted] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -229,7 +311,6 @@ export default function DeliveryPortal() {
   const savedPhotoPreview = useRef('');
   const lastRegistrationStatus = useRef<{ token: string; status: string } | null>(null);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  const [loginRole, setLoginRole] = useState<'DELIVERY' | 'HOME_NURSE'>('DELIVERY');
   const [showPassword, setShowPassword] = useState(false);
   const [orders, setOrders] = useState<Order[]>([]);
   const [notifications, setNotifications] = useState<DeliveryNotification[]>([]);
@@ -252,6 +333,10 @@ export default function DeliveryPortal() {
   const [earningsStatus, setEarningsStatus] = useState<EarningsStatus | null>(null);
   const [earningsLoading, setEarningsLoading] = useState(false);
   const [earningsError, setEarningsError] = useState('');
+  const [earningsDateRange, setEarningsDateRange] = useState<EarningsDateRange>('THIS_MONTH');
+  const [earningsFilter, setEarningsFilter] = useState<EarningsFilter>('ALL');
+  const [earningsSearch, setEarningsSearch] = useState('');
+  const [earningsChartDays, setEarningsChartDays] = useState<EarningsChartDays>(7);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -322,7 +407,7 @@ export default function DeliveryPortal() {
 
   // Earnings dispute state
   const [disputeModalTarget, setDisputeModalTarget] = useState<{ earningId?: string; payoutId?: string; reference: string } | null>(null);
-  const [disputeReason, setDisputeReason] = useState<'INCORRECT_AMOUNT' | 'MISSING_PAYOUT' | 'DELAYED_SETTLEMENT' | 'OTHER'>('INCORRECT_AMOUNT');
+  const [disputeReason, setDisputeReason] = useState<DisputeReason>('INCORRECT_AMOUNT');
   const [selectedEarningRecord, setSelectedEarningRecord] = useState<EarningsRecord | null>(null);
   const [selectedPayoutRecord, setSelectedPayoutRecord] = useState<PayoutRecord | null>(null);
   const [selectedDisputeRecord, setSelectedDisputeRecord] = useState<DisputeRecord | null>(null);
@@ -736,21 +821,7 @@ export default function DeliveryPortal() {
         method: 'POST',
         body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
       });
-      if (session.user.role !== loginRole) throw new Error(loginRole === 'HOME_NURSE'
-        ? 'This account is not registered as a home nurse. Choose Delivery partner if that is your account type.'
-        : 'This account is not registered as a delivery partner. Choose Home nurse if that is your account type.');
-      if (loginRole === 'HOME_NURSE') {
-        if (!session.user.homeNurse?.id) throw new Error('This nurse account is not linked to an active nursing profile. Contact MediGo operations.');
-        localStorage.setItem(tokenKey, session.accessToken);
-        localStorage.setItem(portalRoleKey, 'HOME_NURSE');
-        localStorage.removeItem(registrationSetupKey);
-        setPortalRole('HOME_NURSE');
-        setRegistrationSetup(false);
-        setToken(session.accessToken);
-        setPassword('');
-        window.history.replaceState(null, '', `${deliveryBasePath}nursing`);
-        return;
-      }
+      if (session.user.role !== 'DELIVERY') throw new Error('This account is not registered as a delivery partner.');
       localStorage.setItem(tokenKey, session.accessToken);
       localStorage.setItem(portalRoleKey, 'DELIVERY');
       setPortalRole('DELIVERY');
@@ -1200,18 +1271,32 @@ export default function DeliveryPortal() {
     }
   }
 
-  async function markAllNotificationsRead() {
-    if (!token || unreadNotifications === 0 || clearingNotifications) return;
+  async function clearNotification(item: DeliveryNotification) {
+    if (!token || clearingNotifications) return;
     setClearingNotifications(true);
     setNotificationError('');
     try {
-      await request<{ updated: number }>('/delivery/notifications/read-all', token, { method: 'POST', body: '{}' });
-      const readAt = new Date().toISOString();
-      setNotifications((current) => current.map((item) => item.readAt ? item : { ...item, readAt }));
-      setUnreadNotifications(0);
-      setNotice('Unread notifications cleared. Your notification history is still available.');
+      await request(`/delivery/notifications/${item.id}`, token, { method: 'DELETE' });
+      setNotifications((current) => current.filter((entry) => entry.id !== item.id));
+      if (!item.readAt) setUnreadNotifications((count) => Math.max(0, count - 1));
     } catch (cause) {
-      setNotificationError(cause instanceof Error ? cause.message : 'Could not clear unread notifications');
+      setNotificationError(cause instanceof Error ? cause.message : 'Could not clear this notification');
+    } finally {
+      setClearingNotifications(false);
+    }
+  }
+
+  async function clearAllNotifications() {
+    if (!token || notifications.length === 0 || clearingNotifications) return;
+    setClearingNotifications(true);
+    setNotificationError('');
+    try {
+      await request<{ deleted: number }>('/delivery/notifications', token, { method: 'DELETE' });
+      setNotifications([]);
+      setUnreadNotifications(0);
+      setNotice('All notifications cleared.');
+    } catch (cause) {
+      setNotificationError(cause instanceof Error ? cause.message : 'Could not clear notifications');
     } finally {
       setClearingNotifications(false);
     }
@@ -1235,6 +1320,26 @@ export default function DeliveryPortal() {
     setSelectedDisputeRecord(null);
     window.history.pushState(null, '', `${deliveryBasePath}${nextTab}`);
   }
+
+  const filteredEarningsRecords = useMemo(() => {
+    const records = earningsStatus?.records || [];
+    const now = new Date();
+    const rangeStart = earningsDateRange === 'THIS_MONTH'
+      ? new Date(now.getFullYear(), now.getMonth(), 1)
+      : earningsDateRange === 'LAST_30_DAYS'
+        ? new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29)
+        : null;
+    const query = earningsSearch.trim().toLowerCase();
+    return records.filter((record) => {
+      const createdAt = new Date(record.createdAt);
+      if (rangeStart && (Number.isNaN(createdAt.getTime()) || createdAt < rangeStart)) return false;
+      if (earningsFilter === 'PENDING' && !['PENDING_MANUAL_SETTLEMENT', 'PENDING', 'PROCESSING'].includes(record.status)) return false;
+      if (earningsFilter === 'SETTLED' && record.status !== 'SETTLED') return false;
+      if (earningsFilter === 'DISPUTED' && record.status !== 'DISPUTED') return false;
+      if (query && !`${record.orderReference} ${record.payoutReference || ''} ${record.status}`.toLowerCase().includes(query)) return false;
+      return true;
+    });
+  }, [earningsStatus?.records, earningsDateRange, earningsFilter, earningsSearch]);
 
   const normalizedEmail = email.trim().toLowerCase();
   const registrationErrors = {
@@ -1446,11 +1551,6 @@ export default function DeliveryPortal() {
               {authMode === 'login' ? 'Sign in to continue to your account.' : 'Register to deliver essential medicines safely in your city.'}
             </p>
 
-            {authMode === 'login' && <div className="portal-role-picker" role="group" aria-label="Choose portal role">
-              <button type="button" className={loginRole === 'DELIVERY' ? 'selected' : ''} aria-pressed={loginRole === 'DELIVERY'} onClick={() => { setLoginRole('DELIVERY'); setError(''); }}>Delivery partner</button>
-              <button type="button" className={loginRole === 'HOME_NURSE' ? 'selected' : ''} aria-pressed={loginRole === 'HOME_NURSE'} onClick={() => { setLoginRole('HOME_NURSE'); setError(''); }}>Home nurse</button>
-            </div>}
-
             {error && <p className="delivery-error" role="alert">{error}</p>}
             {notice && <p className="delivery-success" role="status">{notice}</p>}
 
@@ -1597,6 +1697,15 @@ export default function DeliveryPortal() {
   const currentHour = new Date().getHours();
   const greeting = currentHour < 12 ? 'Good morning' : currentHour < 17 ? 'Good afternoon' : 'Good evening';
   const todayLabel = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date());
+  const currentPageLabel: Record<Tab, string> = {
+    home: 'Home',
+    deliveries: 'My deliveries',
+    history: 'Delivery history',
+    earnings: 'Earnings & payouts',
+    support: 'Help & support',
+    notifications: 'Notifications',
+    profile: 'Profile',
+  };
 
   return (
     <div className={`delivery-shell${darkMode ? ' delivery-dark' : ''}`}>
@@ -1623,7 +1732,12 @@ export default function DeliveryPortal() {
       </aside>
       <main className="delivery-main">
         <header className="delivery-topbar">
-          <span>Delivery partner</span>
+          <nav className="delivery-breadcrumb" aria-label="Breadcrumb">
+            <ol>
+              <li><button type="button" onClick={() => navigateTo('home')}>Delivery partner</button></li>
+              <li aria-current="page">{currentPageLabel[tab]}</li>
+            </ol>
+          </nav>
           <div className="delivery-top-actions">
             <span className={`delivery-connectivity ${online ? '' : 'is-offline'}`}>{online ? 'Connected' : 'Offline'}</span>
             <button type="button" className="delivery-theme-toggle" aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'} title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'} onClick={toggleTheme}>
@@ -1664,11 +1778,11 @@ export default function DeliveryPortal() {
                       <span>{item.message}</span>
                       <small>{dateTime(item.createdAt)}</small>
                     </button>
-                    {!item.readAt && <button className="delivery-notification-read" onClick={() => void markNotificationRead(item)}>Mark read</button>}
+                    <button className="delivery-notification-delete" onClick={() => void clearNotification(item)} disabled={clearingNotifications} aria-label={`Clear notification: ${item.title}`}>Clear</button>
                   </article>)}
                 </div> : <p className="delivery-notification-menu-empty">You’re all caught up.</p>}
-                {unreadNotifications > 0 && <button className="delivery-notification-clear" onClick={() => void markAllNotificationsRead()} disabled={clearingNotifications}>
-                  {clearingNotifications ? 'Clearing…' : 'Mark all as read'}
+                {notifications.length > 0 && <button className="delivery-notification-clear" onClick={() => void clearAllNotifications()} disabled={clearingNotifications}>
+                  {clearingNotifications ? 'Clearing…' : 'Clear all notifications'}
                 </button>}
                 <button className="delivery-notification-more" onClick={() => {
                   setNotificationMenuOpen(false);
@@ -1748,7 +1862,6 @@ export default function DeliveryPortal() {
                         <OrderCard key={order.id} order={order} busy={busy || !profile?.available} tracking={false} onOpen={() => setSelectedOrderId(order.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} onStartOutForDelivery={startOutForDelivery} />
                       ))}
                     </div>
-                    <button className="delivery-text-button delivery-home-view-all" onClick={() => navigateTo('deliveries')}>View all available deliveries →</button>
                   </> : <div className="delivery-empty delivery-empty-no-art"><b>No new offers right now</b><p>We’ll show new delivery offers here as soon as they’re available.</p></div>}
                 </section>
                 <section className="delivery-panel">
@@ -1952,105 +2065,135 @@ export default function DeliveryPortal() {
           )}
 
           {tab === 'earnings' && (
-            <>
-              <div className="delivery-page-heading">
+            <div className="earnings-dashboard">
+              <div className="delivery-page-heading earnings-page-heading">
                 <div>
+                  <span className="earnings-eyebrow">FINANCIAL OVERVIEW</span>
                   <h1>Earnings & payouts</h1>
                   <p>Delivery credits, payout records, and earnings dispute resolutions.</p>
                 </div>
+                <div className="earnings-page-actions">
+                  <label className="earnings-range-select">
+                    <span className="sr-only">Earnings date range</span>
+                    <select value={earningsDateRange} onChange={(event) => setEarningsDateRange(event.target.value as EarningsDateRange)}>
+                      <option value="THIS_MONTH">This month</option>
+                      <option value="LAST_30_DAYS">Last 30 days</option>
+                      <option value="ALL_AVAILABLE">All available</option>
+                    </select>
+                  </label>
+                  <button type="button" className="earnings-export-button" onClick={() => downloadEarningsCsv(filteredEarningsRecords)} disabled={!filteredEarningsRecords.length}>
+                    <span aria-hidden="true">↓</span> Export statement (CSV)
+                  </button>
+                </div>
               </div>
               {earningsLoading && !earningsStatus ? (
-                <section className="delivery-empty delivery-panel" role="status"><span className="delivery-loading-indicator" /><b>Loading earnings</b><p>Checking your delivery credits and payouts…</p></section>
+                <section className="earnings-loading-card" role="status"><span className="delivery-loading-indicator" /><b>Loading earnings</b><p>Checking your delivery credits and payouts…</p></section>
               ) : earningsError && !earningsStatus ? (
-                <section className="delivery-empty delivery-panel" role="alert">
-                  <span>!</span>
+                <section className="earnings-loading-card" role="alert">
+                  <span className="earnings-alert-icon">!</span>
                   <b>Earnings couldn’t be loaded</b>
                   <p>{earningsError}</p>
-                  <button className="delivery-secondary" onClick={() => void loadEarnings()}>Try again</button>
+                  <button type="button" className="earnings-secondary-button" onClick={() => void loadEarnings()}>Try again</button>
                 </section>
               ) : earningsStatus?.ledgerConfigured ? (
                 <>
-                  <section className="delivery-stats">
-                    <article className="delivery-stat">
-                      <span>Total settled</span>
-                      <strong>{earningsStatus.currency} {earningsStatus.totalSettled.toFixed(2)}</strong>
+                  <section className="earnings-kpi-grid" aria-label="Earnings summary">
+                    <article className="earnings-kpi-card">
+                      <span className="earnings-kpi-icon" aria-hidden="true">↗</span>
+                      <span className="earnings-kpi-label">Total settled</span>
+                      <strong className="earnings-amount">{formatMoney(earningsStatus.currency, earningsStatus.totalSettled)}</strong>
                       <small>Paid via manual settlement</small>
                     </article>
-                    <article className="delivery-stat">
-                      <span>Pending settlement</span>
-                      <strong>{earningsStatus.currency} {earningsStatus.pendingSettlement.toFixed(2)}</strong>
+                    <article className="earnings-kpi-card is-highlighted">
+                      <span className="earnings-kpi-icon" aria-hidden="true">◷</span>
+                      <span className="earnings-kpi-label">Pending settlement</span>
+                      <strong className="earnings-amount">{formatMoney(earningsStatus.currency, earningsStatus.pendingSettlement)}</strong>
                       <small>Eligible for next payout</small>
                     </article>
-                    <article className="delivery-stat">
-                      <span>In processing</span>
-                      <strong>{earningsStatus.currency} {earningsStatus.inProcessing.toFixed(2)}</strong>
+                    <article className="earnings-kpi-card">
+                      <span className="earnings-kpi-icon" aria-hidden="true">⟳</span>
+                      <span className="earnings-kpi-label">In processing</span>
+                      <strong className="earnings-amount">{formatMoney(earningsStatus.currency, earningsStatus.inProcessing)}</strong>
                       <small>Included in active batch</small>
                     </article>
-                    <article className="delivery-stat">
-                      <span>This month</span>
-                      <strong>{earningsStatus.currency} {earningsStatus.month.toFixed(2)}</strong>
+                    <article className="earnings-kpi-card">
+                      <span className="earnings-kpi-icon" aria-hidden="true">▦</span>
+                      <span className="earnings-kpi-label">This month</span>
+                      <strong className="earnings-amount">{formatMoney(earningsStatus.currency, earningsStatus.month)}</strong>
                       <small>Credited this month</small>
                     </article>
                   </section>
-                  <p className="delivery-muted">{earningsStatus.message}</p>
 
-                  <EarningsWeekChart records={earningsStatus.records} currency={earningsStatus.currency} />
+                  <p className="earnings-info-banner"><span aria-hidden="true">i</span>{earningsStatus.message}</p>
 
-                  <section className="delivery-panel" style={{ marginBottom: 20 }}>
-                    <div className="delivery-panel-heading">
-                      <div>
-                        <h2>Per-delivery earnings</h2>
+                  <div className="earnings-analytics-grid">
+                    <EarningsWeekChart
+                      records={earningsStatus.records}
+                      currency={earningsStatus.currency}
+                      daysCount={earningsChartDays}
+                      onDaysCountChange={setEarningsChartDays}
+                    />
+                    <section className="earnings-readiness-card" aria-labelledby="earnings-readiness-title">
+                      <div className="earnings-card-heading">
+                        <div>
+                          <span className="earnings-eyebrow">PAYOUT READINESS</span>
+                          <h2 id="earnings-readiness-title">Settlement overview</h2>
+                        </div>
+                        <span className="earnings-manual-badge">MANUAL</span>
                       </div>
+                      <p className="earnings-readiness-copy">
+                        {earningsStatus.inProcessing > 0 ? 'Your payout batch is being processed.' : 'Completed delivery credits are waiting for an admin settlement batch.'}
+                      </p>
+                      <div className="earnings-method-row">
+                        <span className="earnings-method-icon" aria-hidden="true">↗</span>
+                        <div><small>Settlement method</small><strong>Admin-managed manual settlement</strong></div>
+                        <span className="earnings-method-status">Admin managed</span>
+                      </div>
+                      <div className="earnings-breakdown">
+                        <h3>Current earnings breakdown</h3>
+                        <div><span>Pending settlement</span><strong>{formatMoney(earningsStatus.currency, earningsStatus.pendingSettlement)}</strong></div>
+                        <div><span>In processing</span><strong>{formatMoney(earningsStatus.currency, earningsStatus.inProcessing)}</strong></div>
+                        {earningsStatus.disputedAmount > 0 && <div><span>Under dispute</span><strong className="earnings-danger-amount">{formatMoney(earningsStatus.currency, earningsStatus.disputedAmount)}</strong></div>}
+                        <div className="earnings-breakdown-total"><span>Eligible for next batch</span><strong>{formatMoney(earningsStatus.currency, earningsStatus.pendingSettlement)}</strong></div>
+                      </div>
+                      <p className="earnings-method-note">Payout method details and per-credit bonuses aren’t itemized in the delivery ledger.</p>
+                    </section>
+                  </div>
+
+                  <section className="earnings-ledger-card" aria-labelledby="earnings-ledger-title">
+                    <div className="earnings-ledger-heading">
+                      <div>
+                        <span className="earnings-eyebrow">CREDIT HISTORY</span>
+                        <h2 id="earnings-ledger-title">Per-delivery earnings</h2>
+                        <p>{filteredEarningsRecords.length} of {earningsStatus.records.length} credits</p>
+                      </div>
+                      <label className="earnings-search">
+                        <span className="sr-only">Search by order reference or payout batch</span>
+                        <span aria-hidden="true">⌕</span>
+                        <input type="search" value={earningsSearch} onChange={(event) => setEarningsSearch(event.target.value)} placeholder="Search order ref..." />
+                      </label>
                     </div>
-                    {earningsStatus.records.length ? (
-                      <div className="delivery-table-wrap">
-                        <table className="delivery-table">
-                          <thead>
-                            <tr>
-                              <th>Order Reference</th>
-                              <th>Credit Amount</th>
-                              <th>Status</th>
-                              <th>Payout Batch</th>
-                              <th>Credited Date</th>
-                              <th>Action</th>
-                            </tr>
-                          </thead>
+                    <div className="earnings-filter-row" role="group" aria-label="Filter earnings by status">
+                      {([['ALL', 'All'], ['PENDING', 'Pending'], ['SETTLED', 'Settled'], ['DISPUTED', 'Disputed']] as const).map(([value, label]) => (
+                        <button key={value} type="button" className={earningsFilter === value ? 'is-active' : ''} aria-pressed={earningsFilter === value} onClick={() => setEarningsFilter(value)}>{label}</button>
+                      ))}
+                    </div>
+                    {filteredEarningsRecords.length ? (
+                      <div className="earnings-table-scroll">
+                        <table className="earnings-table">
+                          <thead><tr><th>Order reference</th><th>Credit amount</th><th>Status</th><th>Payout batch</th><th>Credited date</th><th>Action</th></tr></thead>
                           <tbody>
-                            {earningsStatus.records.map((record) => (
-                              <tr
-                                key={record.id}
-                                className="clickable-row"
-                                onClick={() => setSelectedEarningRecord(record)}
-                                title="Click over row to view earning details"
-                              >
-                                <td><span className="delivery-table-order-id">{record.orderReference}</span></td>
-                                <td><span className="delivery-table-fee">{record.currency} {record.amount.toFixed(2)}</span></td>
+                            {filteredEarningsRecords.map((record) => (
+                              <tr key={record.id}>
+                                <td><span className="earnings-order-reference">{record.orderReference}</span></td>
+                                <td><strong className="earnings-credit-amount">{formatMoney(record.currency, record.amount)}</strong></td>
+                                <td><span className={`earnings-status-badge ${record.status === 'DISPUTED' ? 'is-disputed' : record.status === 'SETTLED' ? 'is-settled' : record.status === 'PROCESSING' ? 'is-processing' : 'is-pending'}`}>{earningsStatusLabel(record.status)}</span></td>
+                                <td>{record.payoutReference || 'Pending settlement batch'}</td>
+                                <td><time dateTime={record.createdAt}>{dateTime(record.createdAt)}</time></td>
                                 <td>
-                                  <span className={`delivery-status status-${record.status.toLowerCase()}`}>
-                                    {statusLabel(record.status)}
-                                  </span>
-                                </td>
-                                <td><span style={{ color: '#64748b', fontSize: 11 }}>{record.payoutReference || 'Pending settlement batch'}</span></td>
-                                <td style={{ color: '#64748b', fontSize: 11, whiteSpace: 'nowrap' }}>{new Date(record.createdAt).toLocaleString()}</td>
-                                <td>
-                                  <div style={{ display: 'flex', gap: 6 }} onClick={(e) => e.stopPropagation()}>
-                                    <button
-                                      type="button"
-                                      className="delivery-table-action-btn"
-                                      onClick={() => setSelectedEarningRecord(record)}
-                                    >
-                                      View details
-                                    </button>
-                                    {record.status !== 'DISPUTED' && (
-                                      <button
-                                        type="button"
-                                        className="delivery-secondary"
-                                        style={{ padding: '3px 8px', minHeight: 26, fontSize: 10 }}
-                                        onClick={() => setDisputeModalTarget({ earningId: record.id, reference: record.orderReference })}
-                                      >
-                                        Dispute
-                                      </button>
-                                    )}
+                                  <div className="earnings-row-actions">
+                                    <button type="button" className="earnings-text-button" onClick={() => setSelectedEarningRecord(record)}>View details</button>
+                                    {record.status !== 'DISPUTED' && <button type="button" className="earnings-dispute-button" onClick={() => setDisputeModalTarget({ earningId: record.id, reference: record.orderReference })}>Dispute</button>}
                                   </div>
                                 </td>
                               </tr>
@@ -2059,67 +2202,34 @@ export default function DeliveryPortal() {
                         </table>
                       </div>
                     ) : (
-                      <Empty title="No delivery credits yet" copy="Completed deliveries will appear here after they are credited." />
+                      <div className="earnings-empty-state"><span aria-hidden="true">⌕</span><strong>{earningsSearch || earningsFilter !== 'ALL' ? 'No matching credits' : 'No delivery credits yet'}</strong><p>{earningsSearch || earningsFilter !== 'ALL' ? 'Try another search, status, or date range.' : 'Completed deliveries will appear here after they are credited.'}</p></div>
                     )}
                   </section>
 
-                  <section className="delivery-panel" style={{ marginBottom: 20 }}>
-                    <div className="delivery-panel-heading">
+                  <section className="earnings-payouts-card" aria-labelledby="confirmed-payouts-title">
+                    <div className="earnings-ledger-heading">
                       <div>
-                        <h2>Confirmed payouts</h2>
+                        <span className="earnings-eyebrow">SETTLEMENT HISTORY</span>
+                        <h2 id="confirmed-payouts-title">Confirmed payouts</h2>
                       </div>
                     </div>
                     {earningsStatus.payouts.length ? (
-                      <div className="delivery-table-wrap">
-                        <table className="delivery-table">
-                          <thead>
-                            <tr>
-                              <th>Payout Reference</th>
-                              <th>Amount</th>
-                              <th>Status</th>
-                              <th>Settlement Ref</th>
-                              <th>Created Date</th>
-                              <th>Settled Date</th>
-                              <th>Action</th>
-                            </tr>
-                          </thead>
+                      <div className="earnings-table-scroll">
+                        <table className="earnings-table">
+                          <thead><tr><th>Payout reference</th><th>Amount</th><th>Status</th><th>Payment / reference</th><th>Created date</th><th>Settled date</th><th>Action</th></tr></thead>
                           <tbody>
                             {earningsStatus.payouts.map((payout) => (
-                              <tr
-                                key={payout.id}
-                                className="clickable-row"
-                                onClick={() => setSelectedPayoutRecord(payout)}
-                                title="Click over row to view payout details"
-                              >
-                                <td><span className="delivery-table-order-id">{payout.payoutReference}</span></td>
-                                <td><span className="delivery-table-fee">{payout.currency} {payout.amount.toFixed(2)}</span></td>
+                              <tr key={payout.id}>
+                                <td><span className="earnings-order-reference">{payout.payoutReference}</span></td>
+                                <td><strong className="earnings-credit-amount">{formatMoney(payout.currency, payout.amount)}</strong></td>
+                                <td><span className={`earnings-status-badge ${payout.status === 'PAID' ? 'is-settled' : payout.status === 'DISPUTED' ? 'is-disputed' : 'is-pending'}`}>{statusLabel(payout.status)}</span></td>
+                                <td>{payout.status === 'PAID' ? payout.method === 'CASH' ? 'Cash' : 'Bank transfer' : '—'}{payout.settlementReference && <small>{payout.settlementReference}</small>}</td>
+                                <td><time dateTime={payout.createdAt}>{dateTime(payout.createdAt)}</time></td>
+                                <td>{payout.paidAt ? <time dateTime={payout.paidAt}>{dateTime(payout.paidAt)}</time> : 'Pending'}</td>
                                 <td>
-                                  <span className={`delivery-status status-${payout.status.toLowerCase()}`}>
-                                    {statusLabel(payout.status)}
-                                  </span>
-                                </td>
-                                <td><span style={{ color: '#64748b', fontSize: 11 }}>{payout.settlementReference || '—'}</span></td>
-                                <td style={{ color: '#64748b', fontSize: 11, whiteSpace: 'nowrap' }}>{new Date(payout.createdAt).toLocaleDateString()}</td>
-                                <td style={{ color: '#64748b', fontSize: 11, whiteSpace: 'nowrap' }}>{payout.paidAt ? new Date(payout.paidAt).toLocaleDateString() : 'Pending'}</td>
-                                <td>
-                                  <div style={{ display: 'flex', gap: 6 }} onClick={(e) => e.stopPropagation()}>
-                                    <button
-                                      type="button"
-                                      className="delivery-table-action-btn"
-                                      onClick={() => setSelectedPayoutRecord(payout)}
-                                    >
-                                      View details
-                                    </button>
-                                    {['PENDING', 'PROCESSING', 'PAID'].includes(payout.status) && (
-                                      <button
-                                        type="button"
-                                        className="delivery-secondary"
-                                        style={{ padding: '3px 8px', minHeight: 26, fontSize: 10 }}
-                                        onClick={() => setDisputeModalTarget({ payoutId: payout.id, reference: payout.payoutReference })}
-                                      >
-                                        Dispute
-                                      </button>
-                                    )}
+                                  <div className="earnings-row-actions">
+                                    <button type="button" className="earnings-text-button" onClick={() => setSelectedPayoutRecord(payout)}>View details</button>
+                                    {['PENDING', 'PROCESSING', 'PAID'].includes(payout.status) && <button type="button" className="earnings-dispute-button" onClick={() => setDisputeModalTarget({ payoutId: payout.id, reference: payout.payoutReference })}>Dispute</button>}
                                   </div>
                                 </td>
                               </tr>
@@ -2128,53 +2238,31 @@ export default function DeliveryPortal() {
                         </table>
                       </div>
                     ) : (
-                      <p className="delivery-muted" style={{ padding: '8px 0' }}>No payouts recorded yet. Completed orders will appear above and be bundled into manual settlements by admin.</p>
+                      <div className="earnings-payout-empty"><span aria-hidden="true">↗</span><p>No payouts recorded yet. Completed orders will appear above and be bundled into manual settlements by admin.</p></div>
                     )}
                   </section>
 
                   {earningsStatus.disputes.length > 0 && (
-                    <section className="delivery-panel">
-                      <div className="delivery-panel-heading">
+                    <section className="earnings-payouts-card">
+                      <div className="earnings-ledger-heading">
                         <div>
+                          <span className="earnings-eyebrow">CASE HISTORY</span>
                           <h2>Raised disputes</h2>
                         </div>
                       </div>
-                      <div className="delivery-table-wrap">
-                        <table className="delivery-table">
-                          <thead>
-                            <tr>
-                              <th>Reason</th>
-                              <th>Status</th>
-                              <th>Description</th>
-                              <th>Admin Resolution</th>
-                              <th>Submitted Date</th>
-                              <th>Action</th>
-                            </tr>
-                          </thead>
+                      <div className="earnings-table-scroll">
+                        <table className="earnings-table">
+                          <thead><tr><th>Reason</th><th>Status</th><th>Description</th><th>Admin resolution</th><th>Submitted date</th><th>Action</th></tr></thead>
                           <tbody>
                             {earningsStatus.disputes.map((dispute) => (
-                              <tr
-                                key={dispute.id}
-                                className="clickable-row"
-                                onClick={() => setSelectedDisputeRecord(dispute)}
-                                title="Click over row to view dispute details"
-                              >
+                              <tr key={dispute.id}>
                                 <td><strong>{dispute.reason.replaceAll('_', ' ')}</strong></td>
-                                <td><span className={`dispute-badge ${dispute.status.toLowerCase()}`}>{dispute.status}</span></td>
-                                <td><div className="delivery-table-address" title={dispute.description}>{dispute.description}</div></td>
-                                <td><div className="delivery-table-address" title={dispute.resolutionNotes || 'Under review'}>{dispute.resolutionNotes || '—'}</div></td>
-                                <td style={{ color: '#64748b', fontSize: 11, whiteSpace: 'nowrap' }}>{new Date(dispute.createdAt).toLocaleDateString()}</td>
+                                <td><span className={`earnings-status-badge ${dispute.status === 'RESOLVED' ? 'is-settled' : dispute.status === 'REJECTED' ? 'is-disputed' : 'is-pending'}`}>{statusLabel(dispute.status)}</span></td>
+                                <td>{dispute.description}</td>
+                                <td>{dispute.resolutionNotes || '—'}</td>
+                                <td><time dateTime={dispute.createdAt}>{dateTime(dispute.createdAt)}</time></td>
                                 <td>
-                                  <button
-                                    type="button"
-                                    className="delivery-table-action-btn"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setSelectedDisputeRecord(dispute);
-                                    }}
-                                  >
-                                    View details
-                                  </button>
+                                  <button type="button" className="earnings-text-button" onClick={() => setSelectedDisputeRecord(dispute)}>View details</button>
                                 </td>
                               </tr>
                             ))}
@@ -2194,17 +2282,12 @@ export default function DeliveryPortal() {
                   </div>
                 </section>
               )}
-            </>
+            </div>
           )}
 
           {tab === 'support' && (
             <>
-              <div className="delivery-page-heading delivery-support-page-heading">
-                <div>
-                  <h1>Help & support</h1>
-                  <p>Get help with a delivery, payment, or account issue and keep track of your active support requests.</p>
-                </div>
-              </div>
+              <h1 className="delivery-support-page-title">Help & support</h1>
               <div className="delivery-support-layout">
                 <section className="delivery-support-compose" aria-labelledby="delivery-support-compose-title">
                   <div className="delivery-support-section-heading">
@@ -2465,8 +2548,8 @@ export default function DeliveryPortal() {
                   <p>{unreadNotifications} unread · Updates refresh while this page is open.</p>
                 </div>
                 <div className="delivery-notification-actions">
-                  {unreadNotifications > 0 && <button className="delivery-secondary" onClick={() => void markAllNotificationsRead()} disabled={clearingNotifications}>
-                    {clearingNotifications ? 'Clearing…' : 'Mark all as read'}
+                  {notifications.length > 0 && <button className="delivery-notification-clear" onClick={() => void clearAllNotifications()} disabled={clearingNotifications}>
+                    {clearingNotifications ? 'Clearing…' : 'Clear all notifications'}
                   </button>}
                 </div>
               </div>
@@ -2490,9 +2573,7 @@ export default function DeliveryPortal() {
                             <span className="delivery-notification-read-label">Preparing at pharmacy · Pickup pending</span>
                           )
                         )}
-                        {!item.readAt
-                          ? <button className="delivery-primary" onClick={() => void markNotificationRead(item)}>Mark as read</button>
-                          : <span className="delivery-notification-read-label">Read</span>}
+                        <button className="delivery-secondary delivery-notification-delete" onClick={() => void clearNotification(item)} disabled={clearingNotifications} aria-label={`Clear notification: ${item.title}`}>Clear</button>
                       </div>
                     </article>
                   ))}
@@ -2641,34 +2722,34 @@ export default function DeliveryPortal() {
 
           {/* Earning Record Details Modal */}
           {selectedEarningRecord && (
-            <div className="delivery-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedEarningRecord(null); }}>
-              <section className="delivery-detail-modal">
+            <div className="delivery-modal-backdrop earnings-drawer-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedEarningRecord(null); }}>
+              <section className="delivery-detail-modal earnings-detail-drawer" role="dialog" aria-modal="true" aria-label="Earning credit details">
                 <button className="delivery-close" onClick={() => setSelectedEarningRecord(null)} aria-label="Close earning details">×</button>
-                <span className="delivery-eyebrow">EARNING CREDIT DETAILS</span>
+                <span className="earnings-eyebrow">EARNING CREDIT DETAILS</span>
                 <h2>{selectedEarningRecord.orderReference}</h2>
-                <div style={{ display: 'flex', gap: 10, alignItems: 'center', margin: '4px 0' }}>
-                  <span className={`delivery-status status-${selectedEarningRecord.status.toLowerCase()}`}>
-                    {statusLabel(selectedEarningRecord.status)}
-                  </span>
-                  <strong style={{ fontSize: 18, color: '#16a34a' }}>
-                    {selectedEarningRecord.currency} {selectedEarningRecord.amount.toFixed(2)}
-                  </strong>
+                <div className="earnings-receipt-total">
+                  <span className={`earnings-status-badge ${selectedEarningRecord.status === 'DISPUTED' ? 'is-disputed' : selectedEarningRecord.status === 'SETTLED' ? 'is-settled' : 'is-pending'}`}>{earningsStatusLabel(selectedEarningRecord.status)}</span>
+                  <strong>{formatMoney(selectedEarningRecord.currency, selectedEarningRecord.amount)}</strong>
                 </div>
-                <dl className="delivery-profile-card" style={{ border: 'none', padding: 0, margin: '10px 0' }}>
-                  <div><dt>Order Reference</dt><dd>{selectedEarningRecord.orderReference}</dd></div>
-                  <div><dt>Credit Amount</dt><dd>{selectedEarningRecord.currency} {selectedEarningRecord.amount.toFixed(2)}</dd></div>
-                  <div><dt>Settlement Status</dt><dd>{selectedEarningRecord.status.replaceAll('_', ' ')}</dd></div>
-                  <div><dt>Payout Batch</dt><dd>{selectedEarningRecord.payoutReference || 'Pending settlement batch'}</dd></div>
-                  <div><dt>Credited At</dt><dd>{new Date(selectedEarningRecord.createdAt).toLocaleString()}</dd></div>
-                  {selectedEarningRecord.settledAt && <div><dt>Settled At</dt><dd>{new Date(selectedEarningRecord.settledAt).toLocaleString()}</dd></div>}
-                  {selectedEarningRecord.note && <div><dt>Ledger Note</dt><dd>{selectedEarningRecord.note}</dd></div>}
+                <dl className="earnings-receipt-list">
+                  <div><dt>Pickup pharmacy</dt><dd>{selectedEarningRecord.orderDetails?.pickupPharmacy || 'Not recorded'}</dd></div>
+                  <div><dt>Drop-off distance</dt><dd>Not recorded in the ledger</dd></div>
+                  <div><dt>Delivery charge</dt><dd>{selectedEarningRecord.orderDetails?.deliveryCharge != null ? formatMoney(selectedEarningRecord.currency, selectedEarningRecord.orderDetails.deliveryCharge) : 'Not itemized separately'}</dd></div>
+                  <div><dt>Tip / bonus</dt><dd>Not itemized in the ledger</dd></div>
+                  <div><dt>Settlement status</dt><dd>{earningsStatusLabel(selectedEarningRecord.status)}</dd></div>
+                  <div><dt>Payout batch</dt><dd>{selectedEarningRecord.payoutReference || 'Pending settlement batch'}</dd></div>
+                  <div><dt>Credited at</dt><dd>{dateTime(selectedEarningRecord.createdAt)}</dd></div>
+                  {selectedEarningRecord.settledAt && <div><dt>Settled at</dt><dd>{dateTime(selectedEarningRecord.settledAt)}</dd></div>}
+                  <div><dt>Ledger ID</dt><dd>{selectedEarningRecord.id}</dd></div>
+                  {selectedEarningRecord.note && <div><dt>Ledger note</dt><dd>{selectedEarningRecord.note}</dd></div>}
                 </dl>
-                <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
-                  {orders.some((o) => o.publicId === selectedEarningRecord.orderReference || o.id === selectedEarningRecord.orderReference) && (
+                <div className="earnings-receipt-actions">
+                  {orders.some((o) => o.id === selectedEarningRecord.orderId || o.publicId === selectedEarningRecord.orderReference || o.id === selectedEarningRecord.orderReference) && (
                     <button
-                      className="delivery-primary"
+                      type="button"
+                      className="earnings-export-button"
                       onClick={() => {
-                        const matched = orders.find((o) => o.publicId === selectedEarningRecord.orderReference || o.id === selectedEarningRecord.orderReference);
+                        const matched = orders.find((o) => o.id === selectedEarningRecord.orderId || o.publicId === selectedEarningRecord.orderReference || o.id === selectedEarningRecord.orderReference);
                         if (matched) {
                           setSelectedEarningRecord(null);
                           setSelectedOrderId(matched.id);
@@ -2680,7 +2761,8 @@ export default function DeliveryPortal() {
                   )}
                   {selectedEarningRecord.status !== 'DISPUTED' && (
                     <button
-                      className="delivery-secondary"
+                      type="button"
+                      className="earnings-dispute-button"
                       onClick={() => {
                         const rec = selectedEarningRecord;
                         setSelectedEarningRecord(null);
@@ -2714,7 +2796,8 @@ export default function DeliveryPortal() {
                   <div><dt>Payout Reference</dt><dd>{selectedPayoutRecord.payoutReference}</dd></div>
                   <div><dt>Total Amount</dt><dd>{selectedPayoutRecord.currency} {selectedPayoutRecord.amount.toFixed(2)}</dd></div>
                   <div><dt>Status</dt><dd>{selectedPayoutRecord.status}</dd></div>
-                  <div><dt>Settlement / Bank Ref</dt><dd>{selectedPayoutRecord.settlementReference || 'Pending confirmation'}</dd></div>
+                  <div><dt>Payment method</dt><dd>{selectedPayoutRecord.status === 'PAID' ? selectedPayoutRecord.method === 'CASH' ? 'Cash' : 'Bank transfer' : 'Pending confirmation'}</dd></div>
+                  <div><dt>Settlement / receipt reference</dt><dd>{selectedPayoutRecord.settlementReference || (selectedPayoutRecord.method === 'CASH' && selectedPayoutRecord.status === 'PAID' ? 'No receipt recorded' : 'Pending confirmation')}</dd></div>
                   <div><dt>Created Date</dt><dd>{new Date(selectedPayoutRecord.createdAt).toLocaleString()}</dd></div>
                   <div><dt>Settled Date</dt><dd>{selectedPayoutRecord.paidAt ? new Date(selectedPayoutRecord.paidAt).toLocaleString() : 'Not yet settled'}</dd></div>
                 </dl>
@@ -2828,24 +2911,26 @@ export default function DeliveryPortal() {
           {/* Dispute Submission Modal */}
           {disputeModalTarget && (
             <div className="delivery-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setDisputeModalTarget(null); }}>
-              <section className="delivery-detail-modal">
+              <section className="delivery-detail-modal earnings-dispute-modal" role="dialog" aria-modal="true" aria-labelledby="earnings-dispute-title">
                 <button className="delivery-close" onClick={() => setDisputeModalTarget(null)} aria-label="Close dispute">×</button>
-                <span className="delivery-eyebrow">EARNINGS DISPUTE</span>
-                <h2>Dispute: {disputeModalTarget.reference}</h2>
+                <span className="earnings-eyebrow">EARNINGS DISPUTE</span>
+                <h2 id="earnings-dispute-title">Dispute: {disputeModalTarget.reference}</h2>
                 <p>Raise an inquiry with MediGo accounts operations regarding this payment record.</p>
 
-                <form onSubmit={(event) => void submitEarningsDispute(event)} style={{ display: 'grid', gap: 12 }}>
-                  <label style={{ display: 'grid', gap: 4, fontSize: 11 }}>
+                <form onSubmit={(event) => void submitEarningsDispute(event)} className="earnings-dispute-form">
+                  <label>
                     <span>Dispute reason</span>
-                    <select value={disputeReason} onChange={(e) => setDisputeReason(e.target.value as any)}>
+                    <select value={disputeReason} onChange={(event) => setDisputeReason(event.currentTarget.value as DisputeReason)}>
+                      <option value="MISSING_BONUS">Missing bonus</option>
+                      <option value="INCORRECT_DISTANCE">Incorrect distance</option>
+                      <option value="DELAYED_SETTLEMENT">Delayed settlement</option>
                       <option value="INCORRECT_AMOUNT">Incorrect amount</option>
                       <option value="MISSING_PAYOUT">Missing payout credit</option>
-                      <option value="DELAYED_SETTLEMENT">Delayed settlement</option>
                       <option value="OTHER">Other inquiry</option>
                     </select>
                   </label>
 
-                  <label style={{ display: 'grid', gap: 4, fontSize: 11 }}>
+                  <label>
                     <span>Explanation & reference details</span>
                     <textarea
                       required
@@ -2855,15 +2940,14 @@ export default function DeliveryPortal() {
                       value={disputeDescription}
                       onChange={(e) => setDisputeDescription(e.target.value)}
                       placeholder="Explain the discrepancy and any supporting transaction details..."
-                      style={{ padding: '8px 10px', borderRadius: 6, border: '1px solid #ccc' }}
                     />
                   </label>
 
-                  <div style={{ display: 'flex', gap: 10, marginTop: 10 }}>
-                    <button className="delivery-primary" disabled={disputeDescription.trim().length < 5 || busy} style={{ flex: 1 }}>
+                  <div className="earnings-dispute-actions">
+                    <button type="submit" className="earnings-export-button" disabled={disputeDescription.trim().length < 5 || busy}>
                       {busy ? 'Submitting…' : 'Submit dispute'}
                     </button>
-                    <button type="button" className="delivery-secondary" onClick={() => setDisputeModalTarget(null)}>
+                    <button type="button" className="earnings-secondary-button" onClick={() => setDisputeModalTarget(null)}>
                       Cancel
                     </button>
                   </div>
@@ -3438,26 +3522,29 @@ function OrderDetails({ order }: { order: Order }) {
 function EarningsWeekChart({
   records,
   currency,
-  weekTotal,
-  compact = false,
+  daysCount,
+  onDaysCountChange,
 }: {
   records: EarningsRecord[];
   currency: string;
-  weekTotal?: number;
-  compact?: boolean;
+  daysCount: EarningsChartDays;
+  onDaysCountChange: (days: EarningsChartDays) => void;
 }) {
   const days = useMemo(() => {
     const today = new Date();
     const firstDay = new Date(today);
     firstDay.setHours(0, 0, 0, 0);
-    firstDay.setDate(firstDay.getDate() - 6);
-    const buckets = Array.from({ length: 7 }, (_, index) => {
+    firstDay.setDate(firstDay.getDate() - (daysCount - 1));
+    const buckets = Array.from({ length: daysCount }, (_, index) => {
       const date = new Date(firstDay);
       date.setDate(firstDay.getDate() + index);
       return {
         date,
-        label: new Intl.DateTimeFormat(undefined, { weekday: 'short' }).format(date),
+        label: daysCount === 7
+          ? new Intl.DateTimeFormat(undefined, { weekday: 'short' }).format(date)
+          : new Intl.DateTimeFormat(undefined, { day: 'numeric' }).format(date),
         amount: 0,
+        deliveries: 0,
       };
     });
 
@@ -3465,37 +3552,55 @@ function EarningsWeekChart({
       const date = new Date(record.createdAt);
       if (Number.isNaN(date.getTime())) continue;
       const bucket = buckets.find((day) => day.date.toDateString() === date.toDateString());
-      if (bucket) bucket.amount += record.amount;
+      if (bucket) {
+        bucket.amount += record.amount;
+        bucket.deliveries += 1;
+      }
     }
 
     return buckets;
-  }, [records]);
+  }, [records, daysCount]);
   const maxAmount = Math.max(0, ...days.map((day) => day.amount));
+  const latestCreditDay = [...days].reverse().find((day) => day.amount > 0)?.date.toDateString();
 
   return (
-    <section className={`delivery-panel delivery-earnings-chart${compact ? ' is-compact' : ''}`} aria-labelledby="delivery-earnings-chart-title">
-      <div className="delivery-panel-heading">
-        <div>
-          <h2 id="delivery-earnings-chart-title">{compact ? 'Earnings this week' : 'Last 7 days'}</h2>
+    <section className="earnings-chart-card" aria-labelledby="delivery-earnings-chart-title">
+      <div className="earnings-chart-heading">
+        <div className="earnings-chart-title">
+          <span className="earnings-eyebrow">CREDIT ACTIVITY</span>
+          <h2 id="delivery-earnings-chart-title">Last {daysCount} days</h2>
           <p>Daily delivery credits</p>
         </div>
-        {compact && weekTotal !== undefined
-          ? <strong className="delivery-earnings-chart-total">{currency} {weekTotal.toFixed(2)}</strong>
-          : <span className="delivery-earnings-chart-currency">{currency}</span>}
+        <div className="earnings-chart-controls">
+          <span className="earnings-currency-badge">{currency}</span>
+          <div className="earnings-chart-toggle" role="group" aria-label="Chart date range">
+            {([7, 30] as const).map((range) => (
+              <button key={range} type="button" className={daysCount === range ? 'is-active' : ''} aria-pressed={daysCount === range} onClick={() => onDaysCountChange(range)}>{range} Days</button>
+            ))}
+          </div>
+        </div>
       </div>
-      <div className="delivery-earnings-chart-grid" role="img" aria-label="Daily delivery credits for the last seven days">
-        {days.map((day) => {
-          const barHeight = maxAmount ? Math.max(3, (day.amount / maxAmount) * 100) : 3;
-          return (
-            <div className="delivery-earnings-chart-day" key={day.date.toISOString()} title={`${day.label}: ${currency} ${day.amount.toFixed(2)}`}>
-              <span className="delivery-earnings-chart-value">{day.amount > 0 ? day.amount.toFixed(0) : '—'}</span>
-              <div className="delivery-earnings-chart-track">
-                <span className="delivery-earnings-chart-bar" style={{ height: `${barHeight}%` }} />
+      <div className="earnings-chart-scroll">
+        <div className={`earnings-chart-grid${daysCount === 30 ? ' is-month' : ''}`} aria-label={`Daily delivery credits for the last ${daysCount} days`}>
+          {days.map((day) => {
+            const barHeight = maxAmount ? Math.max(day.amount ? 5 : 1.5, (day.amount / maxAmount) * 100) : 1.5;
+            const activeDay = day.date.toDateString() === latestCreditDay;
+            return (
+              <div className={`earnings-chart-day${activeDay ? ' is-active' : ''}`} key={day.date.toISOString()} tabIndex={0} title={`${day.date.toLocaleDateString()}: ${formatMoney(currency, day.amount)} · ${day.deliveries} ${day.deliveries === 1 ? 'delivery' : 'deliveries'}`}>
+                <span className="earnings-chart-value">{day.amount > 0 ? day.amount.toFixed(0) : ''}</span>
+                <div className="earnings-chart-track">
+                  <span className="earnings-chart-bar" style={{ height: `${barHeight}%` }} />
+                </div>
+                <span className="earnings-chart-label">{day.label}</span>
+                <span className="earnings-chart-tooltip">
+                  <strong>{day.date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</strong>
+                  <span>{formatMoney(currency, day.amount)}</span>
+                  <small>{day.deliveries} {day.deliveries === 1 ? 'delivery' : 'deliveries'}</small>
+                </span>
               </div>
-              <span className="delivery-earnings-chart-label">{day.label}</span>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
     </section>
   );

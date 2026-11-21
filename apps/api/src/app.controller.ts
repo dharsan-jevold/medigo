@@ -276,12 +276,22 @@ class CreatePayoutDto {
  @IsOptional() @IsString() @MaxLength(500) notes?:string;
 }
 class SettlePayoutDto {
- @IsString() @MinLength(3) @MaxLength(100) settlementReference:string;
+ @IsOptional() @IsIn(['BANK_TRANSFER','CASH']) method?:string;
+ @IsOptional() @IsString() @MaxLength(100) settlementReference?:string;
  @IsOptional() @IsString() @MaxLength(500) notes?:string;
 }
 class SettlePharmacyDto {
- @IsString() @MinLength(3) @MaxLength(120) settlementReference:string;
+ @IsOptional() @IsIn(['BANK_TRANSFER','CASH']) method?:string;
+ @IsOptional() @IsString() @MinLength(3) @MaxLength(120) settlementReference?:string;
  @IsOptional() @IsString() @MaxLength(500) notes?:string;
+}
+class RecordPharmacyPayoutDto {
+ @Type(()=>Number) @IsNumber() @Min(0.01) amountPaid:number;
+ @IsOptional() @IsIn(['BANK_TRANSFER','CASH']) method?:string;
+ @IsOptional() @IsString() @MaxLength(120) settlementReference?:string;
+ @IsOptional() @IsString() @MaxLength(500) notes?:string;
+ @IsOptional() @IsDateString() balanceReminderAt?:string;
+ @IsOptional() @IsString() @MaxLength(300) balanceReminderNote?:string;
 }
 class FailPayoutDto {
  @IsString() @MinLength(3) @MaxLength(500) reason:string;
@@ -289,7 +299,7 @@ class FailPayoutDto {
 class CreateDisputeDto {
  @IsOptional() @IsString() earningId?:string;
  @IsOptional() @IsString() payoutId?:string;
- @IsIn(['INCORRECT_AMOUNT','MISSING_PAYOUT','DELAYED_SETTLEMENT','OTHER']) reason:'INCORRECT_AMOUNT'|'MISSING_PAYOUT'|'DELAYED_SETTLEMENT'|'OTHER';
+ @IsIn(['INCORRECT_AMOUNT','MISSING_PAYOUT','DELAYED_SETTLEMENT','OTHER','MISSING_BONUS','INCORRECT_DISTANCE']) reason:'INCORRECT_AMOUNT'|'MISSING_PAYOUT'|'DELAYED_SETTLEMENT'|'OTHER'|'MISSING_BONUS'|'INCORRECT_DISTANCE';
  @IsString() @MinLength(5) @MaxLength(2000) description:string;
 }
 class ResolveDisputeDto {
@@ -1336,18 +1346,163 @@ export class AppController {
    select:{id:true,publicId:true,status:true,paymentStatus:true,paymentMethod:true,paymentRef:true,refundStatus:true,refundAmount:true,refundReference:true,refundNote:true,finalTotal:true,createdAt:true,updatedAt:true,customer:{select:{name:true,phone:true}},statusHistory:{orderBy:{createdAt:'desc'},take:1,select:{note:true,createdAt:true}}}
   });
  }
-  @Get('admin/transactions') @Roles('ADMIN') async adminTransactions(){
-   return this.db.order.findMany({
-    where:{paymentStatus:{notIn:['PENDING']}},
-    orderBy:{updatedAt:'desc'},
-    take:250,
-    select:{
-     id:true,publicId:true,status:true,paymentStatus:true,paymentMethod:true,paymentRef:true,
-     finalTotal:true,createdAt:true,updatedAt:true,
-     customer:{select:{name:true,phone:true}},
-     statusHistory:{where:{toStatus:{in:['PAYMENT_SUCCESSFUL','PAYMENT_FAILED','PREPARING']}},orderBy:{createdAt:'desc'},take:1,select:{toStatus:true,createdAt:true,note:true}}
-    }
-   });
+  @Get('admin/transactions') @Roles('ADMIN') async adminTransactions(
+   @Query('type') typeValue?:string,
+   @Query('status') statusValue?:string,
+   @Query('search') searchValue?:string,
+   @Query('from') from?:string,
+   @Query('to') to?:string,
+   @Query('page') pageValue?:string,
+   @Query('limit') limitValue?:string
+  ){
+   const type=(typeValue||'ALL').toUpperCase();
+   if(!['ALL','CUSTOMER','PHARMACY','DELIVERY_PARTNER','REFUND'].includes(type))throw new BadRequestException('Invalid financial transaction type');
+   const status=statusValue?.trim().toUpperCase()||'';
+   const search=searchValue?.trim()||'';
+   if(search.length>120)throw new BadRequestException('Transaction search must be 120 characters or fewer');
+   const parsePositiveInteger=(value:string|undefined,fallback:number,name:string,max:number)=>{
+    if(value===undefined||value==='')return fallback;
+    if(!/^\d+$/.test(value))throw new BadRequestException(`Invalid transaction ${name}`);
+    const parsed=Number(value);
+    if(!Number.isSafeInteger(parsed)||parsed<1||parsed>max)throw new BadRequestException(`Invalid transaction ${name}`);
+    return parsed;
+   };
+   const page=parsePositiveInteger(pageValue,1,'page',1000);
+   const pageSize=parsePositiveInteger(limitValue,25,'page size',50);
+   const parseDate=(value:string|undefined,name:string)=>{
+    if(!value)return undefined;
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(value))throw new BadRequestException(`Invalid transaction ${name} date`);
+    const parsed=new Date(`${value}T00:00:00.000Z`);
+    if(Number.isNaN(parsed.getTime())||parsed.toISOString().slice(0,10)!==value)throw new BadRequestException(`Invalid transaction ${name} date`);
+    return parsed;
+   };
+   const fromDate=parseDate(from,'from');
+   const toDate=parseDate(to,'to');
+   if(fromDate&&toDate&&fromDate>toDate)throw new BadRequestException('Transaction start date must be on or before end date');
+   const dateBounds:{gte?:Date;lt?:Date}={};
+   if(fromDate)dateBounds.gte=fromDate;
+   if(toDate){const exclusiveEnd=new Date(toDate);exclusiveEnd.setUTCDate(exclusiveEnd.getUTCDate()+1);dateBounds.lt=exclusiveEnd;}
+   const hasDateBounds=Boolean(fromDate||toDate);
+   const customerSearch=search?{OR:[
+    {id:{contains:search,mode:'insensitive' as const}},
+    {publicId:{contains:search,mode:'insensitive' as const}},
+    {paymentRef:{contains:search,mode:'insensitive' as const}},
+    {customer:{is:{name:{contains:search,mode:'insensitive' as const}}}},
+    {customer:{is:{phone:{contains:search,mode:'insensitive' as const}}}}
+   ]}:{};
+   const customerWhere:Prisma.OrderWhereInput={
+    paymentStatus:{notIn:['PENDING'],...(status?{equals:status}:{})},
+    ...(hasDateBounds?{updatedAt:dateBounds}:{}),
+    ...customerSearch
+   };
+   const pharmacySearch=search?{OR:[
+    {reference:{contains:search,mode:'insensitive' as const}},
+    {notes:{contains:search,mode:'insensitive' as const}},
+    {order:{is:{id:{contains:search,mode:'insensitive' as const}}}},
+    {order:{is:{publicId:{contains:search,mode:'insensitive' as const}}}},
+    {order:{is:{customer:{is:{name:{contains:search,mode:'insensitive' as const}}}}}},
+    {order:{is:{pharmacyAssignments:{some:{active:true,pharmacy:{is:{name:{contains:search,mode:'insensitive' as const}}}}}}}}
+   ]}:{};
+   const pharmacyWhere:Prisma.PharmacySettlementRecordWhereInput={
+    ...(hasDateBounds?{createdAt:dateBounds}:{}),
+    ...pharmacySearch
+   };
+   const partnerSearch=search?{OR:[
+    {payoutReference:{contains:search,mode:'insensitive' as const}},
+    {settlementReference:{contains:search,mode:'insensitive' as const}},
+    {failureReason:{contains:search,mode:'insensitive' as const}},
+    {partner:{is:{name:{contains:search,mode:'insensitive' as const}}}},
+    {partner:{is:{phone:{contains:search,mode:'insensitive' as const}}}}
+   ]}:{};
+   const payoutWhere:Prisma.DeliveryPayoutWhereInput={
+    ...(status?{status}:{}),
+    ...(hasDateBounds?{updatedAt:dateBounds}:{}),
+    ...partnerSearch
+   };
+   const refundSearch=search?{OR:[
+    {id:{contains:search,mode:'insensitive' as const}},
+    {publicId:{contains:search,mode:'insensitive' as const}},
+    {refundReference:{contains:search,mode:'insensitive' as const}},
+    {refundNote:{contains:search,mode:'insensitive' as const}},
+    {customer:{is:{name:{contains:search,mode:'insensitive' as const}}}},
+    {customer:{is:{phone:{contains:search,mode:'insensitive' as const}}}}
+   ]}:{};
+   const refundStatusFilter:Prisma.OrderWhereInput=status?{
+    OR:[
+     {refundStatus:status},
+     ...(status==='PENDING'?[{refundStatus:null,status:'REFUND_PENDING' as OrderStatus}]:[]),
+     ...(status==='REFUNDED'?[{refundStatus:null,status:'REFUNDED' as OrderStatus}]:[])
+    ]
+   }:{
+    OR:[{refundStatus:{not:null}},{status:{in:['REFUND_PENDING','REFUNDED']}}]
+   };
+   const refundWhere:Prisma.OrderWhereInput={
+    AND:[
+     refundStatusFilter,
+     ...(hasDateBounds?[{updatedAt:dateBounds}]:[]),
+     ...(search?[refundSearch]:[])
+    ]
+   };
+   const includeCustomer=type==='ALL'||type==='CUSTOMER';
+   const includePharmacy=type==='ALL'||type==='PHARMACY';
+   const includePartner=type==='ALL'||type==='DELIVERY_PARTNER';
+   const includeRefund=type==='ALL'||type==='REFUND';
+   const summaryDateFilter=hasDateBounds?dateBounds:undefined;
+   const [
+    customerRows,customerCount,customerSummary,
+    pharmacyRows,pharmacyCount,pharmacySummary,
+    payoutRows,payoutCount,payoutSummary,
+    refundRows,refundCount,refundSummary
+   ]=await Promise.all([
+    includeCustomer?this.db.order.findMany({where:customerWhere,orderBy:{updatedAt:'desc'},take:Math.min(page*pageSize,5000),select:{
+     id:true,publicId:true,paymentStatus:true,paymentMethod:true,paymentRef:true,finalTotal:true,currency:true,updatedAt:true,
+     customer:{select:{name:true,phone:true}}
+    }}):Promise.resolve([]),
+    includeCustomer?this.db.order.count({where:customerWhere}):Promise.resolve(0),
+    this.db.order.aggregate({where:{paymentStatus:'PAID',...(summaryDateFilter?{updatedAt:summaryDateFilter}:{})},_sum:{finalTotal:true},_count:{_all:true}}),
+    includePharmacy&&(!status||status==='PAID')?this.db.pharmacySettlementRecord.findMany({where:pharmacyWhere,orderBy:{createdAt:'desc'},take:Math.min(page*pageSize,5000),select:{
+     id:true,amount:true,method:true,reference:true,createdAt:true,order:{select:{
+      id:true,publicId:true,currency:true,customer:{select:{name:true,phone:true}},
+      pharmacyAssignments:{where:{active:true},select:{pharmacy:{select:{name:true}}}}
+     }}
+    }}):Promise.resolve([]),
+    includePharmacy&&(!status||status==='PAID')?this.db.pharmacySettlementRecord.count({where:pharmacyWhere}):Promise.resolve(0),
+    this.db.pharmacySettlementRecord.aggregate({where:summaryDateFilter?{createdAt:summaryDateFilter}:{},_sum:{amount:true},_count:{_all:true}}),
+    includePartner?this.db.deliveryPayout.findMany({where:payoutWhere,orderBy:{updatedAt:'desc'},take:Math.min(page*pageSize,5000),select:{
+     id:true,payoutReference:true,amount:true,currency:true,status:true,method:true,settlementReference:true,failureReason:true,updatedAt:true,partner:{select:{name:true,phone:true}}
+    }}):Promise.resolve([]),
+    includePartner?this.db.deliveryPayout.count({where:payoutWhere}):Promise.resolve(0),
+    this.db.deliveryPayout.aggregate({where:{status:'PAID',...(summaryDateFilter?{updatedAt:summaryDateFilter}:{})},_sum:{amount:true},_count:{_all:true}}),
+    includeRefund?this.db.order.findMany({where:refundWhere,orderBy:{updatedAt:'desc'},take:Math.min(page*pageSize,5000),select:{
+     id:true,publicId:true,status:true,refundStatus:true,refundAmount:true,refundReference:true,currency:true,updatedAt:true,customer:{select:{name:true,phone:true}}
+    }}):Promise.resolve([]),
+    includeRefund?this.db.order.count({where:refundWhere}):Promise.resolve(0),
+    this.db.order.aggregate({where:{OR:[{refundStatus:'REFUNDED'},{status:'REFUNDED'}],...(summaryDateFilter?{updatedAt:summaryDateFilter}:{})},_sum:{refundAmount:true},_count:{_all:true}})
+   ]);
+   type LedgerEntry={
+    id:string;type:'CUSTOMER_PAYMENT'|'PHARMACY_SETTLEMENT'|'DELIVERY_PAYOUT'|'REFUND';
+    partyType:'Customer'|'Pharmacy'|'Delivery partner';partyName:string;orderId:string|null;orderPublicId:string|null;
+    payoutReference:string|null;status:string;amount:number;currency:string;reference:string|null;method:string|null;date:Date;
+   };
+   const entries:LedgerEntry[]=[
+    ...customerRows.map((row)=>({id:`customer:${row.id}`,type:'CUSTOMER_PAYMENT' as const,partyType:'Customer' as const,partyName:row.customer.name||row.customer.phone||'Customer',orderId:row.id,orderPublicId:row.publicId,payoutReference:null,status:row.paymentStatus||'UNKNOWN',amount:Number(row.finalTotal||0),currency:row.currency,reference:row.paymentRef||null,method:row.paymentMethod||null,date:row.updatedAt})),
+    ...pharmacyRows.map((row)=>({id:`pharmacy:${row.id}`,type:'PHARMACY_SETTLEMENT' as const,partyType:'Pharmacy' as const,partyName:row.order.pharmacyAssignments[0]?.pharmacy.name||'Pharmacy',orderId:row.order.id,orderPublicId:row.order.publicId,payoutReference:null,status:'PAID',amount:Number(row.amount),currency:row.order.currency,reference:row.reference,method:row.method,date:row.createdAt})),
+    ...payoutRows.map((row)=>({id:`delivery:${row.id}`,type:'DELIVERY_PAYOUT' as const,partyType:'Delivery partner' as const,partyName:row.partner.name||row.partner.phone||'Delivery partner',orderId:null,orderPublicId:null,payoutReference:row.payoutReference,status:row.status,amount:Number(row.amount),currency:row.currency,reference:row.settlementReference||row.failureReason||null,method:row.method||'BANK_TRANSFER',date:row.updatedAt})),
+    ...refundRows.map((row)=>({id:`refund:${row.id}`,type:'REFUND' as const,partyType:'Customer' as const,partyName:row.customer.name||row.customer.phone||'Customer',orderId:row.id,orderPublicId:row.publicId,payoutReference:null,status:row.refundStatus||(row.status==='REFUND_PENDING'?'PENDING':row.status==='REFUNDED'?'REFUNDED':'UNKNOWN'),amount:Number(row.refundAmount||0),currency:row.currency,reference:row.refundReference||null,method:null,date:row.updatedAt}))
+   ].sort((a,b)=>b.date.getTime()-a.date.getTime()||a.id.localeCompare(b.id));
+   const total=customerCount+pharmacyCount+payoutCount+refundCount;
+   const pageCount=Math.max(1,Math.min(Math.ceil(total/pageSize),Math.floor(5000/pageSize)));
+   if(page>pageCount)throw new BadRequestException('There are no more transactions on this page. Refine filters to find older records.');
+   const summary={
+    customer:{count:customerSummary._count._all,amount:Number(customerSummary._sum.finalTotal||0)},
+    pharmacy:{count:pharmacySummary._count._all,amount:Number(pharmacySummary._sum.amount||0)},
+    deliveryPartner:{count:payoutSummary._count._all,amount:Number(payoutSummary._sum.amount||0)},
+    refunds:{count:refundSummary._count._all,amount:Number(refundSummary._sum.refundAmount||0)}
+   };
+   return {
+    data:entries.slice((page-1)*pageSize,page*pageSize),
+    total,page,pageSize,pageCount,truncated:total>5000,summary
+   };
   }
   @Get('admin/pharmacy-settlements') @Roles('ADMIN') async adminPharmacySettlements(){
    return this.db.pharmacySettlementRecord.findMany({
@@ -1511,6 +1666,18 @@ export class AppController {
   const result=await this.db.deliveryPartnerNotification.updateMany({where:{id,partnerId:principal(req).deliveryPartnerId,readAt:null},data:{readAt:new Date()}});
   return {updated:result.count>0};
  }
+ @Delete('delivery/notifications/:id') @Roles('DELIVERY') async clearDeliveryNotification(@Param('id') id:string,@Req() req:any){
+  const partnerId=principal(req).deliveryPartnerId;
+  if(!partnerId)throw new NotFoundException('Delivery partner profile not found');
+  const result=await this.db.deliveryPartnerNotification.deleteMany({where:{id,partnerId}});
+  return {deleted:result.count>0};
+ }
+ @Delete('delivery/notifications') @Roles('DELIVERY') async clearAllDeliveryNotifications(@Req() req:any){
+  const partnerId=principal(req).deliveryPartnerId;
+  if(!partnerId)throw new NotFoundException('Delivery partner profile not found');
+  const result=await this.db.deliveryPartnerNotification.deleteMany({where:{partnerId}});
+  return {deleted:result.count};
+ }
  @Post('delivery/notifications/read-all') @Roles('DELIVERY') async markAllDeliveryNotificationsRead(@Req() req:any){
   const result=await this.db.deliveryPartnerNotification.updateMany({where:{partnerId:principal(req).deliveryPartnerId,readAt:null},data:{readAt:new Date()}});
   return {updated:result.count};
@@ -1521,7 +1688,7 @@ export class AppController {
   const configuredAmount=this.deliveryEarningAmount();
   if(!configuredAmount)return {ledgerConfigured:false,payoutsConfigured:true,currency:'INR',today:0,week:0,month:0,pendingSettlement:0,inProcessing:0,totalSettled:0,disputedAmount:0,records:[],payouts:[],disputes:[],message:'Delivery earnings are not configured. Set DELIVERY_EARNING_PER_COMPLETED_ORDER to enable auditable per-delivery credits.'};
   const [records,payouts,disputes]=await Promise.all([
-   this.db.deliveryEarning.findMany({where:{partnerId},orderBy:{createdAt:'desc'},take:200,include:{order:{select:{id:true,publicId:true}},payout:{select:{id:true,payoutReference:true,status:true,settlementReference:true}}}}),
+   this.db.deliveryEarning.findMany({where:{partnerId},orderBy:{createdAt:'desc'},take:200,include:{order:{select:{id:true,publicId:true,deliveryCharge:true,assignedPharmacy:{select:{name:true,area:true,city:true}}}},payout:{select:{id:true,payoutReference:true,status:true,settlementReference:true}}}}),
    this.db.deliveryPayout.findMany({where:{partnerId},orderBy:{createdAt:'desc'},take:50}),
    this.db.deliveryEarningsDispute.findMany({where:{partnerId},orderBy:{createdAt:'desc'},take:50})
   ]);
@@ -1558,7 +1725,13 @@ export class AppController {
     payoutStatus:record.payout?.status||null,
     settlementReference:record.payout?.settlementReference||null,
     createdAt:record.createdAt,
-    settledAt:record.settledAt
+    settledAt:record.settledAt,
+    orderDetails:{
+     pickupPharmacy:record.order.assignedPharmacy
+      ?[record.order.assignedPharmacy.name,record.order.assignedPharmacy.area,record.order.assignedPharmacy.city].filter(Boolean).join(', ')
+      :null,
+     deliveryCharge:record.order.deliveryCharge===null?null:Number(record.order.deliveryCharge)
+    }
    })),
    payouts:payouts.map(p=>({
     id:p.id,
@@ -1566,6 +1739,7 @@ export class AppController {
     amount:Number(p.amount),
     currency:p.currency,
     status:p.status,
+    method:p.method,
     settlementReference:p.settlementReference,
     paidAt:p.paidAt,
     createdAt:p.createdAt
@@ -1624,6 +1798,20 @@ export class AppController {
  }
  @Get('admin/payouts') @Roles('ADMIN') async listAdminPayouts(@Query('status') status?:string,@Query('partnerId') partnerId?:string){
   return this.db.deliveryPayout.findMany({where:{...(status?{status}:{}),...(partnerId?{partnerId}:{})},orderBy:{createdAt:'desc'},take:100,include:{partner:{select:{id:true,name:true,phone:true}},_count:{select:{earnings:true,disputes:true}}}});
+ }
+ @Get('admin/payouts/summary') @Roles('ADMIN') async getAdminPayoutSummary(){
+  const pendingEarningsWhere:Prisma.DeliveryEarningWhereInput={status:'PENDING_MANUAL_SETTLEMENT',payoutId:null};
+  const [paidPayouts,activePayouts,pendingEarnings,pendingPartners]=await Promise.all([
+   this.db.deliveryPayout.aggregate({where:{status:'PAID'},_sum:{amount:true},_count:{_all:true}}),
+   this.db.deliveryPayout.aggregate({where:{status:{in:['PENDING','PROCESSING']}},_sum:{amount:true},_count:{_all:true}}),
+   this.db.deliveryEarning.aggregate({where:pendingEarningsWhere,_sum:{amount:true},_count:{_all:true}}),
+   this.db.deliveryEarning.groupBy({by:['partnerId'],where:pendingEarningsWhere,_count:{_all:true}})
+  ]);
+  return {
+   paid:{amount:Number(paidPayouts._sum.amount||0),count:paidPayouts._count._all},
+   inProgress:{amount:Number(activePayouts._sum.amount||0),count:activePayouts._count._all},
+   due:{amount:Number(pendingEarnings._sum.amount||0),count:pendingEarnings._count._all,partners:pendingPartners.length}
+  };
  }
  @Get('admin/earnings/pending') @Roles('ADMIN') async listPendingDeliveryEarnings(){
   const rows=await this.db.deliveryEarning.groupBy({
@@ -1692,16 +1880,19 @@ export class AppController {
  }
  @Post('admin/payouts/:id/settle') @Roles('ADMIN') async settlePayout(@Param('id') id:string,@Body() dto:SettlePayoutDto,@Req() req:any){
   const p=principal(req);
-  if(!dto.settlementReference?.trim())throw new BadRequestException('A settlement reference (transaction reference, bank UTR, etc.) is required to mark a payout as paid');
+  const method=dto.method||'BANK_TRANSFER';
+  const settlementReference=dto.settlementReference?.trim()||null;
+  if(method==='BANK_TRANSFER'&&(!settlementReference||settlementReference.length<3))throw new BadRequestException('A bank settlement reference (UTR) is required to mark a payout as paid');
   return this.db.$transaction(async tx=>{
    const payout=await tx.deliveryPayout.findUnique({where:{id}});
    if(!payout)throw new NotFoundException('Payout not found');
    if(payout.status==='PAID')throw new BadRequestException('This payout has already been settled and paid');
    const now=new Date();
-   const updated=await tx.deliveryPayout.update({where:{id},data:{status:'PAID',settlementReference:dto.settlementReference.trim(),paidAt:now,...(dto.notes?{notes:dto.notes.trim()}:{})}});
+   const updated=await tx.deliveryPayout.update({where:{id},data:{status:'PAID',method,settlementReference,paidAt:now,...(dto.notes?{notes:dto.notes.trim()}:{})}});
    await tx.deliveryEarning.updateMany({where:{payoutId:id},data:{status:'SETTLED',settledAt:now}});
-   await tx.auditLog.create({data:{actorId:p.sub,action:'PAYOUT_SETTLE',resourceType:'DeliveryPayout',resourceId:id,metadata:{settlementReference:dto.settlementReference.trim(),amount:Number(payout.amount)}}});
-   await tx.deliveryPartnerNotification.create({data:{partnerId:payout.partnerId,type:'PAYOUT_PAID',title:'Payout confirmed and settled',message:`Payout ${payout.payoutReference} for ₹${Number(payout.amount).toFixed(2)} has been paid (Ref: ${dto.settlementReference.trim()}).`,resourceType:'DeliveryPayout',resourceId:id}});
+   await tx.auditLog.create({data:{actorId:p.sub,action:'PAYOUT_SETTLE',resourceType:'DeliveryPayout',resourceId:id,metadata:{method,settlementReference,amount:Number(payout.amount)}}});
+   const paymentDetails=method==='CASH'?`in cash${settlementReference?` (Receipt: ${settlementReference})`:''}`:`by bank transfer (UTR: ${settlementReference})`;
+   await tx.deliveryPartnerNotification.create({data:{partnerId:payout.partnerId,type:'PAYOUT_PAID',title:'Payout confirmed and settled',message:`Payout ${payout.payoutReference} for ₹${Number(payout.amount).toFixed(2)} has been paid ${paymentDetails}.`,resourceType:'DeliveryPayout',resourceId:id}});
    return updated;
   });
  }
@@ -2478,6 +2669,10 @@ export class AppController {
   if(p.role==='PHARMACY')filters.push(pharmacyOrderScope(p.pharmacyId||'__none__'));
   if(p.role==='DELIVERY')filters.push({OR:[
    {deliveryAssignments:{some:{partnerId:p.deliveryPartnerId||'__none__',active:true}}},
+   {AND:[
+    {status:{in:['DELIVERED','FAILED_DELIVERY']}},
+    {deliveryAssignments:{some:{partnerId:p.deliveryPartnerId||'__none__',status:{in:['ACCEPTED','ARRIVED_AT_PHARMACY','PICKED_UP','DELIVERED']}}}}
+   ]},
    {status:{in:['READY','READY_FOR_PICKUP','WAITING_FOR_DELIVERY_PARTNER']},deliveryAssignments:{none:{active:true,status:'ACCEPTED'}}}
   ]});
   const searchWhere=buildOrderSearchWhere(q||'',p.role);
@@ -2548,11 +2743,11 @@ export class AppController {
    if(p.role==='CUSTOMER')return this.customerOrderView(visibleOrder);
    return visibleOrder;
   }
- @Get('orders/:id/tracking-route') @Roles('CUSTOMER') @Throttle({default:{limit:30,ttl:60000}})
+ @Get('orders/:id/tracking-route') @Roles('CUSTOMER','ADMIN') @Throttle({default:{limit:30,ttl:60000}})
  async getCustomerTrackingRoute(@Param('id') id:string,@Req() req:any){
    const p=principal(req);
    const order=await this.db.order.findFirst({
-    where:{id,customerId:p.customerId||'__none__'},
+    where:p.role==='ADMIN'?{id}:{id,customerId:p.customerId||'__none__'},
     select:{
      id:true,status:true,paymentStatus:true,
      address:{select:{line1:true,area:true,city:true,state:true,postalCode:true,latitude:true,longitude:true}},
@@ -3038,7 +3233,7 @@ export class AppController {
  }
 
  @Get('admin/financials') @Roles('ADMIN') async getAdminFinancials(){
-  const orders = await this.db.order.findMany({
+  const rawOrders = await this.db.order.findMany({
    where:{
     status:{notIn:['CANCELLED','CUSTOMER_REJECTED','ADMIN_REJECTED']}
    },
@@ -3059,12 +3254,19 @@ export class AppController {
     paymentStatus:true,
     paymentMethod:true,
     createdAt:true,
+    assignedPharmacyId:true,
+    assignedPharmacy:{select:{id:true,name:true}},
     customer:{select:{name:true,phone:true}},
-    pharmacyAssignments:{where:{active:true},include:{pharmacy:{select:{name:true}}}}
+    pharmacyAssignments:{where:{active:true},include:{pharmacy:{select:{id:true,name:true}}}}
    },
    orderBy:{createdAt:'desc'},
    take:200
   });
+
+  const orders = rawOrders.map((o)=>({
+   ...o,
+   pharmacy: o.assignedPharmacy || o.pharmacyAssignments?.[0]?.pharmacy || null
+  }));
 
   const summary = orders.reduce((acc,o)=>{
    const retail = Number(o.retailPrice || 0);
@@ -3102,7 +3304,482 @@ export class AppController {
   return {summary,orders};
  }
 
+ @Get('admin/financials/pharmacies') @Roles('ADMIN') async getAdminPharmacyFinancialDirectory(
+  @Query('search') searchRaw?:string,
+  @Query('status') statusRaw?:string
+ ){
+  const search = searchRaw?.trim().toLowerCase() || '';
+  const statusFilter = (statusRaw || 'ALL').toUpperCase();
+  const [pharmacies, orders, records, payouts] = await Promise.all([
+   this.db.pharmacy.findMany({
+    orderBy:{name:'asc'},
+    select:{id:true,name:true,area:true,city:true,phone:true,contactEmail:true,active:true}
+   }),
+   this.db.order.findMany({
+    where:{
+     status:{notIn:['CANCELLED','CUSTOMER_REJECTED','ADMIN_REJECTED']},
+     OR:[{assignedPharmacyId:{not:null}},{pharmacyAssignments:{some:{active:true}}}]
+    },
+    select:{
+     id:true,
+     status:true,
+     paymentStatus:true,
+     partnerPrice:true,
+     platformMargin:true,
+     pharmacySettlementAmount:true,
+     pharmacySettlementStatus:true,
+     assignedPharmacyId:true,
+     pharmacyAssignments:{where:{active:true},select:{pharmacyId:true}}
+    }
+   }),
+   this.db.pharmacySettlementRecord.findMany({
+    orderBy:{createdAt:'desc'},
+    select:{
+     createdAt:true,
+     order:{select:{assignedPharmacyId:true,pharmacyAssignments:{where:{active:true},select:{pharmacyId:true}}}}
+    }
+   }),
+   this.db.pharmacyPayout.findMany({
+    orderBy:{createdAt:'desc'},
+    select:{pharmacyId:true,amountPaid:true,createdAt:true}
+   })
+  ]);
+
+  const lastSettlementByPharmacy = new Map<string, Date>();
+  for(const rec of records){
+   const pid = rec.order.assignedPharmacyId || rec.order.pharmacyAssignments?.[0]?.pharmacyId;
+   if(pid && !lastSettlementByPharmacy.has(pid)){
+    lastSettlementByPharmacy.set(pid, rec.createdAt);
+   }
+  }
+  const payoutTotalByPharmacy = new Map<string, number>();
+  for(const p of payouts){
+   payoutTotalByPharmacy.set(p.pharmacyId, (payoutTotalByPharmacy.get(p.pharmacyId) || 0) + Number(p.amountPaid || 0));
+   const existing = lastSettlementByPharmacy.get(p.pharmacyId);
+   if(!existing || p.createdAt > existing){
+    lastSettlementByPharmacy.set(p.pharmacyId, p.createdAt);
+   }
+  }
+
+  const statsMap = new Map<string, {
+   ordersCount:number;
+   totalAmount:number;
+   settledAmount:number;
+   dueAmount:number;
+   pendingAmount:number;
+   platformMargin:number;
+   settledCount:number;
+   dueCount:number;
+   pendingCount:number;
+  }>();
+
+  for(const o of orders){
+   const pid = o.assignedPharmacyId || o.pharmacyAssignments?.[0]?.pharmacyId;
+   if(!pid) continue;
+   let st = statsMap.get(pid);
+   if(!st){
+    st = {ordersCount:0,totalAmount:0,settledAmount:0,dueAmount:0,pendingAmount:0,platformMargin:0,settledCount:0,dueCount:0,pendingCount:0};
+    statsMap.set(pid, st);
+   }
+   const settlement = Number(o.pharmacySettlementAmount ?? o.partnerPrice ?? 0);
+   const margin = Number(o.platformMargin || 0);
+   const isSettled = o.pharmacySettlementStatus === 'SETTLED';
+   const isDueNow = !isSettled && o.status === 'DELIVERED' && ['PAID','COD_PENDING'].includes(o.paymentStatus || '');
+   st.ordersCount += 1;
+   st.totalAmount += settlement;
+   st.platformMargin += margin;
+   if(isSettled){
+    st.settledAmount += settlement;
+    st.settledCount += 1;
+   } else {
+    st.pendingAmount += settlement;
+    st.pendingCount += 1;
+    if(isDueNow){
+     st.dueAmount += settlement;
+     st.dueCount += 1;
+    }
+   }
+  }
+
+  const allRows = pharmacies.map((p)=>{
+   const st = statsMap.get(p.id) || {ordersCount:0,totalAmount:0,settledAmount:0,dueAmount:0,pendingAmount:0,platformMargin:0,settledCount:0,dueCount:0,pendingCount:0};
+   const payoutPaid = payoutTotalByPharmacy.get(p.id) || 0;
+   const settledAmount = Number((st.settledAmount + payoutPaid).toFixed(2));
+   const dueAmount = Number(Math.max(0, st.dueAmount - payoutPaid).toFixed(2));
+   const pendingAmount = Number(Math.max(0, st.pendingAmount - payoutPaid).toFixed(2));
+   return {
+    ...p,
+    ...st,
+    settledAmount,
+    dueAmount,
+    pendingAmount,
+    lastSettlementAt: lastSettlementByPharmacy.get(p.id) || null
+   };
+  });
+
+  const summary = allRows.reduce((acc,row)=>{
+   acc.totalPharmacies += 1;
+   if(row.active) acc.activePharmacies += 1;
+   acc.totalAmount += row.totalAmount;
+   acc.settledAmount += row.settledAmount;
+   acc.dueAmount += row.dueAmount;
+   acc.pendingAmount += row.pendingAmount;
+   acc.platformMargin += row.platformMargin;
+   return acc;
+  },{totalPharmacies:0,activePharmacies:0,totalAmount:0,settledAmount:0,dueAmount:0,pendingAmount:0,platformMargin:0});
+
+  const filtered = allRows.filter((row)=>{
+   if(search){
+    const hay = `${row.name} ${row.area} ${row.city} ${row.phone}`.toLowerCase();
+    if(!hay.includes(search)) return false;
+   }
+   if(statusFilter === 'HAS_DUE' && row.dueAmount <= 0) return false;
+   if(statusFilter === 'HAS_PENDING' && row.pendingAmount <= 0) return false;
+   if(statusFilter === 'SETTLED' && (row.ordersCount === 0 || row.pendingAmount > 0)) return false;
+   if(statusFilter === 'ACTIVE' && !row.active) return false;
+   return true;
+  });
+
+  return {summary, pharmacies: filtered};
+ }
+
+ private async buildPharmacyFinancialStatement(
+  pharmacyId:string,
+  query:{status?:string;method?:string;from?:string;to?:string;search?:string}
+ ){
+  const pharmacy = await this.db.pharmacy.findUnique({
+   where:{id:pharmacyId},
+   select:{id:true,name:true,legalName:true,area:true,city:true,state:true,phone:true,contactEmail:true,active:true}
+  });
+  if(!pharmacy) throw new NotFoundException('Pharmacy not found');
+
+  const parseDate=(value:string|undefined,name:string)=>{
+   if(!value)return undefined;
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(value))throw new BadRequestException(`Invalid ${name} date`);
+   const parsed=new Date(`${value}T00:00:00.000Z`);
+   if(Number.isNaN(parsed.getTime())||parsed.toISOString().slice(0,10)!==value)throw new BadRequestException(`Invalid ${name} date`);
+   return parsed;
+  };
+  const fromDate = parseDate(query.from,'from');
+  const toDate = parseDate(query.to,'to');
+  if(fromDate && toDate && fromDate > toDate) throw new BadRequestException('Start date must be on or before end date');
+  const dateBounds:{gte?:Date;lt?:Date} = {};
+  if(fromDate) dateBounds.gte = fromDate;
+  if(toDate){
+   const exclusiveEnd = new Date(toDate);
+   exclusiveEnd.setUTCDate(exclusiveEnd.getUTCDate()+1);
+   dateBounds.lt = exclusiveEnd;
+  }
+  const hasDateBounds = Boolean(fromDate || toDate);
+
+  const statusFilter = (query.status || 'ALL').toUpperCase();
+  const methodFilter = (query.method || 'ALL').toUpperCase();
+  const search = query.search?.trim() || '';
+
+  const pharmacyScope:Prisma.OrderWhereInput = {
+   OR:[{assignedPharmacyId:pharmacyId},{pharmacyAssignments:{some:{active:true,pharmacyId}}}]
+  };
+
+  const orderWhere:Prisma.OrderWhereInput = {
+   AND:[
+    pharmacyScope,
+    {status:{notIn:['CANCELLED','CUSTOMER_REJECTED','ADMIN_REJECTED']}},
+    ...(hasDateBounds ? [{createdAt:dateBounds}] : []),
+    ...(statusFilter === 'SETTLED' ? [{pharmacySettlementStatus:'SETTLED'}] : []),
+    ...(statusFilter === 'PENDING' ? [{OR:[{pharmacySettlementStatus:{not:'SETTLED'}},{pharmacySettlementStatus:null}]}] : []),
+    ...(statusFilter === 'DUE' ? [{
+     status:OrderStatus.DELIVERED,
+     paymentStatus:{in:['PAID','COD_PENDING']},
+     OR:[{pharmacySettlementStatus:{not:'SETTLED'}},{pharmacySettlementStatus:null}]
+    }] : []),
+    ...(search ? [{OR:[
+     {id:{contains:search,mode:'insensitive' as const}},
+     {publicId:{contains:search,mode:'insensitive' as const}},
+     {customer:{is:{name:{contains:search,mode:'insensitive' as const}}}},
+     {customer:{is:{phone:{contains:search,mode:'insensitive' as const}}}}
+    ]}] : [])
+   ]
+  };
+
+  const historyWhere:Prisma.PharmacySettlementRecordWhereInput = {
+   AND:[
+    {order:pharmacyScope},
+    ...(hasDateBounds ? [{createdAt:dateBounds}] : []),
+    ...(methodFilter === 'BANK_TRANSFER' || methodFilter === 'CASH' ? [{method:methodFilter}] : []),
+    ...(search ? [{OR:[
+     {reference:{contains:search,mode:'insensitive' as const}},
+     {notes:{contains:search,mode:'insensitive' as const}},
+     {order:{is:{id:{contains:search,mode:'insensitive' as const}}}},
+     {order:{is:{publicId:{contains:search,mode:'insensitive' as const}}}},
+     {order:{is:{customer:{is:{name:{contains:search,mode:'insensitive' as const}}}}}}
+    ]}] : [])
+   ]
+  };
+
+  const payoutWhere:Prisma.PharmacyPayoutWhereInput = {
+   AND:[
+    {pharmacyId},
+    ...(hasDateBounds ? [{createdAt:dateBounds}] : []),
+    ...(methodFilter === 'BANK_TRANSFER' || methodFilter === 'CASH' ? [{method:methodFilter}] : []),
+    ...(search ? [{OR:[
+     {reference:{contains:search,mode:'insensitive' as const}},
+     {notes:{contains:search,mode:'insensitive' as const}},
+     {balanceReminderNote:{contains:search,mode:'insensitive' as const}}
+    ]}] : [])
+   ]
+  };
+
+  const [orders, orderSettlements, filteredPayouts, allPharmacyPayouts, allPharmacyOrders] = await Promise.all([
+   this.db.order.findMany({
+    where:orderWhere,
+    select:{
+     id:true,
+     publicId:true,
+     status:true,
+     retailPrice:true,
+     partnerDiscountPercent:true,
+     partnerPrice:true,
+     platformMargin:true,
+     deliveryCharge:true,
+     customerMedicinePrice:true,
+     finalTotal:true,
+     pharmacySettlementAmount:true,
+     pharmacySettlementStatus:true,
+     platformRevenue:true,
+     paymentStatus:true,
+     paymentMethod:true,
+     createdAt:true,
+     customer:{select:{name:true,phone:true}}
+    },
+    orderBy:{createdAt:'desc'},
+    take:1000
+   }),
+   this.db.pharmacySettlementRecord.findMany({
+    where:historyWhere,
+    orderBy:{createdAt:'desc'},
+    take:1000,
+    include:{order:{select:{id:true,publicId:true,customer:{select:{name:true}}}}}
+   }),
+   this.db.pharmacyPayout.findMany({
+    where:payoutWhere,
+    orderBy:{createdAt:'desc'},
+    take:1000
+   }),
+   this.db.pharmacyPayout.findMany({
+    where:{pharmacyId},
+    orderBy:{createdAt:'desc'}
+   }),
+   this.db.order.findMany({
+    where:{
+     AND:[pharmacyScope,{status:{notIn:['CANCELLED','CUSTOMER_REJECTED','ADMIN_REJECTED']}}]
+    },
+    select:{status:true,paymentStatus:true,partnerPrice:true,pharmacySettlementAmount:true,pharmacySettlementStatus:true}
+   })
+  ]);
+
+  const rawSummary = orders.reduce((acc,o)=>{
+   const partner = Number(o.partnerPrice || 0);
+   const margin = Number(o.platformMargin || 0);
+   const delivery = Number(o.deliveryCharge || 0);
+   const total = Number(o.finalTotal || 0);
+   const settlement = Number(o.pharmacySettlementAmount ?? partner);
+   const isSettled = o.pharmacySettlementStatus === 'SETTLED';
+   const isDueNow = !isSettled && o.status === 'DELIVERED' && ['PAID','COD_PENDING'].includes(o.paymentStatus || '');
+   acc.totalOrders += 1;
+   acc.totalAmount += settlement;
+   acc.platformMargin += margin;
+   acc.totalDeliveryCharges += delivery;
+   acc.totalCustomerRevenue += total;
+   if(isSettled){
+    acc.settledAmount += settlement;
+    acc.settledCount += 1;
+   } else {
+    acc.pendingAmount += settlement;
+    acc.pendingCount += 1;
+    if(isDueNow){
+     acc.dueAmount += settlement;
+     acc.dueCount += 1;
+    }
+   }
+   return acc;
+  },{
+   totalOrders:0,totalAmount:0,settledAmount:0,dueAmount:0,pendingAmount:0,
+   platformMargin:0,totalDeliveryCharges:0,totalCustomerRevenue:0,settledCount:0,dueCount:0,pendingCount:0
+  });
+
+  // Account for pharmacy-level payouts recorded via the Settlement modal
+  const payoutPaidFiltered = filteredPayouts.reduce((sum,p)=>sum+Number(p.amountPaid||0),0);
+  const totalPayoutPaidAll = allPharmacyPayouts.reduce((sum,p)=>sum+Number(p.amountPaid||0),0);
+  const overallDeliveredUnsettled = allPharmacyOrders.reduce((sum,o)=>{
+   const isSettled = o.pharmacySettlementStatus === 'SETTLED';
+   const isDueNow = !isSettled && o.status === 'DELIVERED' && ['PAID','COD_PENDING'].includes(o.paymentStatus || '');
+   return isDueNow ? sum + Number(o.pharmacySettlementAmount ?? o.partnerPrice ?? 0) : sum;
+  },0);
+  const currentBalanceDue = Number(Math.max(0, overallDeliveredUnsettled - totalPayoutPaidAll).toFixed(2));
+
+  const summary = {
+   ...rawSummary,
+   settledAmount: Number((rawSummary.settledAmount + payoutPaidFiltered).toFixed(2)),
+   dueAmount: Number(Math.max(0, rawSummary.dueAmount - payoutPaidFiltered).toFixed(2)),
+   pendingAmount: Number(Math.max(0, rawSummary.pendingAmount - payoutPaidFiltered).toFixed(2)),
+   currentBalanceDue
+  };
+
+  const latestWithReminder = allPharmacyPayouts.find((p)=>p.balanceReminderAt && Number(p.balanceRemaining) > 0);
+  const activeReminder = (currentBalanceDue > 0 && latestWithReminder) ? {
+   payoutId: latestWithReminder.id,
+   balanceRemaining: currentBalanceDue,
+   balanceReminderAt: latestWithReminder.balanceReminderAt,
+   balanceReminderNote: latestWithReminder.balanceReminderNote,
+   lastPaidAt: latestWithReminder.createdAt,
+   lastAmountPaid: Number(latestWithReminder.amountPaid)
+  } : null;
+
+  const settlementHistory = [
+   ...filteredPayouts.map((p)=>({
+    id: `payout:${p.id}`,
+    kind: 'PHARMACY_PAYOUT' as const,
+    amount: Number(p.amountPaid),
+    totalDueSnapshot: Number(p.totalDueSnapshot),
+    balanceRemaining: Number(p.balanceRemaining),
+    method: p.method,
+    reference: p.reference,
+    notes: p.notes,
+    balanceReminderAt: p.balanceReminderAt,
+    balanceReminderNote: p.balanceReminderNote,
+    createdAt: p.createdAt,
+    order: null
+   })),
+   ...orderSettlements.map((r)=>({
+    id: r.id,
+    kind: 'ORDER_SETTLEMENT' as const,
+    amount: Number(r.amount),
+    totalDueSnapshot: null,
+    balanceRemaining: null,
+    method: r.method,
+    reference: r.reference,
+    notes: r.notes,
+    balanceReminderAt: null,
+    balanceReminderNote: null,
+    createdAt: r.createdAt,
+    order: r.order
+   }))
+  ].sort((a,b)=>new Date(b.createdAt).getTime()-new Date(a.createdAt).getTime());
+
+  return {pharmacy, summary, activeReminder, orders, settlementHistory};
+ }
+
+ @Get('admin/financials/pharmacies/:pharmacyId') @Roles('ADMIN') async getAdminPharmacyFinancialDetails(
+  @Param('pharmacyId') pharmacyId:string,
+  @Query('status') status?:string,
+  @Query('method') method?:string,
+  @Query('from') from?:string,
+  @Query('to') to?:string,
+  @Query('search') search?:string
+ ){
+  return this.buildPharmacyFinancialStatement(pharmacyId,{status,method,from,to,search});
+ }
+
+ @Post('admin/financials/pharmacies/:pharmacyId/settlements') @Roles('ADMIN') async recordAdminPharmacyPayout(
+  @Param('pharmacyId') pharmacyId:string,
+  @Body() dto:RecordPharmacyPayoutDto,
+  @Req() req:any
+ ){
+  const method = dto.method || 'BANK_TRANSFER';
+  const reference = dto.settlementReference?.trim() || null;
+  if(method !== 'CASH' && (!reference || reference.length < 3)){
+   throw new BadRequestException('Enter the bank transfer reference.');
+  }
+  const amountPaid = Number(dto.amountPaid);
+  if(!Number.isFinite(amountPaid) || amountPaid <= 0){
+   throw new BadRequestException('Enter a settlement payment amount greater than zero.');
+  }
+  const reminderDate = dto.balanceReminderAt ? new Date(dto.balanceReminderAt) : null;
+  if(reminderDate && Number.isNaN(reminderDate.getTime())){
+   throw new BadRequestException('Invalid balance reminder date.');
+  }
+
+  return this.db.$transaction(async(tx)=>{
+   const pharmacy = await tx.pharmacy.findUnique({where:{id:pharmacyId},select:{id:true,name:true}});
+   if(!pharmacy) throw new NotFoundException('Pharmacy not found');
+
+   const [orders, payouts] = await Promise.all([
+    tx.order.findMany({
+     where:{
+      AND:[
+       {OR:[{assignedPharmacyId:pharmacyId},{pharmacyAssignments:{some:{active:true,pharmacyId}}}]},
+       {status:OrderStatus.DELIVERED},
+       {paymentStatus:{in:['PAID','COD_PENDING']}},
+       {OR:[{pharmacySettlementStatus:{not:'SETTLED'}},{pharmacySettlementStatus:null}]}
+      ]
+     },
+     select:{partnerPrice:true,pharmacySettlementAmount:true}
+    }),
+    tx.pharmacyPayout.findMany({where:{pharmacyId},select:{amountPaid:true}})
+   ]);
+
+   const deliveredUnsettled = orders.reduce((s,o)=>s+Number(o.pharmacySettlementAmount??o.partnerPrice??0),0);
+   const alreadyPaidViaPayouts = payouts.reduce((s,p)=>s+Number(p.amountPaid||0),0);
+   const totalDue = Number(Math.max(0, deliveredUnsettled - alreadyPaidViaPayouts).toFixed(2));
+   const balanceRemaining = Number(Math.max(0, totalDue - amountPaid).toFixed(2));
+
+   const payout = await tx.pharmacyPayout.create({
+    data:{
+     pharmacyId,
+     totalDueSnapshot: new Prisma.Decimal(totalDue),
+     amountPaid: new Prisma.Decimal(amountPaid.toFixed(2)),
+     balanceRemaining: new Prisma.Decimal(balanceRemaining),
+     method,
+     reference,
+     notes: dto.notes?.trim() || null,
+     balanceReminderAt: balanceRemaining > 0 ? reminderDate : null,
+     balanceReminderNote: balanceRemaining > 0 ? (dto.balanceReminderNote?.trim() || null) : null,
+     actorId: principal(req).sub
+    }
+   });
+
+   await tx.auditLog.create({
+    data:{
+     actorId: principal(req).sub,
+     action: 'PHARMACY_PAYOUT_RECORDED',
+     resourceType: 'Pharmacy',
+     resourceId: pharmacyId,
+     metadata:{payoutId:payout.id,totalDue,amountPaid,balanceRemaining,method,reference,balanceReminderAt:payout.balanceReminderAt}
+    }
+   });
+
+   const methodLabel = method === 'CASH' ? 'cash' : 'bank transfer';
+   const reminderText = payout.balanceReminderAt
+    ? ` Balance of ₹${balanceRemaining.toFixed(2)} reminder set for ${payout.balanceReminderAt.toLocaleDateString()}.`
+    : (balanceRemaining > 0 ? ` Remaining balance: ₹${balanceRemaining.toFixed(2)}.` : '');
+   await this.notifyPharmacy(tx, pharmacyId, {
+    type: 'PHARMACY_PAYMENT_SETTLED',
+    title: 'Pharmacy settlement recorded',
+    message: `MediGo admin recorded a ${methodLabel} payment of ₹${amountPaid.toFixed(2)} against total due ₹${totalDue.toFixed(2)}.${reference ? ` Ref: ${reference}.` : ''}${reminderText}`
+   });
+
+   return payout;
+  });
+ }
+
+ @Get('pharmacy/financials') @Roles('PHARMACY') async getPharmacyFinancials(
+  @Req() req:any,
+  @Query('status') status?:string,
+  @Query('method') method?:string,
+  @Query('from') from?:string,
+  @Query('to') to?:string,
+  @Query('search') search?:string
+ ){
+  const p = principal(req);
+  if(!p.pharmacyId) throw new NotFoundException('Pharmacy profile not found');
+  return this.buildPharmacyFinancialStatement(p.pharmacyId,{status,method,from,to,search});
+ }
+
  @Post('admin/orders/:id/settle-pharmacy') @Roles('ADMIN') async settlePharmacy(@Param('id') id:string,@Body() dto:SettlePharmacyDto,@Req() req:any){
+  const method=dto.method||'BANK_TRANSFER';
+  if(!['BANK_TRANSFER','CASH'].includes(method))throw new BadRequestException('Choose a supported pharmacy payment method.');
+  const reference=dto.settlementReference?.trim()||null;
+  if(method!=='CASH'&&(!reference||reference.length<3))throw new BadRequestException('Enter the bank transfer reference.');
   return this.db.$transaction(async(tx)=>{
    const order=await tx.order.findUnique({
     where:{id},
@@ -3121,15 +3798,16 @@ export class AppController {
     data:{pharmacySettlementStatus:'SETTLED'}
    });
    const record=await tx.pharmacySettlementRecord.create({data:{
-    orderId:id,amount:new Prisma.Decimal(settlementAmount),reference:dto.settlementReference.trim(),
+    orderId:id,amount:new Prisma.Decimal(settlementAmount),method,reference,
     notes:dto.notes?.trim()||null,actorId:principal(req).sub
    }});
-   await tx.auditLog.create({data:{actorId:principal(req).sub,action:'PHARMACY_SETTLEMENT',resourceType:'Order',resourceId:id,metadata:{amount:settlementAmount,reference:dto.settlementReference.trim(),notes:dto.notes?.trim()||null}}});
+   await tx.auditLog.create({data:{actorId:principal(req).sub,action:'PHARMACY_SETTLEMENT',resourceType:'Order',resourceId:id,metadata:{amount:settlementAmount,method,reference,notes:dto.notes?.trim()||null}}});
+   const methodLabel=method==='CASH'?'cash':'bank transfer';
    await this.notifyPharmacy(tx,pharmacyId,{
     orderId:id,
     type:'PHARMACY_PAYMENT_SETTLED',
     title:'Pharmacy payment marked as settled',
-    message:`Payment of ₹${settlementAmount.toFixed(2)} for order ${order.publicId} has been marked as settled by MediGo admin. Reference: ${dto.settlementReference.trim()}.`
+    message:`Payment of ₹${settlementAmount.toFixed(2)} for order ${order.publicId} has been recorded by MediGo admin via ${methodLabel}.${reference?` Reference: ${reference}.`:''}`
    });
    return {settled:true,order:updated,record};
   });
@@ -4248,7 +4926,34 @@ export class AppController {
   ]);
   return {prescriptionRequests,pharmacyQuotations,deliveryAssignments};
  }
- @Get('admin/metrics') @Roles('ADMIN') async metrics(@Query('from') from?:string,@Query('to') to?:string){const now=new Date(),indiaNow=new Date(now.getTime()+330*60_000),today=new Date(indiaNow);today.setUTCHours(0,0,0,0);const fallbackFrom=new Date(today);fallbackFrom.setUTCDate(fallbackFrom.getUTCDate()-29);const fromDate=from?new Date(`${from}T00:00:00+05:30`):new Date(fallbackFrom.getTime()-330*60_000),toDate=to?new Date(`${to}T23:59:59.999+05:30`):now;if(Number.isNaN(fromDate.getTime())||Number.isNaN(toDate.getTime())||fromDate>toDate)throw new BadRequestException('Invalid date range');const range={createdAt:{gte:fromDate,lte:toDate}},[total,awaiting,inDelivery,delivered,statusCounts,daily]=await Promise.all([this.db.order.count({where:range}),this.db.order.count({where:{...range,status:{in:['NEW','NEEDS_DETAILS','ASSIGNED','REVIEWING','ESTIMATED','PRESCRIPTION_SUBMITTED','ADMIN_REVIEW','PHARMACY_ASSIGNED','AWAITING_PHARMACY_QUOTATION','QUOTATION_RECEIVED','ADMIN_APPROVED_QUOTATION','AWAITING_CUSTOMER_APPROVAL']}}}),this.db.order.count({where:{...range,status:{in:['IN_DELIVERY','PICKED_UP','OUT_FOR_DELIVERY']}}}),this.db.order.count({where:{...range,status:'DELIVERED'}}),this.db.order.groupBy({by:['status'],where:range,_count:{_all:true}}),this.db.$queryRaw<Array<{day:string;count:number}>>`SELECT TO_CHAR(DATE("createdAt"), 'YYYY-MM-DD') AS day, COUNT(*)::int AS count FROM "Order" WHERE "createdAt" >= ${fromDate} AND "createdAt" <= ${toDate} GROUP BY DATE("createdAt") ORDER BY DATE("createdAt")`]);return {ordersToday:await this.db.order.count({where:{createdAt:{gte:new Date(today.getTime()-330*60_000),lte:now}}}),total,awaiting,inDelivery,delivered,statusCounts:statusCounts.map(x=>({status:x.status,count:x._count._all})),daily}}
+
+ @Get('admin/metrics') @Roles('ADMIN') async metrics(@Query('from') from?:string,@Query('to') to?:string){
+  const now=new Date(),indiaNow=new Date(now.getTime()+330*60_000),today=new Date(indiaNow);today.setUTCHours(0,0,0,0);const fallbackFrom=new Date(today);fallbackFrom.setUTCDate(fallbackFrom.getUTCDate()-29);
+  const fromDate=from?new Date(`${from}T00:00:00+05:30`):new Date(fallbackFrom.getTime()-330*60_000),toDate=to?new Date(`${to}T23:59:59.999+05:30`):now;
+  if(Number.isNaN(fromDate.getTime())||Number.isNaN(toDate.getTime())||fromDate>toDate)throw new BadRequestException('Invalid date range');
+  const range={createdAt:{gte:fromDate,lte:toDate}};
+  const [total,awaiting,inDelivery,delivered,statusCounts,daily]=await Promise.all([
+   this.db.order.count({where:range}),
+   this.db.order.count({where:{...range,status:{in:['NEW','NEEDS_DETAILS','ASSIGNED','REVIEWING','ESTIMATED','PRESCRIPTION_SUBMITTED','ADMIN_REVIEW','PHARMACY_ASSIGNED','AWAITING_PHARMACY_QUOTATION','QUOTATION_RECEIVED','ADMIN_APPROVED_QUOTATION','AWAITING_CUSTOMER_APPROVAL']}}}),
+   this.db.order.count({where:{...range,status:{in:['IN_DELIVERY','PICKED_UP','OUT_FOR_DELIVERY']}}}),
+   this.db.order.count({where:{...range,status:'DELIVERED'}}),
+   this.db.order.groupBy({by:['status'],where:range,_count:{_all:true}}),
+   this.db.$queryRaw<Array<{day:string;count:number}>>`SELECT TO_CHAR(DATE("createdAt"), 'YYYY-MM-DD') AS day, COUNT(*)::int AS count FROM "Order" WHERE "createdAt" >= ${fromDate} AND "createdAt" <= ${toDate} GROUP BY DATE("createdAt") ORDER BY DATE("createdAt")`
+  ]);
+  return {ordersToday:await this.db.order.count({where:{createdAt:{gte:new Date(today.getTime()-330*60_000),lte:now}}}),total,awaiting,inDelivery,delivered,statusCounts:statusCounts.map(x=>({status:x.status,count:x._count._all})),daily};
+ }
+ @Get('admin/top-medicines') @Roles('ADMIN') async adminTopMedicines(@Query('from') from?:string,@Query('to') to?:string,@Query('area') area?:string|string[]){
+  const now=new Date(),indiaNow=new Date(now.getTime()+330*60_000),today=new Date(indiaNow);today.setUTCHours(0,0,0,0);const fallbackFrom=new Date(today);fallbackFrom.setUTCDate(fallbackFrom.getUTCDate()-29);
+  const fromDate=from?new Date(`${from}T00:00:00+05:30`):new Date(fallbackFrom.getTime()-330*60_000),toDate=to?new Date(`${to}T23:59:59.999+05:30`):now;
+  if(Number.isNaN(fromDate.getTime())||Number.isNaN(toDate.getTime())||fromDate>toDate)throw new BadRequestException('Invalid date range');
+  const selectedAreaIds=(Array.isArray(area)?area:[area]).filter((id):id is string=>Boolean(id?.trim())).map(id=>id.trim());
+  const selectedAreas=selectedAreaIds.length?await this.db.serviceArea.findMany({where:{id:{in:selectedAreaIds}},select:{postalCode:true}}):[];
+  const postalCodes=[...new Set(selectedAreas.map(item=>item.postalCode))];
+  const orders=await this.db.order.findMany({where:{status:'DELIVERED',createdAt:{gte:fromDate,lte:toDate},...(selectedAreaIds.length?{address:{is:{postalCode:{in:postalCodes}}}}:{})},select:{items:{select:{description:true,quantity:true}}}});
+  const totals=new Map<string,{name:string;units:number;orders:number}>();
+  for(const order of orders)for(const item of order.items){const name=item.description.trim();if(!name)continue;const row=totals.get(name.toLocaleLowerCase())||{name,units:0,orders:0};row.units+=item.quantity;row.orders++;totals.set(name.toLocaleLowerCase(),row)}
+  return [...totals.values()].sort((a,b)=>b.units-a.units||a.name.localeCompare(b.name));
+ }
  @Post('admin/orders/:id/assign-delivery') @Roles('ADMIN') async assignDeliveryPartner(@Param('id') id:string,@Body() dto:AssignDeliveryDto,@Req() req:any){
   const assignment=await this.db.$transaction(async tx=>{
    await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${id} FOR UPDATE`;
@@ -4641,7 +5346,53 @@ export class AppController {
      return updated;
    });
  }
- @Get('admin/audit') @Roles('ADMIN') audit(){return this.db.auditLog.findMany({take:100,orderBy:{createdAt:'desc'}})}
+ @Get('admin/audit') @Roles('ADMIN') async audit(
+  @Query('search') searchValue?:string,
+  @Query('from') from?:string,
+  @Query('to') to?:string,
+  @Query('page') pageValue?:string,
+  @Query('limit') limitValue?:string
+ ){
+  const search=searchValue?.trim()||'';
+  if(search.length>120)throw new BadRequestException('Audit search must be 120 characters or fewer');
+  const parsePositiveInteger=(value:string|undefined,fallback:number,name:string,max:number)=>{
+   if(value===undefined||value==='')return fallback;
+   if(!/^\d+$/.test(value))throw new BadRequestException(`Invalid audit ${name}`);
+   const parsed=Number(value);
+   if(!Number.isSafeInteger(parsed)||parsed<1||parsed>max)throw new BadRequestException(`Invalid audit ${name}`);
+   return parsed;
+  };
+  const page=parsePositiveInteger(pageValue,1,'page',100000);
+  const limit=parsePositiveInteger(limitValue,100,'limit',100);
+  const parseDate=(value:string|undefined,name:string)=>{
+   if(!value)return undefined;
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(value))throw new BadRequestException(`Invalid audit ${name} date`);
+   const parsed=new Date(`${value}T00:00:00.000Z`);
+   if(Number.isNaN(parsed.getTime())||parsed.toISOString().slice(0,10)!==value)throw new BadRequestException(`Invalid audit ${name} date`);
+   return parsed;
+  };
+  const fromDate=parseDate(from,'from');
+  const toDate=parseDate(to,'to');
+  if(fromDate&&toDate&&fromDate>toDate)throw new BadRequestException('Audit start date must be on or before end date');
+  const where:Prisma.AuditLogWhereInput={};
+  if(search)where.OR=[
+   {action:{contains:search,mode:'insensitive'}},
+   {resourceType:{contains:search,mode:'insensitive'}},
+   {resourceId:{contains:search,mode:'insensitive'}},
+   {actorId:{contains:search,mode:'insensitive'}}
+  ];
+  if(fromDate||toDate){
+   const createdAt:{gte?:Date;lt?:Date}={};
+   if(fromDate)createdAt.gte=fromDate;
+   if(toDate){const exclusiveEnd=new Date(toDate);exclusiveEnd.setUTCDate(exclusiveEnd.getUTCDate()+1);createdAt.lt=exclusiveEnd;}
+   where.createdAt=createdAt;
+  }
+  const [data,total]=await Promise.all([
+   this.db.auditLog.findMany({where,skip:(page-1)*limit,take:limit,orderBy:{createdAt:'desc'}}),
+   this.db.auditLog.count({where})
+  ]);
+  return {data,total,page,pageSize:limit};
+ }
  @Public() @Get('tracking/:token') async tracking(@Param('token') token:string){
   const tokenHash=createHash('sha256').update(token).digest('hex');
   const t=await this.db.trackingToken.findUnique({where:{tokenHash},include:{order:{select:{publicId:true,status:true,paymentStatus:true,statusHistory:{select:{toStatus:true,createdAt:true},orderBy:{createdAt:'desc'},take:8}}}}});

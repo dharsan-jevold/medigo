@@ -2,6 +2,16 @@ import { Component, ErrorInfo, ReactNode, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import DashboardApp from './pages/DashboardApp';
 
+const adminBasePath = import.meta.env.BASE_URL.replace(/\/+$/, '');
+const currentPath = window.location.pathname.replace(/\/+$/, '');
+if (window.location.hash && currentPath === adminBasePath) {
+  const [legacyPage = 'dashboard', legacyQuery = ''] = window.location.hash.slice(1).split('?');
+  const page = legacyPage === 'overview' ? 'dashboard' : legacyPage || 'dashboard';
+  window.history.replaceState(window.history.state, '', `${adminBasePath}/${page}${legacyQuery ? `?${legacyQuery}` : ''}`);
+} else if (window.location.hash && currentPath.startsWith(`${adminBasePath}/`)) {
+  window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`);
+}
+
 class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean; error: Error | null }> {
   constructor(props: { children: ReactNode }) {
     super(props);
@@ -28,8 +38,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boole
           <div style={{ display: 'flex', gap: 12, marginTop: 20 }}>
             <button
               onClick={() => {
-                window.location.hash = '#dashboard';
-                window.location.reload();
+                window.location.assign(`${import.meta.env.BASE_URL}dashboard`);
               }}
               style={{ padding: '9px 18px', background: '#0284c7', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 600, fontSize: 13.5 }}
             >

@@ -9,6 +9,92 @@ import {
 } from './app.controller';
 import { createHash } from 'crypto';
 import * as bcrypt from 'bcrypt';
+describe('admin audit filters',()=>{
+ it('searches audit fields and paginates within an inclusive date range',async()=>{
+  const db:any={auditLog:{
+   findMany:jest.fn().mockResolvedValue([{id:'audit-1'}]),
+   count:jest.fn().mockResolvedValue(1)
+  }};
+  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+  const result=await controller.audit(' delivery ','2026-11-17','2026-11-18','2','25');
+  const where={
+   OR:[
+    {action:{contains:'delivery',mode:'insensitive'}},
+    {resourceType:{contains:'delivery',mode:'insensitive'}},
+    {resourceId:{contains:'delivery',mode:'insensitive'}},
+    {actorId:{contains:'delivery',mode:'insensitive'}}
+   ],
+   createdAt:{gte:new Date('2026-11-17T00:00:00.000Z'),lt:new Date('2026-11-19T00:00:00.000Z')}
+  };
+  expect(db.auditLog.findMany).toHaveBeenCalledWith({where,skip:25,take:25,orderBy:{createdAt:'desc'}});
+  expect(db.auditLog.count).toHaveBeenCalledWith({where});
+  expect(result).toEqual({data:[{id:'audit-1'}],total:1,page:2,pageSize:25});
+ });
+ it('rejects reversed audit dates before querying',async()=>{
+  const db:any={auditLog:{findMany:jest.fn(),count:jest.fn()}};
+  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+  await expect(controller.audit('', '2026-11-19','2026-11-18')).rejects.toThrow('Audit start date must be on or before end date');
+  expect(db.auditLog.findMany).not.toHaveBeenCalled();
+ });
+});
+describe('admin financial transaction ledger',()=>{
+ it('normalizes all transaction sources and applies search and date filters',async()=>{
+  const paymentDate=new Date('2026-03-03T12:00:00.000Z');
+  const db:any={
+   order:{
+    findMany:jest.fn()
+     .mockResolvedValueOnce([{id:'order-1',publicId:'MG-1',paymentStatus:'PAID',paymentMethod:'CARD',paymentRef:'PAY-1',finalTotal:120,currency:'INR',updatedAt:paymentDate,customer:{name:'Mina',phone:'9000000000'}}])
+     .mockResolvedValueOnce([{id:'order-4',publicId:'MG-4',refundStatus:'REFUNDED',refundAmount:20,refundReference:'REF-4',currency:'INR',updatedAt:paymentDate,customer:{name:'Mina',phone:'9000000000'}}]),
+    count:jest.fn().mockResolvedValueOnce(1).mockResolvedValueOnce(1),
+    aggregate:jest.fn()
+     .mockResolvedValueOnce({_count:{_all:1},_sum:{finalTotal:120}})
+     .mockResolvedValueOnce({_count:{_all:1},_sum:{refundAmount:20}})
+   },
+   pharmacySettlementRecord:{
+    findMany:jest.fn().mockResolvedValue([{id:'settlement-1',amount:80,reference:'BANK-1',createdAt:paymentDate,order:{id:'order-2',publicId:'MG-2',currency:'INR',customer:{name:'Mina',phone:'9000000000'},pharmacyAssignments:[{pharmacy:{name:'Care Pharmacy'}}]}}]),
+    count:jest.fn().mockResolvedValue(1),
+    aggregate:jest.fn().mockResolvedValue({_count:{_all:1},_sum:{amount:80}})
+   },
+   deliveryPayout:{
+    findMany:jest.fn().mockResolvedValue([{id:'payout-1',payoutReference:'PAY-OUT-1',amount:40,currency:'INR',status:'PAID',settlementReference:'UTR-1',failureReason:null,updatedAt:paymentDate,partner:{name:'Ravi',phone:'9111111111'}}]),
+    count:jest.fn().mockResolvedValue(1),
+    aggregate:jest.fn().mockResolvedValue({_count:{_all:1},_sum:{amount:40}})
+   }
+  };
+  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+  const result=await controller.adminTransactions('ALL','','MG','2026-03-01','2026-03-03');
+
+  expect(result.total).toBe(4);
+  expect(result.data).toEqual(expect.arrayContaining([
+   expect.objectContaining({type:'CUSTOMER_PAYMENT',partyName:'Mina',orderPublicId:'MG-1',status:'PAID',amount:120,reference:'PAY-1',method:'CARD'}),
+   expect.objectContaining({type:'PHARMACY_SETTLEMENT',partyName:'Care Pharmacy',orderPublicId:'MG-2',status:'PAID',amount:80}),
+   expect.objectContaining({type:'DELIVERY_PAYOUT',partyName:'Ravi',payoutReference:'PAY-OUT-1',status:'PAID',amount:40}),
+   expect.objectContaining({type:'REFUND',partyName:'Mina',orderPublicId:'MG-4',status:'REFUNDED',amount:20})
+  ]));
+  expect(result.summary).toEqual({
+   customer:{count:1,amount:120},
+   pharmacy:{count:1,amount:80},
+   deliveryPartner:{count:1,amount:40},
+   refunds:{count:1,amount:20}
+  });
+  expect(db.order.findMany).toHaveBeenNthCalledWith(1,expect.objectContaining({
+   where:expect.objectContaining({
+    paymentStatus:{notIn:['PENDING']},
+    updatedAt:{gte:new Date('2026-03-01T00:00:00.000Z'),lt:new Date('2026-03-04T00:00:00.000Z')},
+    OR:expect.arrayContaining([{publicId:{contains:'MG',mode:'insensitive'}}])
+   })
+  }));
+  expect(db.pharmacySettlementRecord.findMany).toHaveBeenCalledWith(expect.objectContaining({
+   where:expect.objectContaining({createdAt:{gte:new Date('2026-03-01T00:00:00.000Z'),lt:new Date('2026-03-04T00:00:00.000Z')}})
+  }));
+ });
+ it('rejects invalid date ranges before querying transaction sources',async()=>{
+  const db:any={};
+  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+  await expect(controller.adminTransactions('ALL','','','2026-03-04','2026-03-03')).rejects.toThrow('Transaction start date must be on or before end date');
+  await expect(controller.adminTransactions('UNKNOWN')).rejects.toThrow('Invalid financial transaction type');
+ });
+});
 describe('order transition rules',()=>{
  it('allows only the estimate approval path to preparation',()=>{expect(transitions.ESTIMATED).toContain('APPROVED');expect(transitions.ESTIMATED).not.toContain('PREPARING');expect(transitions.APPROVED).toContain('PREPARING')});
  it('makes terminal order states non-transitionable',()=>{expect(transitions.DELIVERED).toHaveLength(0);expect(transitions.CANCELLED).toHaveLength(0);expect(transitions.UNAVAILABLE).toHaveLength(0)});
@@ -154,6 +240,47 @@ describe('customer tracking route',()=>{
     path:expect.arrayContaining([{latitude:38.5,longitude:-120.2}])
    });
    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  }finally{
+   fetchSpy.mockRestore();
+   if(previousKey===undefined)delete process.env.GOOGLE_MAPS_SERVER_API_KEY;
+   else process.env.GOOGLE_MAPS_SERVER_API_KEY=previousKey;
+  }
+ });
+
+ it('allows admins to request a road route for an order',async()=>{
+  const previousKey=process.env.GOOGLE_MAPS_SERVER_API_KEY;
+  process.env.GOOGLE_MAPS_SERVER_API_KEY='test-maps-key';
+  const fetchSpy=jest.spyOn(global,'fetch').mockResolvedValue({
+   ok:true,
+   json:async()=>({
+    status:'OK',
+    routes:[{
+     overview_polyline:{points:'_p~iF~ps|U_ulLnnqC_mqNvxq`@'},
+     legs:[{distance:{value:1600},duration:{value:600}}]
+    }]
+   })
+  } as Response);
+  const db:any={order:{findFirst:jest.fn().mockResolvedValue({
+   id:'order-1',status:'IN_DELIVERY',paymentStatus:'PAID',
+   address:{latitude:13.05,longitude:80.25},
+   pharmacyAssignments:[],
+   deliveryAssignments:[{locations:[{
+    latitude:13,longitude:80,recordedAt:new Date('2026-03-20T10:00:00.000Z')
+   }]}]
+  })}};
+  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+
+  try{
+   await expect(controller.getCustomerTrackingRoute('order-1',{
+    user:{role:'ADMIN',sub:'admin-1'}
+   })).resolves.toMatchObject({
+    origin:{latitude:13,longitude:80},
+    destination:{latitude:13.05,longitude:80.25},
+    path:expect.any(Array)
+   });
+   expect(db.order.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+    where:{id:'order-1'}
+   }));
   }finally{
    fetchSpy.mockRestore();
    if(previousKey===undefined)delete process.env.GOOGLE_MAPS_SERVER_API_KEY;
@@ -465,7 +592,7 @@ describe('pharmacy settlement notifications',()=>{
    record:{id:'settlement-1'}
   });
   expect(tx.pharmacySettlementRecord.create).toHaveBeenCalledWith({data:expect.objectContaining({
-   orderId:'order-1',amount:expect.anything(),reference:'UTR-123',actorId:'admin-1'
+   orderId:'order-1',amount:expect.anything(),method:'BANK_TRANSFER',reference:'UTR-123',actorId:'admin-1'
   })});
   expect(tx.pharmacyNotification.create).toHaveBeenCalledWith({data:{
    pharmacyId:'pharmacy-1',
@@ -473,9 +600,36 @@ describe('pharmacy settlement notifications',()=>{
    resourceId:'order-1',
    type:'PHARMACY_PAYMENT_SETTLED',
    title:'Pharmacy payment marked as settled',
-   message:'Payment of ₹450.00 for order MG-001 has been marked as settled by MediGo admin. Reference: UTR-123.'
+   message:'Payment of ₹450.00 for order MG-001 has been recorded by MediGo admin via bank transfer. Reference: UTR-123.'
   }});
   expect(tx.auditLog.create).toHaveBeenCalled();
+ });
+ it('records cash settlements without requiring a transfer reference',async()=>{
+  const order={
+   id:'order-1',publicId:'MG-001',status:'DELIVERED',assignedPharmacyId:'pharmacy-1',
+   pharmacySettlementAmount:450,partnerPrice:450,paymentStatus:'PAID',pharmacySettlementStatus:'PENDING',pharmacyAssignments:[]
+  };
+  const tx:any={
+   order:{findUnique:jest.fn().mockResolvedValue(order),update:jest.fn().mockResolvedValue({...order,pharmacySettlementStatus:'SETTLED'})},
+   pharmacySettlementRecord:{create:jest.fn().mockResolvedValue({id:'settlement-cash'})},
+   auditLog:{create:jest.fn().mockResolvedValue({})},
+   pharmacyNotification:{create:jest.fn().mockResolvedValue({})}
+  };
+  const db:any={$transaction:jest.fn((callback:any)=>callback(tx))};
+  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+
+  await expect(controller.settlePharmacy('order-1',{method:'CASH',notes:'Cash received by pharmacy manager'},{user:{sub:'admin-1'}})).resolves.toMatchObject({settled:true});
+  expect(tx.pharmacySettlementRecord.create).toHaveBeenCalledWith({data:expect.objectContaining({
+   orderId:'order-1',amount:expect.anything(),method:'CASH',reference:null,notes:'Cash received by pharmacy manager',actorId:'admin-1'
+  })});
+  expect(tx.pharmacyNotification.create).toHaveBeenCalledWith({data:expect.objectContaining({
+   message:'Payment of ₹450.00 for order MG-001 has been recorded by MediGo admin via cash.'
+  })});
+ });
+ it('requires a bank transfer reference and rejects the unsupported Razorpay Route method',async()=>{
+  const controller=new AppController({} as any,{} as any,{} as any,{} as any,{} as any,{} as any);
+  await expect(controller.settlePharmacy('order-1',{method:'BANK_TRANSFER'},{user:{sub:'admin-1'}})).rejects.toThrow('bank transfer reference');
+  await expect(controller.settlePharmacy('order-1',{method:'RAZORPAY_ROUTE',settlementReference:'trf_route_123'},{user:{sub:'admin-1'}})).rejects.toThrow('supported pharmacy payment method');
  });
 
  it('rejects duplicate settlement records for an already settled order',async()=>{
@@ -1103,6 +1257,10 @@ describe('delivery partner profile and availability',()=>{
   expect(where.AND).toEqual(expect.arrayContaining([
    {OR:[
     {deliveryAssignments:{some:{partnerId:'partner-1',active:true}}},
+    {AND:[
+     {status:{in:['DELIVERED','FAILED_DELIVERY']}},
+     {deliveryAssignments:{some:{partnerId:'partner-1',status:{in:['ACCEPTED','ARRIVED_AT_PHARMACY','PICKED_UP','DELIVERED']}}}}
+    ]},
     {status:{in:['READY','READY_FOR_PICKUP','WAITING_FOR_DELIVERY_PARTNER']},deliveryAssignments:{none:{active:true,status:'ACCEPTED'}}}
    ]},
    {OR:[
@@ -1198,6 +1356,18 @@ describe('delivery partner notifications',()=>{
   const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
   await expect(controller.markDeliveryNotificationRead('notification-1',{user:{deliveryPartnerId:'partner-2'}})).resolves.toEqual({updated:true});
   expect(db.deliveryPartnerNotification.updateMany).toHaveBeenCalledWith({where:{id:'notification-1',partnerId:'partner-2',readAt:null},data:{readAt:expect.any(Date)}});
+ });
+ it('clears only the selected notification belonging to the signed-in partner',async()=>{
+  const db:any={deliveryPartnerNotification:{deleteMany:jest.fn().mockResolvedValue({count:1})}};
+  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+  await expect(controller.clearDeliveryNotification('notification-1',{user:{deliveryPartnerId:'partner-2'}})).resolves.toEqual({deleted:true});
+  expect(db.deliveryPartnerNotification.deleteMany).toHaveBeenCalledWith({where:{id:'notification-1',partnerId:'partner-2'}});
+ });
+ it('clears all notifications belonging to the signed-in partner',async()=>{
+  const db:any={deliveryPartnerNotification:{deleteMany:jest.fn().mockResolvedValue({count:3})}};
+  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+  await expect(controller.clearAllDeliveryNotifications({user:{deliveryPartnerId:'partner-2'}})).resolves.toEqual({deleted:3});
+  expect(db.deliveryPartnerNotification.deleteMany).toHaveBeenCalledWith({where:{partnerId:'partner-2'}});
  });
 });
 
@@ -1314,6 +1484,27 @@ describe('special handling safeguards and handover', () => {
 });
 
 describe('admin payouts and earnings disputes', () => {
+  it('summarizes paid, in-progress, and due delivery settlements', async () => {
+    const db: any = {
+      deliveryPayout: {
+        aggregate: jest.fn()
+          .mockResolvedValueOnce({ _sum: { amount: 180 }, _count: { _all: 3 } })
+          .mockResolvedValueOnce({ _sum: { amount: 60 }, _count: { _all: 1 } })
+      },
+      deliveryEarning: {
+        aggregate: jest.fn().mockResolvedValue({ _sum: { amount: 40 }, _count: { _all: 2 } }),
+        groupBy: jest.fn().mockResolvedValue([{ partnerId: 'p-1' }])
+      }
+    };
+    const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
+
+    await expect(controller.getAdminPayoutSummary()).resolves.toEqual({
+      paid: { amount: 180, count: 3 },
+      inProgress: { amount: 60, count: 1 },
+      due: { amount: 40, count: 2, partners: 1 }
+    });
+  });
+
   it('creates a pending payout for unsettled earnings and updates earnings to PROCESSING', async () => {
     const earnings = [
       { id: 'earn-1', amount: 45.0, currency: 'INR', status: 'PENDING_MANUAL_SETTLEMENT' },
@@ -1363,6 +1554,31 @@ describe('admin payouts and earnings disputes', () => {
     });
   });
 
+  it('records cash payouts without requiring a transfer reference', async () => {
+    const payoutRecord = { id: 'payout-1', payoutReference: 'PAY-1', status: 'PROCESSING', partnerId: 'p-1', amount: 90 };
+    const tx: any = {
+      deliveryPayout: {
+        findUnique: jest.fn().mockResolvedValue(payoutRecord),
+        update: jest.fn().mockResolvedValue({ ...payoutRecord, status: 'PAID', method: 'CASH', settlementReference: null })
+      },
+      deliveryEarning: { updateMany: jest.fn().mockResolvedValue({ count: 2 }) },
+      auditLog: { create: jest.fn().mockResolvedValue({}) },
+      deliveryPartnerNotification: { create: jest.fn().mockResolvedValue({}) }
+    };
+    const db: any = { $transaction: jest.fn((cb: any) => cb(tx)) };
+    const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
+
+    await expect(controller.settlePayout('payout-1', { method: 'CASH' }, { user: { sub: 'admin-1' } }))
+      .resolves.toMatchObject({ status: 'PAID', method: 'CASH', settlementReference: null });
+    expect(tx.deliveryPayout.update).toHaveBeenCalledWith({
+      where: { id: 'payout-1' },
+      data: expect.objectContaining({ status: 'PAID', method: 'CASH', settlementReference: null, paidAt: expect.any(Date) })
+    });
+    expect(tx.deliveryPartnerNotification.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ message: expect.stringContaining('in cash') })
+    });
+  });
+
   it('allows a delivery partner to create an earnings dispute', async () => {
     const tx: any = {
       deliveryEarning: { findFirst: jest.fn().mockResolvedValue({ id: 'earn-1', partnerId: 'p-1' }), update: jest.fn().mockResolvedValue({}) },
@@ -1376,6 +1592,46 @@ describe('admin payouts and earnings disputes', () => {
     const result = await controller.createPartnerDispute({ earningId: 'earn-1', reason: 'INCORRECT_AMOUNT', description: 'Order credit was missing bonus' }, { user: { sub: 'u-1', deliveryPartnerId: 'p-1' } });
     expect(result.id).toBe('disp-1');
     expect(tx.deliveryEarning.update).toHaveBeenCalledWith({ where: { id: 'earn-1' }, data: { status: 'DISPUTED' } });
+  });
+});
+
+describe('delivery partner earnings dashboard', () => {
+  it('returns partner-scoped credits with safe pharmacy and delivery-charge details', async () => {
+    const earning = {
+      id: 'earn-1',
+      orderId: 'order-1',
+      amount: 40,
+      currency: 'INR',
+      status: 'PENDING_MANUAL_SETTLEMENT',
+      note: null,
+      payoutId: null,
+      createdAt: new Date(),
+      settledAt: null,
+      order: {
+        id: 'order-1',
+        publicId: 'MG-45FBA56C',
+        deliveryCharge: 40,
+        assignedPharmacy: { name: 'Central Pharmacy', area: 'Adyar', city: 'Chennai' },
+      },
+      payout: null,
+    };
+    const db: any = {
+      deliveryEarning: { findMany: jest.fn().mockResolvedValue([earning]) },
+      deliveryPayout: { findMany: jest.fn().mockResolvedValue([]) },
+      deliveryEarningsDispute: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
+
+    const result = await controller.deliveryEarnings({ user: { deliveryPartnerId: 'partner-1' } });
+
+    expect(result.pendingSettlement).toBe(40);
+    expect(result.records[0]).toMatchObject({
+      orderReference: 'MG-45FBA56C',
+      orderDetails: { pickupPharmacy: 'Central Pharmacy, Adyar, Chennai', deliveryCharge: 40 },
+    });
+    expect(db.deliveryEarning.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { partnerId: 'partner-1' },
+    }));
   });
 });
 

@@ -1,15 +1,114 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Animated, Easing, Image, KeyboardAvoidingView, Linking, PermissionsAndroid, Platform, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Animated, Easing, Image, KeyboardAvoidingView, Linking, Modal, PanResponder, PermissionsAndroid, Platform, Pressable as NativePressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Switch, Text as NativeText, TextInput as NativeTextInput, useColorScheme, View as NativeView } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as SecureStore from 'expo-secure-store';
 import * as Location from 'expo-location';
 import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
 import Constants from 'expo-constants';
 import { ApiError, api, apiBase } from './api';
 import { LOCATION_TASK } from './backgroundLocation';
 
 const mascot = require('../assets/medigo-mascot.png');
+const transparentMascot = require('../assets/medigo-mascot-transparent.png');
+const DarkModeContext = createContext(false);
+const darkTextColors: Record<string, string> = {
+  '#182c28': '#f1f5f2',
+  '#176447': '#8bd3aa',
+  '#0f4430': '#a6dfbf',
+  '#687a70': '#b0bdb5',
+  '#5e7569': '#b0bdb5',
+  '#78877f': '#a8b4ac',
+  '#829087': '#a3afa7',
+  '#829188': '#a3afa7',
+  '#8b978f': '#aab5ae',
+  '#999': '#a6b0a9',
+  '#aaa': '#a6b0a9',
+  '#c7c7c7': '#bfc8c2',
+  '#607168': '#aab5ae',
+  '#52675b': '#c3cec6',
+  '#34493d': '#d7e0da',
+  '#365548': '#a6dfbf',
+  '#617269': '#b8c2bc',
+  '#94a199': '#a6b0a9',
+  '#8a9baa': '#a9b5c2',
+  '#859189': '#a6b1aa',
+  '#9c4944': '#ffb4ab',
+  '#72591d': '#ffe08a',
+  '#0277bd': '#81d4fa',
+};
+const darkSurfaceColors: Record<string, string> = {
+  '#fff': '#151a17',
+  '#ffffff': '#151a17',
+  '#f5f8f5': '#101512',
+  '#f4faf5': '#171f1a',
+  '#f7fbf8': '#171f1a',
+  '#f8fafc': '#171f1a',
+  '#f7faf8': '#171f1a',
+  '#fbfdfb': '#171f1a',
+  '#f3f8f4': '#171f1a',
+  '#f1f4f2': '#171f1a',
+  '#eaf3ed': '#1e392b',
+  '#f8fbf8': '#171f1a',
+  '#fff8e6': '#332a16',
+  '#fffaf0': '#251f12',
+  '#edf7f0': '#1e392b',
+  '#e8f5ed': '#1e392b',
+  '#e5f4e9': '#1e392b',
+  '#fff5d8': '#332a16',
+  '#fff2c9': '#332a16',
+  '#fbefee': '#331d1b',
+};
+const darkBorderColors: Record<string, string> = {
+  '#e5ece7': '#292f2b',
+  '#dce6df': '#343b36',
+  '#edf1ee': '#292f2b',
+  '#f0f3f1': '#292f2b',
+  '#e4ece6': '#292f2b',
+};
+function surfaceOverrides(style: React.ComponentProps<typeof NativeView>['style']) {
+  const flattened = StyleSheet.flatten(style);
+  const overrides: { backgroundColor?: string; borderColor?: string } = {};
+  const background = typeof flattened?.backgroundColor === 'string' ? flattened.backgroundColor.toLowerCase() : '';
+  const border = typeof flattened?.borderColor === 'string' ? flattened.borderColor.toLowerCase() : '';
+  if (darkSurfaceColors[background]) overrides.backgroundColor = darkSurfaceColors[background];
+  if (darkBorderColors[border]) overrides.borderColor = darkBorderColors[border];
+  return overrides;
+}
+function View(props: React.ComponentProps<typeof NativeView>) {
+  const darkMode = useContext(DarkModeContext);
+  return <NativeView {...props} style={darkMode ? [props.style, surfaceOverrides(props.style)] : props.style} />;
+}
+function Pressable(props: React.ComponentProps<typeof NativePressable>) {
+  const darkMode = useContext(DarkModeContext);
+  const style = props.style;
+  const themedStyle = darkMode && typeof style !== 'function' ? [style, surfaceOverrides(style)] : style;
+  return <NativePressable {...props} style={themedStyle} />;
+}
+function Text(props: React.ComponentProps<typeof NativeText>) {
+  const darkMode = useContext(DarkModeContext);
+  if (!darkMode) return <NativeText {...props} />;
+  const flattened = StyleSheet.flatten(props.style);
+  const color = typeof flattened?.color === 'string' ? flattened.color.toLowerCase() : '';
+  const background = typeof flattened?.backgroundColor === 'string' ? flattened.backgroundColor.toLowerCase() : '';
+  const border = typeof flattened?.borderColor === 'string' ? flattened.borderColor.toLowerCase() : '';
+  return <NativeText {...props} style={[props.style, {
+    color: darkTextColors[color] || color || '#f1f5f2',
+    ...(darkSurfaceColors[background] ? { backgroundColor: darkSurfaceColors[background] } : {}),
+    ...(darkBorderColors[border] ? { borderColor: darkBorderColors[border] } : {}),
+  }]} />;
+}
+function TextInput(props: React.ComponentProps<typeof NativeTextInput>) {
+  const darkMode = useContext(DarkModeContext);
+  return <NativeTextInput
+    {...props}
+    placeholderTextColor={darkMode ? props.placeholderTextColor || '#96a39b' : props.placeholderTextColor}
+    style={darkMode ? [props.style, { backgroundColor: '#171d19', borderColor: '#343b36', color: '#f1f5f2' }] : props.style}
+  />;
+}
 type Order = {
   id: string;
   publicId: string;
@@ -19,12 +118,15 @@ type Order = {
   customer?: { name?: string; phone?: string };
   address?: { line1: string; area: string; city: string };
   pharmacyAssignments?: Array<{ assignedAt: string; pharmacy?: { name: string; area: string; addressLine1?: string; city?: string; state?: string; postalCode?: string } }>;
-  deliveryAssignments?: Array<{ assignedAt: string; status: string; packageIntegrityConfirmed?: boolean; handoverTemperature?: number | null }>;
+  deliveryAssignments?: Array<{ assignedAt: string; status: string; active?: boolean; packageIntegrityConfirmed?: boolean; handoverTemperature?: number | null }>;
   deliveryAttempts?: Array<{ outcome: string; reason?: string | null; notes?: string | null; createdAt: string }>;
   handlingInstructions?: string | null;
   requiresTemperatureControl?: boolean;
   packageIntegrityConfirmed?: boolean;
   handoverTemperature?: number | null;
+  deliveryCharge?: number | string | null;
+  deliveryFee?: number | string | null;
+  deliveryDistanceKm?: number | null;
 };
 type VehicleType = 'CYCLE' | 'E_BIKE' | 'TWO_WHEELER';
 type IdentityDocumentType = 'AADHAAR' | 'VOTER_ID' | 'PASSPORT';
@@ -63,7 +165,9 @@ type Profile = {
 type DeliveryNotification = { id: string; type: string; title: string; message: string; readAt?: string | null; resourceType?: string | null; resourceId?: string | null; createdAt: string };
 type Session = { accessToken: string; user: { role: string; email: string; registrationRequired?: boolean; registration?: { name: string; phone: string } } };
 type Tab = 'home' | 'deliveries' | 'history' | 'earnings' | 'support' | 'notifications' | 'profile';
-type SupportTicket = { id: string; category: string; message: string; status: string; response?: string | null; createdAt: string; resourceId?: string | null };
+type SupportAttachment = { id: string; fileName: string; mimeType: string; size: number };
+type SupportTicket = { id: string; category: string; message: string; status: string; response?: string | null; createdAt: string; resourceId?: string | null; attachments?: SupportAttachment[] };
+type SupportUpload = { uri: string; name: string; type: string; size: number };
 const supportCategories = [
   { label: 'Delivery problem', value: 'DELIVERY_PROBLEM' },
   { label: 'Damaged or missing package', value: 'PACKAGE_DAMAGED_OR_MISSING' },
@@ -71,9 +175,10 @@ const supportCategories = [
   { label: 'Earnings discrepancy', value: 'EARNINGS_DISCREPANCY' },
   { label: 'Other', value: 'OTHER' },
 ];
-type PayoutRecord = { id: string; payoutReference: string; amount: number; currency: string; status: string; settlementReference?: string | null; paidAt?: string | null; createdAt: string };
+type PayoutRecord = { id: string; payoutReference: string; amount: number | string; currency: string; status: string; settlementReference?: string | null; paidAt?: string | null; createdAt: string };
 type DisputeRecord = { id: string; reason: string; description: string; status: string; resolutionNotes?: string | null; earningId?: string | null; payoutId?: string | null; createdAt: string; resolvedAt?: string | null };
-type EarningsRecord = { id: string; orderReference: string; amount: number; currency: string; status: string; payoutReference?: string | null; createdAt: string };
+type EarningsRecord = { id: string; orderId?: string; orderReference: string; amount: number | string; currency: string; status: string; note?: string | null; payoutReference?: string | null; payoutStatus?: string | null; settlementReference?: string | null; createdAt: string; settledAt?: string | null; orderDetails?: { pickupPharmacy?: string | null; deliveryCharge?: number | string | null } };
+type SupportStatusFilter = 'ALL' | 'OPEN' | 'IN_PROGRESS' | 'RESOLVED';
 type EarningsStatus = {
   ledgerConfigured: boolean;
   payoutsConfigured: boolean;
@@ -94,8 +199,19 @@ type Filter = 'ALL' | 'READY' | 'IN_DELIVERY';
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 20_000, retry: 1, refetchOnWindowFocus: false } } });
 const locationIntervalMs = Number(Constants.expoConfig?.extra?.locationIntervalMs) || 20_000;
 const locationDistanceMeters = Number(Constants.expoConfig?.extra?.locationDistanceMeters) || 75;
+const deliveryWebUrl = String(Constants.expoConfig?.extra?.deliveryWebUrl || 'http://10.0.2.2:5177/delivery/');
 const terminal = ['DELIVERED', 'FAILED_DELIVERY', 'CANCELLED'];
+const listPageSize = 5;
 const text = (value: unknown, fallback = '—') => typeof value === 'string' && value.trim() ? value : fallback;
+const numericAmount = (amount: number | string | null | undefined) => {
+  if (typeof amount === 'string' && !amount.trim()) return undefined;
+  const value = typeof amount === 'number' ? amount : Number(amount);
+  return Number.isFinite(value) ? value : undefined;
+};
+const money = (currency: string, amount: number | string | null | undefined) => {
+  const value = numericAmount(amount);
+  return value === undefined ? '—' : `${currency === 'INR' ? '₹' : `${currency} `}${value.toFixed(2)}`;
+};
 const label = (status: unknown) => {
   const s = text(status, 'Unknown').toUpperCase();
   if (s === 'DELIVERED') return 'Delivery completed';
@@ -131,12 +247,26 @@ function RegistrationDocumentCard({ title, helper, selection, error, onPress }: 
   </View>;
 }
 
-export default function App() { return <QueryClientProvider client={queryClient}><DeliveryApp /></QueryClientProvider>; }
+export default function App() {
+  const deviceScheme = useColorScheme();
+  const [themeMode, setThemeMode] = useState<'system' | 'light' | 'dark'>('system');
+  const darkMode = themeMode === 'system' ? deviceScheme === 'dark' : themeMode === 'dark';
+  return <QueryClientProvider client={queryClient}>
+    <DarkModeContext.Provider value={darkMode}>
+      <DeliveryApp darkMode={darkMode} themeMode={themeMode} setThemeMode={setThemeMode} />
+    </DarkModeContext.Provider>
+  </QueryClientProvider>;
+}
 
-function DeliveryApp() {
+function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
+  darkMode: boolean;
+  themeMode: 'system' | 'light' | 'dark';
+  setThemeMode: React.Dispatch<React.SetStateAction<'system' | 'light' | 'dark'>>;
+}) {
   const cache = useQueryClient();
   const [splash, setSplash] = useState(true);
   const [token, setToken] = useState('');
+  const [nursingMode, setNursingMode] = useState(false);
   const [registrationSetup, setRegistrationSetup] = useState(false);
   const [registrationSubmitted, setRegistrationSubmitted] = useState(false);
   const [email, setEmail] = useState('');
@@ -167,34 +297,54 @@ function DeliveryApp() {
   const [profilePhotoLoadFailed, setProfilePhotoLoadFailed] = useState(false);
   const [filter, setFilter] = useState<Filter>('ALL');
   const [historyQuery, setHistoryQuery] = useState('');
-  const [historyDate, setHistoryDate] = useState('');
-  const [historyStatus, setHistoryStatus] = useState('ALL');
+  const [historyScope, setHistoryScope] = useState<'ALL' | 'COMPLETED' | 'THIS_WEEK'>('ALL');
+  const [deliveryVisibleCount, setDeliveryVisibleCount] = useState(listPageSize);
+  const [historyVisibleCount, setHistoryVisibleCount] = useState(listPageSize);
+  const [earningVisibleCount, setEarningVisibleCount] = useState(listPageSize);
+  const [payoutVisibleCount, setPayoutVisibleCount] = useState(listPageSize);
+  const [disputeVisibleCount, setDisputeVisibleCount] = useState(listPageSize);
+  const [notificationVisibleCount, setNotificationVisibleCount] = useState(listPageSize);
+  const [earningsChartDays, setEarningsChartDays] = useState<7 | 30>(7);
   const [tab, setTab] = useState<Tab>('home');
   const [networkConnected, setNetworkConnected] = useState<boolean | null>(null);
   const [notificationMenuOpen, setNotificationMenuOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [trackingOrderId, setTrackingOrderId] = useState('');
   const [selectedOrderId, setSelectedOrderId] = useState('');
   const [failureReasonOrderId, setFailureReasonOrderId] = useState('');
   const [verificationOrderId, setVerificationOrderId] = useState('');
   const [verificationCodeInput, setVerificationCodeInput] = useState('');
+  const [verificationError, setVerificationError] = useState('');
+  const [resendingDeliveryCode, setResendingDeliveryCode] = useState(false);
 
   // Special handling handover state
   const [handoverOrderId, setHandoverOrderId] = useState('');
   const [handoverIntegrityChecked, setHandoverIntegrityChecked] = useState(false);
   const [handoverTempInput, setHandoverTempInput] = useState('');
+  const [handoverError, setHandoverError] = useState('');
 
   // Earnings dispute state
   const [disputeTarget, setDisputeTarget] = useState<{ earningId?: string; payoutId?: string; reference: string } | null>(null);
-  const [disputeReason, setDisputeReason] = useState<'INCORRECT_AMOUNT' | 'MISSING_PAYOUT' | 'DELAYED_SETTLEMENT' | 'OTHER'>('INCORRECT_AMOUNT');
+  const [disputeReason, setDisputeReason] = useState<'INCORRECT_AMOUNT' | 'MISSING_BONUS' | 'INCORRECT_DISTANCE' | 'DELAYED_SETTLEMENT'>('INCORRECT_AMOUNT');
   const [disputeDescription, setDisputeDescription] = useState('');
+  const [earningDetails, setEarningDetails] = useState<EarningsRecord | null>(null);
 
   const [supportCategory, setSupportCategory] = useState('DELIVERY_PROBLEM');
   const [supportMessage, setSupportMessage] = useState('');
+  const [supportOrderId, setSupportOrderId] = useState('');
+  const [supportOrderPickerOpen, setSupportOrderPickerOpen] = useState(false);
+  const [supportAttachments, setSupportAttachments] = useState<SupportUpload[]>([]);
+  const [supportSearch, setSupportSearch] = useState('');
+  const [supportStatusFilter, setSupportStatusFilter] = useState<SupportStatusFilter>('ALL');
+  const [supportPage, setSupportPage] = useState(1);
+  const [expandedSupportTicketId, setExpandedSupportTicketId] = useState('');
   const [locationStatus, setLocationStatus] = useState('Checking permission');
   const introX = useRef(new Animated.Value(-120)).current;
   const introBounce = useRef(new Animated.Value(0)).current;
   const brandOpacity = useRef(new Animated.Value(0)).current;
   const splashOpacity = useRef(new Animated.Value(1)).current;
+  const screenOpacity = useRef(new Animated.Value(1)).current;
+  const screenOffset = useRef(new Animated.Value(0)).current;
   const lastRegistrationStatus = useRef<{ token: string; status: string } | null>(null);
 
   useEffect(() => {
@@ -204,14 +354,26 @@ function DeliveryApp() {
       Animated.timing(introBounce, { toValue: 0, duration: 160, easing: Easing.in(Easing.quad), useNativeDriver: true }),
       Animated.timing(brandOpacity, { toValue: 1, duration: 250, useNativeDriver: true }),
     ]).start();
-    void Promise.all([SecureStore.getItemAsync('medigo-token'), SecureStore.getItemAsync('medigo-registration-setup')]).then(([stored, setup]) => {
+    void Promise.all([SecureStore.getItemAsync('medigo-token'), SecureStore.getItemAsync('medigo-registration-setup'), SecureStore.getItemAsync('medigo-account-role'), SecureStore.getItemAsync('medigo-delivery-theme')]).then(([stored, setup, role, theme]) => {
       if (stored) setToken(stored);
       setRegistrationSetup(!!stored && setup === 'true');
+      setNursingMode(!!stored && role === 'HOME_NURSE');
+      if (theme === 'light' || theme === 'dark' || theme === 'system') setThemeMode(theme);
       setTimeout(() => {
         Animated.timing(splashOpacity, { toValue: 0, duration: 220, useNativeDriver: true }).start(() => setSplash(false));
       }, 1450);
     });
   }, []);
+  useEffect(() => {
+    screenOpacity.setValue(0);
+    screenOffset.setValue(6);
+    const transition = Animated.parallel([
+      Animated.timing(screenOpacity, { toValue: 1, duration: 170, useNativeDriver: true }),
+      Animated.timing(screenOffset, { toValue: 0, duration: 170, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+    ]);
+    transition.start();
+    return () => transition.stop();
+  }, [screenOffset, screenOpacity, tab]);
   useEffect(() => NetInfo.addEventListener((state) => {
     setNetworkConnected(state.isInternetReachable ?? state.isConnected);
   }), []);
@@ -224,17 +386,30 @@ function DeliveryApp() {
   });
   const profileQuery = useQuery({ queryKey: ['delivery-profile', token], queryFn: () => api<Profile>('/delivery/profile', token), enabled: !!token, refetchInterval: registrationSetup ? 30_000 : false });
   const notificationsQuery = useQuery({ queryKey: ['delivery-notifications', token], queryFn: () => api<{ data: DeliveryNotification[]; unreadCount: number }>('/delivery/notifications', token), enabled: !!token && !registrationSetup, refetchInterval: 10_000 });
-  const markAllNotificationsReadMutation = useMutation({
-    mutationFn: () => api<{ updated: number }>('/delivery/notifications/read-all', token, { method: 'POST', body: '{}' }),
-    onSuccess: async () => {
-      await cache.invalidateQueries({ queryKey: ['delivery-notifications', token] });
-      setNotice('Unread notifications cleared. Your notification history is still available.');
+  const clearNotificationMutation = useMutation({
+    mutationFn: (id: string) => api<{ deleted: boolean }>(`/delivery/notifications/${encodeURIComponent(id)}`, token, { method: 'DELETE' }),
+    onSuccess: (_result, id) => {
+      cache.setQueryData<{ data: DeliveryNotification[]; unreadCount: number }>(['delivery-notifications', token], (old) => old ? {
+        ...old,
+        data: old.data.filter((item) => item.id !== id),
+        unreadCount: Math.max(0, old.unreadCount - (old.data.some((item) => item.id === id && !item.readAt) ? 1 : 0)),
+      } : old);
+      setNotice('Notification cleared.');
       setError('');
     },
-    onError: (cause) => setError(cause instanceof Error ? cause.message : 'Could not clear unread notifications. Please try again.'),
+    onError: (cause) => setError(cause instanceof Error ? cause.message : 'Could not clear notification. Please try again.'),
+  });
+  const clearAllNotificationsMutation = useMutation({
+    mutationFn: () => api<{ deleted: number }>('/delivery/notifications', token, { method: 'DELETE' }),
+    onSuccess: () => {
+      cache.setQueryData(['delivery-notifications', token], { data: [], unreadCount: 0 });
+      setNotice('All notifications cleared.');
+      setError('');
+    },
+    onError: (cause) => setError(cause instanceof Error ? cause.message : 'Could not clear notifications. Please try again.'),
   });
   const supportQuery = useQuery({ queryKey: ['delivery-support', token], queryFn: () => api<unknown>('/delivery/support', token).then((res) => list<SupportTicket>(Array.isArray(res) ? res : (res as { data?: unknown })?.data)), enabled: !!token && !registrationSetup && tab === 'support' });
-  const earningsQuery = useQuery({ queryKey: ['delivery-earnings', token], queryFn: () => api<EarningsStatus>('/delivery/earnings', token), enabled: !!token && !registrationSetup && tab === 'earnings' });
+  const earningsQuery = useQuery({ queryKey: ['delivery-earnings', token], queryFn: () => api<EarningsStatus>('/delivery/earnings', token), enabled: !!token && !registrationSetup && (tab === 'home' || tab === 'earnings') });
   const profile = profileQuery.data;
   useEffect(() => {
     const status = profile?.registrationStatus;
@@ -291,10 +466,103 @@ function DeliveryApp() {
   });
 
   const orders = useMemo(() => ordersQuery.data || [], [ordersQuery.data]);
-  const availableOrders = useMemo(() => orders.filter((order) => ['APPROVED', 'PREPARING', 'READY'].includes(order.status) && order.deliveryAssignments?.[0]?.status === 'ASSIGNED'), [orders]);
-  const assignedOrders = useMemo(() => orders.filter((order) => !!order.deliveryAssignments?.length), [orders]);
-  const activeOrders = useMemo(() => assignedOrders.filter((order) => ['APPROVED', 'PREPARING', 'READY', 'IN_DELIVERY'].includes(order.status)), [assignedOrders]);
-  const currentFilterOrders = useMemo(() => tab === 'history' ? assignedOrders.filter((order) => terminal.includes(text(order.status, '')) && text(order.publicId, '').toLowerCase().includes(historyQuery.trim().toLowerCase()) && (!historyDate || order.updatedAt?.slice(0, 10) === historyDate) && (historyStatus === 'ALL' || order.status === historyStatus)) : assignedOrders.filter((order) => filter === 'ALL' || order.status === filter), [assignedOrders, tab, filter, historyQuery, historyDate, historyStatus]);
+  const availableOrders = useMemo(() => orders.filter((order) => {
+    const open = ['READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY'].includes(order.status);
+    const assignments = order.deliveryAssignments || [];
+    const accepted = assignments.some((assignment) => ['ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'].includes(assignment.status));
+    const directOffer = assignments.some((assignment) => assignment.status === 'ASSIGNED' && assignment.active !== false);
+    const ignored = !directOffer && assignments.some((assignment) => assignment.status === 'REJECTED');
+    const live = assignments.filter((assignment) => !['EXPIRED', 'TAKEN'].includes(assignment.status) && assignment.active !== false);
+    const unassigned = !live.length || live.every((assignment) => assignment.status === 'ASSIGNED');
+    return open && !accepted && !ignored && (directOffer || unassigned);
+  }), [orders]);
+  const assignedOrders = useMemo(() => orders.filter((order) => {
+    const assignments = order.deliveryAssignments || [];
+    const accepted = assignments.some((assignment) => ['ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'].includes(assignment.status));
+    const deliveryStage = ['DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY', 'DELIVERED', 'FAILED_DELIVERY'].includes(order.status);
+    const directOffer = assignments.some((assignment) => assignment.status === 'ASSIGNED' && assignment.active !== false);
+    const ignored = !directOffer && !accepted && assignments.some((assignment) => assignment.status === 'REJECTED');
+    return accepted || (deliveryStage && !ignored) || ignored;
+  }), [orders]);
+  const activeOrders = useMemo(() => assignedOrders.filter((order) => {
+    const assignments = order.deliveryAssignments || [];
+    const live = assignments.some((assignment) => assignment.active !== false && ['ASSIGNED', 'ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'].includes(assignment.status));
+    const ignored = !live && assignments.some((assignment) => assignment.status === 'REJECTED');
+    return !ignored && ['READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status);
+  }), [assignedOrders]);
+  const activeDeliveryOrder = assignedOrders.find((order) => ['PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status));
+  const historyOrders = useMemo(() => assignedOrders.filter((order) => {
+    const assignments = order.deliveryAssignments || [];
+    const hasLiveAssignment = assignments.some((assignment) => assignment.active !== false && ['ASSIGNED', 'ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'].includes(assignment.status));
+    const ignored = !hasLiveAssignment && assignments.some((assignment) => assignment.status === 'REJECTED');
+    return terminal.includes(text(order.status, '')) || ignored;
+  }), [assignedOrders]);
+  const currentFilterOrders = useMemo(() => {
+    if (tab === 'history') {
+      const now = new Date();
+      const weekStart = new Date(now);
+      weekStart.setHours(0, 0, 0, 0);
+      weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
+      const query = historyQuery.trim().toLowerCase();
+      return historyOrders.filter((order) => {
+        const eventDate = new Date(order.updatedAt || order.deliveryAssignments?.[0]?.assignedAt || order.createdAt || '');
+        const matchesScope = historyScope === 'ALL'
+          || (historyScope === 'COMPLETED' && order.status === 'DELIVERED')
+          || (historyScope === 'THIS_WEEK' && !Number.isNaN(eventDate.getTime()) && eventDate >= weekStart && eventDate <= now);
+        return matchesScope && text(order.publicId, '').toLowerCase().includes(query);
+      });
+    }
+    return assignedOrders.filter((order) => {
+      const assignments = order.deliveryAssignments || [];
+      const live = assignments.some((assignment) => assignment.active !== false && ['ASSIGNED', 'ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'].includes(assignment.status));
+      const ignored = !live && assignments.some((assignment) => assignment.status === 'REJECTED');
+      if (ignored) return false;
+      return filter === 'ALL'
+        || (filter === 'READY' && ['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED'].includes(order.status))
+        || (filter === 'IN_DELIVERY' && ['PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status));
+    });
+  },
+  [assignedOrders, historyOrders, tab, filter, historyQuery, historyScope]);
+  const otherDeliveryOrders = useMemo(
+    () => currentFilterOrders.filter((order) => order.id !== activeDeliveryOrder?.id && !availableOrders.some((offer) => offer.id === order.id)),
+    [currentFilterOrders, activeDeliveryOrder?.id, availableOrders],
+  );
+  const earningsRecords = earningsQuery.data?.records || [];
+  const earningsChart = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return Array.from({ length: earningsChartDays }, (_, index) => {
+      const date = new Date(today);
+      date.setDate(today.getDate() - (earningsChartDays - index - 1));
+      const amount = (earningsQuery.data?.records || []).reduce((total, record) => {
+        const createdAt = new Date(record.createdAt);
+        return createdAt.toDateString() === date.toDateString() ? total + (numericAmount(record.amount) ?? 0) : total;
+      }, 0);
+      return { date, amount };
+    });
+  }, [earningsQuery.data?.records, earningsChartDays]);
+  const filteredSupportTickets = useMemo(() => {
+    const query = supportSearch.trim().toLowerCase();
+    return [...(supportQuery.data || [])]
+      .sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime())
+      .filter((ticket) => supportStatusFilter === 'ALL' || ticket.status.toUpperCase() === supportStatusFilter)
+      .filter((ticket) => {
+        if (!query) return true;
+        const relatedOrder = orders.find((order) => order.id === ticket.resourceId);
+        return [
+          ticket.id,
+          ticket.category,
+          ticket.status,
+          ticket.message,
+          ticket.response || '',
+          ticket.resourceId || '',
+          relatedOrder?.publicId || '',
+        ].some((value) => value.toLowerCase().includes(query));
+      });
+  }, [orders, supportQuery.data, supportSearch, supportStatusFilter]);
+  const supportPageCount = Math.max(1, Math.ceil(filteredSupportTickets.length / 4));
+  const currentSupportPage = Math.min(supportPage, supportPageCount);
+  const visibleSupportTickets = filteredSupportTickets.slice((currentSupportPage - 1) * 4, currentSupportPage * 4);
   useEffect(() => { const cause = ordersQuery.error || profileQuery.error; if (cause instanceof ApiError && cause.status === 401) { setError('Your session expired. Sign in again.'); void signOut(); } else if (cause) setError(cause.message); }, [ordersQuery.error, profileQuery.error]);
   useEffect(() => { if (!token) return; void Location.getForegroundPermissionsAsync().then((permission) => setLocationStatus(permission.granted ? 'Location permission allowed' : 'Location permission not granted')); }, [token]);
 
@@ -387,8 +655,20 @@ function DeliveryApp() {
         return;
       }
       const response = await api<Session>('/auth/login', '', { method: 'POST', body: JSON.stringify({ email: email.trim().toLowerCase(), password }) });
-      if (response.user.role !== 'DELIVERY') throw new Error('Use your approved delivery partner account to sign in.');
+      if (response.user.role === 'HOME_NURSE') {
+        await SecureStore.setItemAsync('medigo-token', response.accessToken);
+        await SecureStore.setItemAsync('medigo-account-role', 'HOME_NURSE');
+        await SecureStore.deleteItemAsync('medigo-registration-setup');
+        setNursingMode(true);
+        setRegistrationSetup(false);
+        setToken(response.accessToken);
+        setPassword('');
+        return;
+      }
+      if (response.user.role !== 'DELIVERY') throw new Error('Use an approved delivery partner or home nurse account to sign in.');
       await SecureStore.setItemAsync('medigo-token', response.accessToken);
+      await SecureStore.setItemAsync('medigo-account-role', 'DELIVERY');
+      setNursingMode(false);
       if (response.user.registrationRequired) {
         await SecureStore.setItemAsync('medigo-registration-setup', 'true');
         setRegistrationSetup(true);
@@ -488,15 +768,88 @@ function DeliveryApp() {
   async function stopTracking() { if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) await Location.stopLocationUpdatesAsync(LOCATION_TASK); await SecureStore.deleteItemAsync('pending-location-updates'); await SecureStore.deleteItemAsync('active-delivery-id'); setTrackingOrderId(''); }
   async function signOut() {
     try { if (token) await api('/auth/logout', token, { method: 'POST', body: '{}' }); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not record sign out'); }
-    finally { await stopTracking(); await SecureStore.deleteItemAsync('medigo-token'); await SecureStore.deleteItemAsync('medigo-registration-setup'); setToken(''); setRegistrationSetup(false); setPassword(''); setConfirmPassword(''); setSelectedProfilePhoto(null); setTab('home'); setSelectedOrderId(''); cache.clear(); }
+    finally { await stopTracking(); await SecureStore.deleteItemAsync('medigo-token'); await SecureStore.deleteItemAsync('medigo-registration-setup'); await SecureStore.deleteItemAsync('medigo-account-role'); setToken(''); setNursingMode(false); setRegistrationSetup(false); setPassword(''); setConfirmPassword(''); setSelectedProfilePhoto(null); setTab('home'); setSelectedOrderId(''); cache.clear(); }
+  }
+  async function setDeliveryTheme(mode: 'system' | 'light' | 'dark') {
+    setThemeMode(mode);
+    await SecureStore.setItemAsync('medigo-delivery-theme', mode);
+  }
+  function closeProfileMenu() {
+    setProfileMenuOpen(false);
+  }
+  function navigateFromProfileMenu(nextTab: Tab) {
+    closeProfileMenu();
+    setNotificationMenuOpen(false);
+    setTab(nextTab);
+    setSelectedOrderId('');
   }
   async function markDeliveryNotificationRead(item: DeliveryNotification) {
     if (item.readAt) return;
     try {
-      await api(`/delivery/notifications/${item.id}/read`, token, { method: 'PATCH', body: '{}' });
+      await api(`/delivery/notifications/${encodeURIComponent(item.id)}/read`, token, { method: 'PATCH', body: '{}' });
       await cache.invalidateQueries({ queryKey: ['delivery-notifications', token] });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not mark notification as read');
+    }
+  }
+  async function chooseSupportAttachments() {
+    setError('');
+    const remaining = 3 - supportAttachments.length;
+    if (remaining <= 0) {
+      setError('A support request can include up to three attachments.');
+      return;
+    }
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['application/pdf', 'image/jpeg', 'image/png'],
+        copyToCacheDirectory: true,
+        multiple: true,
+      });
+      if (result.canceled) return;
+      const selected: SupportUpload[] = [];
+      const issues: string[] = [];
+      for (const asset of result.assets) {
+        const name = asset.name || 'attachment';
+        const extensionType = /\.pdf$/i.test(name) ? 'application/pdf'
+          : /\.jpe?g$/i.test(name) ? 'image/jpeg'
+            : /\.png$/i.test(name) ? 'image/png' : '';
+        const type = ['application/pdf', 'image/jpeg', 'image/png'].includes(asset.mimeType || '')
+          ? asset.mimeType || extensionType
+          : extensionType;
+        if (!['application/pdf', 'image/jpeg', 'image/png'].includes(type)) {
+          issues.push(`${name}: choose a PDF, JPG, or PNG file.`);
+          continue;
+        }
+        if (!asset.size || asset.size > 5 * 1024 * 1024) {
+          issues.push(`${name}: files must be non-empty and 5 MB or smaller.`);
+          continue;
+        }
+        selected.push({ uri: asset.uri, name, type, size: asset.size });
+      }
+      const accepted = selected.slice(0, remaining);
+      setSupportAttachments((current) => [...current, ...accepted]);
+      if (selected.length > remaining) issues.push('Only three attachments can be added to one request.');
+      if (issues.length) setError(issues.join(' '));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not select support attachments.');
+    }
+  }
+  async function downloadSupportAttachment(ticket: SupportTicket, attachment: SupportAttachment) {
+    setError('');
+    try {
+      if (!FileSystem.cacheDirectory) throw new Error('Temporary file storage is unavailable on this device.');
+      const safeName = attachment.fileName.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_');
+      const localUri = `${FileSystem.cacheDirectory}support-${Date.now()}-${safeName}`;
+      const result = await FileSystem.downloadAsync(
+        `${apiBase}/delivery/support/${encodeURIComponent(ticket.id)}/attachments/${encodeURIComponent(attachment.id)}`,
+        localUri,
+        { headers: { authorization: `Bearer ${token}` } },
+      );
+      if (result.status !== 200) throw new Error('Could not download this support attachment. Try again.');
+      if (!await Sharing.isAvailableAsync()) throw new Error('File sharing is not available on this device.');
+      await Sharing.shareAsync(result.uri, { mimeType: attachment.mimeType, dialogTitle: attachment.fileName });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not download support attachment.');
     }
   }
   async function chooseProfilePhoto() {
@@ -563,7 +916,7 @@ function DeliveryApp() {
     }
   }
   const availabilityMutation = useMutation({ mutationFn: (available: boolean) => api<{ available: boolean }>('/delivery/availability', token, { method: 'PATCH', body: JSON.stringify({ available }) }), onSuccess: async (result) => { await cache.setQueryData(['delivery-profile', token], (old: Profile | undefined) => old ? { ...old, available: result.available } : old); setNotice(result.available ? 'You’re available for assignments.' : 'You’re offline and won’t receive new assignments.'); setError(''); }, onError: (cause) => setError(cause instanceof Error ? cause.message : 'Could not update availability') });
-  const statusMutation = useMutation({ mutationFn: ({ order, status, failureReason, verificationCode }: { order: Order; status: 'DELIVERED' | 'FAILED_DELIVERY'; failureReason?: string; verificationCode?: string }) => api(`/orders/${order.id}/status`, token, { method: 'POST', body: JSON.stringify({ status, failureReason, verificationCode, note: status === 'DELIVERED' ? 'Customer handoff code verified' : undefined }) }), onSuccess: async (_data, variables) => { setNotice(variables.status === 'DELIVERED' ? 'Handoff code verified and delivery completed.' : 'Delivery issue reported and saved.'); await stopTracking(); setVerificationOrderId(''); setVerificationCodeInput(''); setError(''); await cache.invalidateQueries({ queryKey: ['delivery-orders', token] }); }, onError: (cause) => setError(cause instanceof Error ? cause.message : 'The server did not confirm this action.') });
+  const statusMutation = useMutation({ mutationFn: ({ order, status, failureReason, verificationCode }: { order: Order; status: 'DELIVERED' | 'FAILED_DELIVERY'; failureReason?: string; verificationCode?: string }) => api(`/orders/${order.id}/status`, token, { method: 'POST', body: JSON.stringify({ status, failureReason, verificationCode, note: status === 'DELIVERED' ? 'Customer handoff code verified' : undefined }) }), onSuccess: async (_data, variables) => { setNotice(variables.status === 'DELIVERED' ? 'Handoff code verified and delivery completed.' : 'Delivery issue reported and saved.'); await stopTracking(); setVerificationOrderId(''); setVerificationCodeInput(''); setVerificationError(''); setError(''); await cache.invalidateQueries({ queryKey: ['delivery-orders', token] }); }, onError: (cause, variables) => { const message = cause instanceof Error ? cause.message : 'The server did not confirm this action.'; if (variables.status === 'DELIVERED') setVerificationError(message); else setError(message); } });
   const arrivalMutation = useMutation({ mutationFn: (order: Order) => api(`/delivery/orders/${order.id}/arrive`, token, { method: 'POST', body: '{}' }), onSuccess: async () => { setNotice('Arrival at the pharmacy recorded. Confirm the package handover when staff gives you the sealed order.'); await cache.invalidateQueries({ queryKey: ['delivery-orders', token] }); }, onError: (cause) => setError(cause instanceof Error ? cause.message : 'Could not record pharmacy arrival.') });
 
   const pickupMutation = useMutation({
@@ -573,16 +926,59 @@ function DeliveryApp() {
         body: JSON.stringify({ packageIntegrityConfirmed: true, temperature }),
       }),
     onSuccess: async () => {
-      setNotice('Package handover recorded. Delivery is now in progress.');
+      setNotice('Package handover recorded. Start delivery when you’re ready to leave.');
       setError('');
       setHandoverOrderId('');
+      setHandoverIntegrityChecked(false);
+      setHandoverTempInput('');
+      setHandoverError('');
       await cache.invalidateQueries({ queryKey: ['delivery-orders', token] });
     },
-    onError: (cause) => setError(cause instanceof Error ? cause.message : 'Could not confirm package handover.')
+    onError: (cause) => setHandoverError(cause instanceof Error ? cause.message : 'Could not confirm package handover.')
+  });
+  function openHandover(order: Order) {
+    setHandoverOrderId(order.id);
+    setHandoverIntegrityChecked(false);
+    setHandoverTempInput('');
+    setHandoverError('');
+    pickupMutation.reset();
+  }
+
+  const startDeliveryMutation = useMutation({
+    mutationFn: (order: Order) => api(`/delivery/orders/${order.id}/out-for-delivery`, token, { method: 'POST', body: '{}' }),
+    onSuccess: async (_result, order) => {
+      setNotice(`${order.publicId} is out for delivery.`);
+      setError('');
+      await cache.invalidateQueries({ queryKey: ['delivery-orders', token] });
+      void startTracking(order);
+    },
+    onError: (cause) => setError(cause instanceof Error ? cause.message : 'Could not start delivery.'),
   });
 
   const assignmentMutation = useMutation({ mutationFn: ({ order, decision }: { order: Order; decision: 'accept' | 'reject' }) => api(`/delivery/orders/${order.id}/${decision}`, token, { method: 'POST', body: '{}' }), onSuccess: async (_data, variables) => { setNotice(variables.decision === 'accept' ? `${variables.order.publicId} accepted. We’ll notify you when the pharmacy has it ready for pickup.` : `${variables.order.publicId} declined.`); setError(''); await cache.invalidateQueries({ queryKey: ['delivery-orders', token] }); }, onError: (cause) => setError(cause instanceof Error ? cause.message : 'This assignment could not be updated.') });
-  const supportMutation = useMutation({ mutationFn: () => api('/delivery/support', token, { method: 'POST', body: JSON.stringify({ category: supportCategory, message: supportMessage.trim() }) }), onSuccess: async () => { setNotice('Support request submitted.'); setSupportMessage(''); setError(''); await cache.invalidateQueries({ queryKey: ['delivery-support', token] }); }, onError: (cause) => setError(cause instanceof Error ? cause.message : 'Could not save support request') });
+  const supportMutation = useMutation({
+    mutationFn: () => {
+      const body = new FormData();
+      body.append('category', supportCategory);
+      body.append('message', supportMessage.trim());
+      if (supportOrderId) body.append('orderId', supportOrderId);
+      supportAttachments.forEach((attachment) => body.append('attachments', {
+        uri: attachment.uri,
+        name: attachment.name,
+        type: attachment.type,
+      } as unknown as Blob));
+      return api('/delivery/support', token, { method: 'POST', body });
+    },
+    onSuccess: async () => {
+      setNotice('Support request submitted.');
+      setSupportMessage('');
+      setSupportOrderId('');
+      setSupportAttachments([]);
+      setError('');
+      await cache.invalidateQueries({ queryKey: ['delivery-support', token] });
+    },
+    onError: (cause) => setError(cause instanceof Error ? cause.message : 'Could not save support request'),
+  });
 
   const disputeMutation = useMutation({
     mutationFn: () =>
@@ -606,17 +1002,35 @@ function DeliveryApp() {
   });
 
   function decideAssignment(order: Order, decision: 'accept' | 'reject') {
+    if (decision === 'accept' && activeDeliveryOrder && activeDeliveryOrder.id !== order.id) {
+      setTab('deliveries');
+      setSelectedOrderId(activeDeliveryOrder.id);
+      setError('');
+      return;
+    }
     if (decision === 'reject') { Alert.alert('Decline assignment', `Decline ${order.publicId}? Dispatch can assign it to another available partner.`, [{ text: 'Keep assignment', style: 'cancel' }, { text: 'Decline', style: 'destructive', onPress: () => assignmentMutation.mutate({ order, decision }) }]); return; }
     assignmentMutation.mutate({ order, decision });
   }
-  async function updateStatus(order: Order, status: 'IN_DELIVERY' | 'DELIVERED' | 'FAILED_DELIVERY') {
+  async function updateStatus(order: Order, status: 'IN_DELIVERY' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'FAILED_DELIVERY') {
+    if (status === 'OUT_FOR_DELIVERY') { startDeliveryMutation.mutate(order); return; }
     if (status === 'IN_DELIVERY') { arrivalMutation.mutate(order); return; }
-    if (status === 'DELIVERED') { setVerificationOrderId(order.id); setVerificationCodeInput(''); return; }
+    if (status === 'DELIVERED') { setVerificationOrderId(order.id); setVerificationCodeInput(''); setVerificationError(''); return; }
     if (status === 'FAILED_DELIVERY') {
       setFailureReasonOrderId(order.id);
       return;
     }
     setError(''); setNotice(''); statusMutation.mutate({ order, status });
+  }
+  function closeVerification() {
+    setVerificationOrderId('');
+    setVerificationCodeInput('');
+    setVerificationError('');
+  }
+  function closeHandover() {
+    setHandoverOrderId('');
+    setHandoverIntegrityChecked(false);
+    setHandoverTempInput('');
+    setHandoverError('');
   }
   function returnDamagedPackage(order: Order) {
     Alert.alert('Return package to pharmacy', 'Confirm the package has physically been handed back to pharmacy staff. Pharmacy review is required before another dispatch.', [
@@ -629,27 +1043,40 @@ function DeliveryApp() {
     try { const foreground = await Location.requestForegroundPermissionsAsync(); if (foreground.status !== 'granted') throw new Error('Allow location while using the app to share an active delivery location.'); const background = await Location.requestBackgroundPermissionsAsync(); if (background.status !== 'granted') throw new Error('Allow background location to share your location while the app is minimized.'); if (Platform.OS === 'android' && Number(Platform.Version) >= 33) { const permission = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS); if (permission !== PermissionsAndroid.RESULTS.GRANTED) throw new Error('Allow notifications so Android can show the active location service.'); } await SecureStore.setItemAsync('active-delivery-id', order.id); if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) await Location.stopLocationUpdatesAsync(LOCATION_TASK); await Location.startLocationUpdatesAsync(LOCATION_TASK, { accuracy: Location.Accuracy.Balanced, timeInterval: locationIntervalMs, distanceInterval: locationDistanceMeters, pausesUpdatesAutomatically: true, foregroundService: { notificationTitle: 'MediGo delivery active', notificationBody: `Sharing location for ${order.publicId}`, killServiceOnDestroy: true } }); setTrackingOrderId(order.id); setLocationStatus(`Sharing location for ${order.publicId}`); setNotice(''); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not start location tracking'); }
   }
+  async function resendCustomerDeliveryCode(order: Order) {
+    if (resendingDeliveryCode) return;
+    setResendingDeliveryCode(true);
+    setVerificationError('');
+    try {
+      await api(`/delivery/orders/${order.id}/delivery-code`, token, { method: 'POST', body: '{}' });
+      Alert.alert('Code sent', 'A new delivery code was sent to the customer.');
+    } catch (cause) {
+      setVerificationError(cause instanceof Error ? cause.message : 'Could not resend the delivery code.');
+    } finally {
+      setResendingDeliveryCode(false);
+    }
+  }
   function openMaps(address: string) { if (!address.trim()) { setError('This location is unavailable.'); return; } void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`).catch(() => setError('Could not open a maps app on this device.')); }
   const selected = orders.find((order) => order.id === selectedOrderId) || null;
+  const handoverOrder = orders.find((order) => order.id === handoverOrderId) || null;
+  const verificationOrder = orders.find((order) => order.id === verificationOrderId) || null;
   const unreadCount = notificationsQuery.data?.unreadCount || 0;
-  const dashboardGreeting = new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 17 ? 'Good afternoon' : 'Good evening';
-  const dashboardDate = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date());
+  const peakEarningDay = earningsChart.reduce((peak, entry) => entry.amount > peak.amount ? entry : peak, { date: new Date(), amount: 0 });
   const avatarSource = selectedProfilePhoto
     ? { uri: selectedProfilePhoto.uri }
     : profile?.profilePhotoUrl
       ? { uri: `${apiBase}${profile.profilePhotoUrl}?v=${encodeURIComponent(profile.profilePhotoUpdatedAt || '')}`, headers: { authorization: `Bearer ${token}` } }
       : undefined;
 
-  if (splash) return <Animated.View style={[styles.splash, { opacity: splashOpacity }]}><StatusBar barStyle="dark-content" /><Animated.View style={{ transform: [{ translateX: introX }, { translateY: introBounce }] }}><Image source={mascot} style={styles.splashImage} resizeMode="contain" /></Animated.View><Animated.View style={{ opacity: brandOpacity, alignItems: 'center' }}><Text style={styles.brand}>MEDIGO</Text><Text style={styles.tagline}>Your Health, Delivered with Care.</Text></Animated.View><View style={styles.splashLoader}><ActivityIndicator color={C.green} size="small" /><Text style={styles.muted}>Connecting with MediGo.</Text></View></Animated.View>;
+  if (splash) return <Animated.View style={[styles.splash, darkMode && styles.darkScreen, { opacity: splashOpacity }]}><StatusBar barStyle={darkMode ? 'light-content' : 'dark-content'} /><Animated.View style={{ transform: [{ translateX: introX }, { translateY: introBounce }] }}><Image source={mascot} style={styles.splashImage} resizeMode="contain" /></Animated.View><Animated.View style={{ opacity: brandOpacity, alignItems: 'center' }}><Text style={styles.brand}>MEDIGO</Text></Animated.View><View style={styles.splashLoader}><ActivityIndicator color={C.green} size="small" /></View></Animated.View>;
   if (!token) return (
-    <SafeAreaView style={styles.auth}>
-      <StatusBar barStyle="dark-content" />
+    <SafeAreaView style={[styles.auth, darkMode && styles.darkScreen]}>
+      <StatusBar barStyle={darkMode ? 'light-content' : 'dark-content'} />
       <KeyboardAvoidingView style={styles.keyboardContainer} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <ScrollView contentContainerStyle={styles.authContent} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}>
+        <ScrollView contentContainerStyle={[styles.authContent, darkMode && styles.darkContent]} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}>
+          <View style={[styles.authPanel, darkMode && styles.darkCard]}>
           <Image source={mascot} style={styles.authLogo} resizeMode="contain" />
-          <Text style={[styles.eyebrow, styles.authEyebrow]}>DELIVERY PARTNER</Text>
           <Text style={styles.authTitle}>{authMode === 'login' ? 'Welcome Back' : 'Partner registration'}</Text>
-          <Text style={styles.authSubtitle}>{authMode === 'login' ? 'Your next delivery starts here.' : 'Apply to deliver essential medicines safely in your city.'}</Text>
           {notice ? <Text style={styles.success} accessibilityLiveRegion="polite">{notice}</Text> : null}
           {authMode === 'login' ? (
             <>
@@ -660,7 +1087,6 @@ function DeliveryApp() {
                 <TextInput secureTextEntry={!showPassword} autoComplete="current-password" accessibilityLabel="Password" returnKeyType="done" placeholder="Enter your password" value={password} onChangeText={setPassword} style={[styles.input, styles.passwordInput]} />
                 <Pressable style={styles.passwordToggle} accessibilityRole="button" accessibilityLabel={showPassword ? 'Hide password' : 'Show password'} onPress={() => setShowPassword((shown) => !shown)}><Text style={styles.link}>{showPassword ? 'Hide' : 'Show'}</Text></Pressable>
               </View>
-              <Text style={styles.authFoot}>Use your approved delivery partner account.</Text>
             </>
           ) : (
             <View style={styles.registrationForm}>
@@ -683,22 +1109,18 @@ function DeliveryApp() {
               ) : (
                 <Primary title="Send verification code" busy={authBusy} onPress={() => void sendRegistrationCode()} />
               )}
-              {emailVerificationToken ? <Text style={styles.fieldSuccess}>Email address verified.</Text> : null}
               <Text style={styles.fieldLabel}>Password *</Text>
               <View style={styles.passwordInputRow}>
                 <TextInput secureTextEntry={!showPassword} autoComplete="new-password" accessibilityLabel="Password" placeholder="At least 8 characters" value={password} onChangeText={setPassword} style={[styles.input, styles.passwordInput]} />
                 <Pressable accessibilityRole="button" accessibilityLabel={showPassword ? 'Hide password' : 'Show password'} onPress={() => setShowPassword((shown) => !shown)}><Text style={styles.link}>{showPassword ? 'Hide' : 'Show'}</Text></Pressable>
               </View>
               <Text style={[styles.fieldError, styles.passwordFeedback, !(password && registrationErrors.password) && styles.passwordFeedbackEmpty]}>{password && registrationErrors.password ? registrationErrors.password : ' '}</Text>
-              <Text style={styles.passwordHint}>Use at least 8 characters.</Text>
               <Text style={styles.fieldLabel}>Confirm password *</Text>
               <View style={styles.passwordInputRow}>
                 <TextInput secureTextEntry={!showPassword} autoComplete="new-password" accessibilityLabel="Confirm password" placeholder="Re-enter your password" value={confirmPassword} onChangeText={setConfirmPassword} style={[styles.input, styles.passwordInput]} />
                 <Pressable style={styles.passwordToggle} accessibilityRole="button" accessibilityLabel={showPassword ? 'Hide confirmation' : 'Show confirmation'} onPress={() => setShowPassword((shown) => !shown)}><Text style={styles.link}>{showPassword ? 'Hide' : 'Show'}</Text></Pressable>
               </View>
               <Text style={[styles.fieldError, styles.passwordFeedback, !(confirmPassword && registrationErrors.confirmPassword) && styles.passwordFeedbackEmpty]}>{confirmPassword && registrationErrors.confirmPassword ? registrationErrors.confirmPassword : ' '}</Text>
-              <Text style={styles.passwordHint}>Re-enter your password to confirm.</Text>
-              <Text style={styles.hint}>Verify your email to create your account. You can complete your address, vehicle, and identity details after signing in.</Text>
             </View>
           )}
           {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
@@ -711,6 +1133,7 @@ function DeliveryApp() {
               <Text style={[styles.authSwitchAction, styles.authSwitchActionText]}>{authMode === 'login' ? 'Apply as partner' : 'Back to sign in'}</Text>
             </Pressable>
           </View>
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -720,9 +1143,7 @@ function DeliveryApp() {
     <View style={styles.registrationGateCard}>
       <View style={[styles.authContent, styles.registrationAuthContent]}>
         <Image source={mascot} style={[styles.authLogo, styles.registrationAuthLogo]} resizeMode="contain" />
-        <Text style={[styles.eyebrow, styles.authEyebrow]}>DELIVERY PARTNER</Text>
         <Text style={[styles.authTitle, styles.registrationAuthTitle]}>Complete your profile</Text>
-        <Text style={[styles.authSubtitle, styles.registrationAuthSubtitle]}>Signed in as {profile?.name || 'delivery partner'} · {profile?.phone || profile?.email}</Text>
         <View style={styles.registrationForm}>
           <Text style={[styles.sectionTitle, styles.registrationSectionTitle]}>Home address</Text>
           <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>Address line *</Text>
@@ -753,7 +1174,6 @@ function DeliveryApp() {
           <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>Driving-licence number *</Text>
           <TextInput autoCapitalize="characters" accessibilityLabel="Driving licence number" placeholder="Enter your driving-licence number" value={registration.drivingLicenseRef} onChangeText={(value) => changeRegistration('drivingLicenseRef', value.toUpperCase())} style={[styles.input, styles.registrationInput]} />
           {registration.drivingLicenseRef && registrationErrors.drivingLicenseRef ? <Text style={styles.fieldError}>{registrationErrors.drivingLicenseRef}</Text> : null}
-          <Text style={styles.hint}>Required for all delivery partners. An administrator will verify it before approval.</Text>
           <RegistrationDocumentCard title="Driving licence photo *" helper="Take a photo or choose from your gallery · max 5 MB" selection={registrationDocuments.drivingLicense} error={registrationDocuments.drivingLicense ? '' : registrationErrors.drivingLicenseFile} onPress={() => chooseRegistrationDocument('drivingLicense')} />
           <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>PAN number *</Text>
           <TextInput autoCapitalize="characters" maxLength={10} accessibilityLabel="PAN number" placeholder="ABCDE1234F" value={registration.panNumber} onChangeText={(value) => changeRegistration('panNumber', value.toUpperCase())} style={[styles.input, styles.registrationInput]} />
@@ -782,7 +1202,6 @@ function DeliveryApp() {
             error={registrationDocuments.identity ? '' : registrationErrors.identityDocumentFile}
             onPress={() => chooseRegistrationDocument('identity')}
           />
-          <Text style={styles.hint}>Identity and tax details are encrypted and reviewed by authorized operations staff.</Text>
           <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: registration.ageConfirmed }} onPress={() => changeRegistration('ageConfirmed', !registration.ageConfirmed)} style={styles.ageConfirmation}>
             <View style={registration.ageConfirmed ? styles.checkboxChecked : styles.checkbox} />
             <Text style={styles.body}>I confirm that I am at least 18 years old. *</Text>
@@ -797,80 +1216,284 @@ function DeliveryApp() {
     </View>
   ) : null;
 
+  if (nursingMode && token) return <NurseWorkspace token={token} onSignOut={() => void signOut()} darkMode={darkMode} />;
+
   const pickupCount = assignedOrders.filter((order) => order.status === 'READY').length;
-  const activeCount = orders.filter((order) => order.status === 'IN_DELIVERY').length;
+  const readyQueueCount = assignedOrders.filter((order) => ['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED'].includes(order.status)).length;
+  const inProgressQueueCount = assignedOrders.filter((order) => ['PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status)).length;
+  const activeCount = orders.filter((order) => ['DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status)).length;
   const completedToday = orders.filter((order) => order.status === 'DELIVERED' && order.updatedAt && new Date(order.updatedAt).toDateString() === new Date().toDateString()).length;
   const issueCount = orders.filter((order) => order.status === 'FAILED_DELIVERY').length;
+  const dashboardStats = [
+    { label: 'Ready for pickup', value: ordersQuery.isLoading && !orders.length ? '—' : String(pickupCount), icon: '▣' },
+    { label: 'Out for delivery', value: ordersQuery.isLoading && !orders.length ? '—' : String(activeCount), icon: '♧', highlight: activeCount > 0 },
+    { label: 'Completed today', value: ordersQuery.isLoading && !orders.length ? '—' : String(completedToday), icon: '✓' },
+    { label: 'Needs attention', value: ordersQuery.isLoading && !orders.length ? '—' : String(issueCount), icon: '◷', warning: issueCount > 0 },
+  ];
 
-  return <SafeAreaView style={styles.safe}>
-    <StatusBar barStyle="dark-content" />
-    <KeyboardAvoidingView style={styles.app} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <View style={styles.topbar}>
+  return <SafeAreaView style={[styles.safe, darkMode && styles.darkScreen]}>
+    <StatusBar barStyle={darkMode ? 'light-content' : 'dark-content'} />
+    <KeyboardAvoidingView style={[styles.app, darkMode && styles.darkScreen]} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <View style={[styles.topbar, Platform.OS === 'android' && styles.androidTopbar, darkMode && styles.darkSurface]}>
         <View style={styles.brandSmall}>
-          <View style={styles.logoTile}><Image source={mascot} style={styles.topLogo} resizeMode="contain" /></View>
-          <View><Text style={styles.brandSmallText}>MEDIGO</Text><Text style={styles.brandSmallSub}>DELIVERY PARTNER</Text></View>
+          <View style={[styles.logoTile, darkMode && styles.darkLogoTile]}><Image source={darkMode ? transparentMascot : mascot} style={styles.topLogo} resizeMode="contain" /></View>
+          <View><Text style={[styles.brandSmallText, Platform.OS === 'android' && styles.androidBrandTitle]}>MEDIGO</Text><Text style={[styles.brandSmallSub, Platform.OS === 'android' && styles.androidBrandSubtitle]}>DELIVERY PARTNER</Text></View>
         </View>
-        <View style={styles.topActions}>
-          {networkConnected === false && <View style={styles.offlineBadge} accessibilityRole="text" accessibilityLabel="No internet connection">
-            <View style={styles.offlineDot} />
-            <Text style={styles.offlineBadgeText}>Offline</Text>
+        <View style={[styles.topActions, Platform.OS === 'android' && styles.androidTopActions]}>
+          {profile && <View style={[styles.headerAvailability, profile.available && networkConnected !== false && styles.headerAvailabilityOnline]}>
+            <View style={[styles.headerAvailabilityDot, profile.available && networkConnected !== false && styles.headerAvailabilityDotOnline]} />
+            <Text style={[styles.headerAvailabilityText, profile.available && networkConnected !== false && styles.headerAvailabilityTextOnline]}>{networkConnected === false ? 'No internet' : profile.available ? 'Online' : 'Offline'}</Text>
           </View>}
-          <Pressable style={[styles.notificationBell, styles.headerActionAccessible, (notificationMenuOpen || tab === 'notifications') && styles.notificationBellActive]} onPress={() => {
+          <Pressable style={[styles.notificationBell, styles.headerActionAccessible, darkMode && styles.darkNotificationBell, (notificationMenuOpen || tab === 'notifications') && styles.notificationBellActive, darkMode && (notificationMenuOpen || tab === 'notifications') && styles.darkNotificationBellActive]} android_ripple={{ color: darkMode ? 'rgba(166,223,191,0.12)' : 'rgba(23,100,71,0.12)' }} onPress={() => {
             const open = !notificationMenuOpen;
             setNotificationMenuOpen(open);
             if (open) void notificationsQuery.refetch();
           }} accessibilityRole="button" accessibilityLabel={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'} accessibilityState={{ expanded: notificationMenuOpen }} disabled={registrationSetup}>
-            <View style={{ width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }}><MobileIcon name="bell" color={(notificationMenuOpen || tab === 'notifications') ? '#176447' : '#52645a'} size={18} /></View>
+            <View style={{ width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }}><MobileIcon name="bell" color={(notificationMenuOpen || tab === 'notifications') ? (darkMode ? '#a6dfbf' : C.green) : (darkMode ? '#aaa' : '#52645a')} size={18} /></View>
             {unreadCount > 0 && <View style={styles.notificationDot}><Text style={styles.notificationDotText}>{unreadCount > 99 ? '99+' : unreadCount}</Text></View>}
           </Pressable>
-          <Pressable style={[styles.avatar, styles.headerActionAccessible, tab === 'profile' && styles.avatarActive]} onPress={() => { setNotificationMenuOpen(false); setTab('profile'); setSelectedOrderId(''); }} accessibilityRole="button" accessibilityLabel="Profile">
-            {avatarSource && !profilePhotoLoadFailed ? <Image source={avatarSource} style={styles.avatarImage} resizeMode="cover" onError={() => setProfilePhotoLoadFailed(true)} /> : <Text style={[styles.avatarText, tab === 'profile' && styles.avatarTextActive]}>{initials(profile?.name)}</Text>}
+          <Pressable style={[styles.avatar, styles.headerActionAccessible]} android_ripple={{ color: 'rgba(23,100,71,0.16)' }} onPress={() => {
+            if (profileMenuOpen) closeProfileMenu();
+            else {
+              setNotificationMenuOpen(false);
+              setSelectedOrderId('');
+              setProfileMenuOpen(true);
+            }
+          }} accessibilityRole="button" accessibilityLabel="Profile menu" accessibilityState={{ expanded: profileMenuOpen }} disabled={registrationSetup}>
+            {avatarSource && !profilePhotoLoadFailed ? <Image source={avatarSource} style={styles.avatarImage} resizeMode="cover" onError={() => setProfilePhotoLoadFailed(true)} /> : <Text style={styles.avatarText}>{initials(profile?.name)}</Text>}
+            <View style={[styles.headerOnlineDot, profile?.active && profile.available && styles.headerOnlineDotActive]} />
           </Pressable>
         </View>
       </View>
-      {notificationMenuOpen && !registrationSetup && <View style={styles.notificationMenu} accessibilityLabel="Recent notifications">
-        <View style={styles.notificationMenuHeader}>
-          <Text style={styles.cardTitle}>Notifications</Text>
-          <Text style={styles.muted}>{unreadCount} unread</Text>
+      <Modal visible={notificationMenuOpen && !registrationSetup} transparent animationType="fade" onRequestClose={() => setNotificationMenuOpen(false)}>
+        <View style={styles.notificationOverlay}>
+          <Pressable style={styles.notificationScrim} accessibilityRole="button" accessibilityLabel="Close notifications" onPress={() => setNotificationMenuOpen(false)} />
+          <View style={[styles.notificationDialog, darkMode && styles.darkCard]} accessibilityLabel="Recent notifications">
+            <View style={styles.notificationMenuHeader}>
+              <Text style={[styles.cardTitle, darkMode && styles.darkText]}>Notifications</Text>
+              <Text style={[styles.muted, darkMode && styles.darkMuted]}>{unreadCount} unread</Text>
+            </View>
+            {notificationsQuery.isError && !notificationsQuery.data ? <View style={styles.notificationMenuEmpty}>
+              <Text style={[styles.body, darkMode && styles.darkMuted]}>Notifications couldn’t be loaded.</Text>
+              <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => void notificationsQuery.refetch()}><Text style={styles.secondaryText}>Try again</Text></Pressable>
+            </View> : notificationsQuery.data?.data.slice(0, 4).length ? notificationsQuery.data.data.slice(0, 4).map((item) => <View key={item.id} style={[styles.notificationPreview, !item.readAt && styles.notificationPreviewUnread]}>
+              <Pressable accessibilityRole="button" style={styles.notificationPreviewContent} onPress={() => {
+                setNotificationMenuOpen(false);
+                if (item.resourceType === 'Order' && item.resourceId) {
+                  setTab('deliveries');
+                  setSelectedOrderId(item.resourceId);
+                  void markDeliveryNotificationRead(item);
+                  void ordersQuery.refetch();
+                } else {
+                  void markDeliveryNotificationRead(item);
+                }
+              }}>
+                <Text numberOfLines={1} style={[styles.cardTitle, darkMode && styles.darkText]}>{item.title}</Text>
+                <Text numberOfLines={2} style={[styles.body, darkMode && styles.darkMuted]}>{item.message}</Text>
+                <Text style={[styles.muted, darkMode && styles.darkMuted]}>{dateTime(item.createdAt)}</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Clear notification: ${item.title}`} style={styles.notificationClearButton} disabled={clearNotificationMutation.isPending} onPress={() => clearNotificationMutation.mutate(item.id)}><Text style={styles.link}>Clear</Text></Pressable>
+            </View>) : <View style={styles.notificationMenuEmpty}>
+              {notificationsQuery.isFetching ? <ActivityIndicator color={C.green} /> : <>
+                <View style={[styles.notificationSuccessIcon, darkMode && styles.profileMenuOptionIconDark]}><MobileIcon name="check" color={darkMode ? '#a6dfbf' : C.green} size={18} /></View>
+                <Text style={[styles.body, darkMode && styles.darkMuted]}>You’re all caught up.</Text>
+              </>}
+            </View>}
+            {!!notificationsQuery.data?.data.length && <Pressable
+              accessibilityRole="button"
+              style={[styles.notificationClear, clearAllNotificationsMutation.isPending && styles.disabled]}
+              disabled={clearAllNotificationsMutation.isPending}
+              onPress={() => clearAllNotificationsMutation.mutate()}
+            >
+              <Text style={styles.link}>{clearAllNotificationsMutation.isPending ? 'Clearing…' : 'Clear all notifications'}</Text>
+            </Pressable>}
+            <Pressable accessibilityRole="button" style={styles.notificationMore} onPress={() => {
+              setNotificationMenuOpen(false);
+              setTab('notifications');
+              setSelectedOrderId('');
+            }}><Text style={[styles.secondaryText, darkMode && styles.darkText]}>More · View all notifications</Text></Pressable>
+          </View>
         </View>
-        {notificationsQuery.isError && !notificationsQuery.data ? <View style={styles.notificationMenuEmpty}>
-          <Text style={styles.body}>Notifications couldn’t be loaded.</Text>
-          <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => void notificationsQuery.refetch()}><Text style={styles.secondaryText}>Try again</Text></Pressable>
-        </View> : notificationsQuery.data?.data.slice(0, 4).length ? notificationsQuery.data.data.slice(0, 4).map((item) => <View key={item.id} style={[styles.notificationPreview, !item.readAt && styles.notificationPreviewUnread]}>
-          <Pressable accessibilityRole="button" style={styles.notificationPreviewContent} onPress={() => {
-            setNotificationMenuOpen(false);
-            if (item.resourceType === 'Order' && item.resourceId) {
-              setTab('deliveries');
-              setSelectedOrderId(item.resourceId);
-              void markDeliveryNotificationRead(item);
-              void ordersQuery.refetch();
-            } else {
-              void markDeliveryNotificationRead(item);
-            }
-          }}>
-            <Text numberOfLines={1} style={styles.cardTitle}>{item.title}</Text>
-            <Text numberOfLines={2} style={styles.body}>{item.message}</Text>
-            <Text style={styles.muted}>{dateTime(item.createdAt)}</Text>
-          </Pressable>
-          {!item.readAt && <Pressable accessibilityRole="button" style={styles.notificationReadButton} onPress={() => void markDeliveryNotificationRead(item)}><Text style={styles.link}>Read</Text></Pressable>}
-        </View>) : <View style={styles.notificationMenuEmpty}>
-          {notificationsQuery.isFetching ? <ActivityIndicator color={C.green} /> : <Text style={styles.body}>You’re all caught up.</Text>}
-        </View>}
-        {unreadCount > 0 && <Pressable
-          accessibilityRole="button"
-          style={[styles.notificationClear, markAllNotificationsReadMutation.isPending && styles.disabled]}
-          disabled={markAllNotificationsReadMutation.isPending}
-          onPress={() => markAllNotificationsReadMutation.mutate()}
-        >
-          <Text style={styles.link}>{markAllNotificationsReadMutation.isPending ? 'Clearing…' : 'Mark all as read'}</Text>
-        </Pressable>}
-        <Pressable accessibilityRole="button" style={styles.notificationMore} onPress={() => {
-          setNotificationMenuOpen(false);
-          setTab('notifications');
-          setSelectedOrderId('');
-        }}><Text style={styles.secondaryText}>More · View all notifications</Text></Pressable>
-      </View>}
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}>
+      </Modal>
+      <Modal visible={!!earningDetails} transparent animationType="fade" onRequestClose={() => setEarningDetails(null)}>
+        <View style={styles.earningDetailsOverlay}>
+          <Pressable style={styles.earningDetailsScrim} accessibilityRole="button" accessibilityLabel="Close delivery credit details" onPress={() => setEarningDetails(null)} />
+          {earningDetails && <View style={[styles.earningDetailsSheet, darkMode && styles.darkCard]}>
+            <View style={styles.earningDetailsHeader}>
+              <View style={[styles.payoutHistoryIcon, darkMode && styles.payoutHistoryIconDark]}><Text style={[styles.payoutHistoryIconText, darkMode && styles.payoutHistoryAmountDark]}>↓</Text></View>
+              <View style={styles.earningDetailsHeaderCopy}>
+                <Text style={[styles.earningDetailsTitle, darkMode && styles.darkText]}>Delivery credit</Text>
+                <Text style={[styles.earningDetailsSubtitle, darkMode && styles.darkMuted]} numberOfLines={1}>{earningDetails.orderReference}</Text>
+              </View>
+              <Pressable accessibilityRole="button" accessibilityLabel="Close details" style={[styles.earningDetailsClose, darkMode && styles.earningDetailsCloseDark]} onPress={() => setEarningDetails(null)}>
+                <Text style={[styles.earningDetailsCloseText, darkMode && styles.darkText]}>×</Text>
+              </Pressable>
+            </View>
+            <View style={[styles.earningDetailsSummary, darkMode && styles.earningDetailsSummaryDark]}>
+              <Text style={[styles.earningDetailsAmount, darkMode && styles.darkText]}>{money(earningDetails.currency, earningDetails.amount)}</Text>
+              <Text style={[styles.status, darkMode && styles.darkStatus]}>{label(earningDetails.status)}</Text>
+            </View>
+            <ScrollView style={styles.earningDetailsScroll} contentContainerStyle={styles.earningDetailsRows} showsVerticalScrollIndicator>
+              {[
+                { label: 'Payout batch', value: earningDetails.payoutReference || 'Pending settlement batch' },
+                { label: 'Credited', value: dateTime(earningDetails.createdAt) },
+                { label: 'Settled', value: earningDetails.settledAt ? dateTime(earningDetails.settledAt) : 'Not settled' },
+                { label: 'Pickup pharmacy', value: earningDetails.orderDetails?.pickupPharmacy || 'Not recorded' },
+                { label: 'Drop-off distance', value: 'Not recorded in the ledger' },
+                { label: 'Delivery charge', value: earningDetails.orderDetails?.deliveryCharge != null ? money(earningDetails.currency, earningDetails.orderDetails.deliveryCharge) : 'Not itemized separately' },
+                { label: 'Tip / bonus', value: 'Not itemized in the ledger' },
+                ...(earningDetails.settlementReference ? [{ label: 'Settlement reference', value: earningDetails.settlementReference }] : []),
+                ...(earningDetails.note ? [{ label: 'Ledger note', value: earningDetails.note }] : []),
+                { label: 'Record ID', value: earningDetails.id },
+              ].map((item) => <View key={item.label} style={[styles.earningDetailsRow, darkMode && styles.earningDetailsRowDark]}>
+                <Text style={[styles.earningDetailsLabel, darkMode && styles.darkMuted]}>{item.label}</Text>
+                <Text style={[styles.earningDetailsValue, darkMode && styles.darkText]}>{item.value}</Text>
+              </View>)}
+            </ScrollView>
+            <View style={styles.earningDetailsActions}>
+              {earningDetails.status !== 'DISPUTED' && <Pressable accessibilityRole="button" style={styles.earningDetailsDisputeButton} onPress={() => {
+                setDisputeTarget({ earningId: earningDetails.id, reference: earningDetails.orderReference });
+                setDisputeDescription('');
+                setEarningDetails(null);
+              }}><Text style={styles.earningDetailsDisputeText}>Dispute credit</Text></Pressable>}
+              <Pressable accessibilityRole="button" style={[styles.earningDetailsCloseButton, darkMode && styles.earningDetailsCloseButtonDark]} onPress={() => setEarningDetails(null)}>
+                <Text style={[styles.earningDetailsCloseButtonText, darkMode && styles.darkText]}>Close</Text>
+              </Pressable>
+            </View>
+          </View>}
+        </View>
+      </Modal>
+      <Modal visible={!!handoverOrder && !registrationSetup} transparent animationType="fade" statusBarTranslucent onRequestClose={closeHandover}>
+        <View style={styles.verificationOverlay}>
+          <Pressable style={styles.verificationScrim} accessibilityRole="button" accessibilityLabel="Close handover inspection" onPress={closeHandover} />
+          <KeyboardAvoidingView style={styles.verificationKeyboard} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <ScrollView contentContainerStyle={styles.verificationScrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              {handoverOrder && <View style={[styles.verificationSheet, darkMode && styles.darkCard]}>
+                <View style={styles.verificationHeader}>
+                  <View style={styles.verificationHeaderCopy}>
+                    <Text style={[styles.sectionTitle, darkMode && styles.darkText]}>Inspect package</Text>
+                    <Text style={[styles.body, darkMode && styles.darkMuted]}>{handoverOrder.publicId}</Text>
+                  </View>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Close handover inspection" style={[styles.earningDetailsClose, darkMode && styles.earningDetailsCloseDark]} onPress={closeHandover}>
+                    <Text style={[styles.earningDetailsCloseText, darkMode && styles.darkText]}>×</Text>
+                  </Pressable>
+                </View>
+                <Text style={[styles.body, darkMode && styles.darkMuted]}>Verify the package before pickup.</Text>
+                {handoverOrder.handlingInstructions ? <Text style={styles.warning}>Special handling: {handoverOrder.handlingInstructions}</Text> : null}
+                {handoverOrder.requiresTemperatureControl ? (
+                  <>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><MobileIcon name="thermometer" color="#0277bd" /><Text style={[styles.body, { color: '#0277bd', fontWeight: '700' }]}>Cold Chain Item · Temperature monitored</Text></View>
+                    <Text style={styles.fieldLabel}>Handover temperature (°C)</Text>
+                    <TextInput
+                      value={handoverTempInput}
+                      onChangeText={(value) => { setHandoverTempInput(value); setHandoverError(''); }}
+                      keyboardType="numeric"
+                      placeholder="e.g. 4.0"
+                      placeholderTextColor={darkMode ? '#888' : undefined}
+                      style={[styles.input, darkMode && styles.darkInput]}
+                    />
+                  </>
+                ) : null}
+                <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: handoverIntegrityChecked }} onPress={() => { setHandoverIntegrityChecked((checked) => !checked); setHandoverError(''); }} style={[styles.handoverIntegrity, darkMode && styles.handoverIntegrityDark]}>
+                  <View style={handoverIntegrityChecked ? styles.checkboxChecked : styles.checkbox} />
+                  <Text style={[styles.body, darkMode && styles.darkMuted, { flex: 1, fontWeight: '700' }]}>Package seal is intact and undamaged</Text>
+                </Pressable>
+                {handoverError ? <Text style={styles.error} accessibilityRole="alert">{handoverError}</Text> : null}
+                <Primary
+                  title="Confirm handover"
+                  busy={pickupMutation.isPending}
+                  onPress={() => {
+                    if (!handoverIntegrityChecked) {
+                      setHandoverError('Confirm the package seal is intact before pickup.');
+                      return;
+                    }
+                    let temperature: number | undefined;
+                    if (handoverTempInput.trim()) {
+                      const parsed = Number(handoverTempInput);
+                      if (!Number.isFinite(parsed) || parsed < -50 || parsed > 50) {
+                        setHandoverError('Enter a temperature between -50°C and 50°C.');
+                        return;
+                      }
+                      temperature = parsed;
+                    }
+                    if (handoverOrder) pickupMutation.mutate({ order: handoverOrder, temperature });
+                  }}
+                />
+                <Pressable accessibilityRole="button" style={styles.secondary} onPress={closeHandover}>
+                  <Text style={styles.secondaryText}>Cancel</Text>
+                </Pressable>
+              </View>}
+            </ScrollView>
+          </KeyboardAvoidingView>
+        </View>
+      </Modal>
+      <Modal visible={!!verificationOrderId && !registrationSetup} transparent animationType="fade" onRequestClose={closeVerification}>
+        <View style={styles.verificationOverlay}>
+          <Pressable style={styles.verificationScrim} accessibilityRole="button" accessibilityLabel="Close delivery code entry" onPress={closeVerification} />
+          <KeyboardAvoidingView style={styles.verificationKeyboard} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <ScrollView contentContainerStyle={styles.verificationScrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              <View style={[styles.verificationSheet, darkMode && styles.darkCard]}>
+                <View style={styles.verificationHeader}>
+                  <View style={styles.verificationHeaderCopy}>
+                    <Text style={[styles.sectionTitle, darkMode && styles.darkText]}>Complete delivery</Text>
+                    <Text style={[styles.body, darkMode && styles.darkMuted]}>{verificationOrder ? verificationOrder.publicId : 'Delivery order'}</Text>
+                  </View>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Close delivery code entry" style={[styles.earningDetailsClose, darkMode && styles.earningDetailsCloseDark]} onPress={closeVerification}>
+                    <Text style={[styles.earningDetailsCloseText, darkMode && styles.darkText]}>×</Text>
+                  </Pressable>
+                </View>
+                <Text style={[styles.body, darkMode && styles.darkMuted]}>Ask the customer for their six-digit delivery code.</Text>
+                <TextInput
+                  accessibilityLabel="Customer delivery code"
+                  autoComplete="one-time-code"
+                  autoFocus
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  onChangeText={(value) => {
+                    setVerificationCodeInput(value.replace(/\D/g, '').slice(0, 6));
+                    setVerificationError('');
+                  }}
+                  placeholder="••••••"
+                  placeholderTextColor={darkMode ? '#888' : undefined}
+                  returnKeyType="done"
+                  style={[styles.input, styles.verificationCodeInput, darkMode && styles.darkInput]}
+                  textContentType="oneTimeCode"
+                  value={verificationCodeInput}
+                />
+                {verificationError ? <Text style={styles.error} accessibilityRole="alert">{verificationError}</Text> : null}
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={resendingDeliveryCode || statusMutation.isPending || !verificationOrder}
+                  style={[styles.secondary, (resendingDeliveryCode || statusMutation.isPending || !verificationOrder) && styles.disabled]}
+                  onPress={() => verificationOrder && void resendCustomerDeliveryCode(verificationOrder)}
+                >
+                  <Text style={styles.secondaryText}>{resendingDeliveryCode ? 'Sending code…' : 'Resend code to customer'}</Text>
+                </Pressable>
+                <Primary
+                  title="Verify code and complete"
+                  busy={statusMutation.isPending}
+                  disabled={verificationCodeInput.length !== 6 || !verificationOrder}
+                  onPress={() => {
+                    if (!verificationOrder) {
+                      setVerificationError('This delivery could not be found. Refresh your assignments and try again.');
+                      return;
+                    }
+                    if (!/^\d{6}$/.test(verificationCodeInput)) {
+                      setVerificationError('Enter the six-digit customer delivery code.');
+                      return;
+                    }
+                    statusMutation.mutate({ order: verificationOrder, status: 'DELIVERED', verificationCode: verificationCodeInput });
+                  }}
+                />
+                <Pressable accessibilityRole="button" style={styles.secondary} onPress={closeVerification}>
+                  <Text style={styles.secondaryText}>Cancel</Text>
+                </Pressable>
+              </View>
+            </ScrollView>
+          </KeyboardAvoidingView>
+        </View>
+      </Modal>
+      <ScrollView contentContainerStyle={[styles.content, Platform.OS === 'android' && styles.androidContent, darkMode && styles.darkContent]} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}>
         {networkConnected === false && !registrationSetup && <View style={styles.offlineNotice} accessibilityRole="alert">
           <Text style={styles.offlineNoticeTitle}>You’re offline</Text>
           <Text style={styles.offlineNoticeText}>Showing the latest information available. Reconnect to accept offers or update deliveries.</Text>
@@ -879,85 +1502,134 @@ function DeliveryApp() {
           <View style={styles.lockedFeature} accessibilityRole="alert">
             <View style={styles.lockedFeatureIcon}><MobileIcon name="lock" color={C.green} size={34} /></View>
             <Text style={styles.lockedFeatureTitle}>Feature locked</Text>
-            <Text style={styles.body}>Complete your profile and wait for verification to unlock delivery features.</Text>
+            <Text style={styles.body}>Complete your profile for verification.</Text>
             <Pressable style={styles.primary} onPress={() => setTab('profile')}><Text style={styles.primaryText}>Go to profile</Text></Pressable>
             <View style={styles.lockWatermark} accessibilityElementsHidden><MobileIcon name="lock" color="rgba(23, 100, 71, 0.055)" size={180} /></View>
           </View>
         ) : (
-          <>
+          <Animated.View style={[styles.pageSections, { opacity: screenOpacity, transform: [{ translateY: screenOffset }] }]}>
             {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
             {notice ? <Text style={styles.success} accessibilityLiveRegion="polite">{notice}</Text> : null}
             {tab === 'home' && <>
-              <View style={styles.dashboardHero}>
-                <View style={styles.headingRow}>
-                  <View style={styles.dashboardWelcome}>
-                    <Text style={styles.eyebrow}>YOUR DELIVERY DASHBOARD</Text>
-                    <Text style={styles.title}>{dashboardGreeting}, {profile?.name || 'Partner'}</Text>
-                    <Text style={styles.subtitle}>Your daily overview and next delivery are here.</Text>
-                  </View>
-                  <Pressable accessibilityRole="button" accessibilityLabel={ordersQuery.isFetching ? 'Refreshing deliveries' : 'Refresh deliveries'} disabled={ordersQuery.isFetching} onPress={() => void ordersQuery.refetch()} style={[styles.refresh, styles.refreshAccessible]}>
-                    {ordersQuery.isFetching ? <ActivityIndicator color={C.green} size="small" /> : <Text style={styles.link}>↻</Text>}
-                  </Pressable>
-                </View>
-                <Text style={styles.dashboardDate}>{dashboardDate}</Text>
-              </View>
-              <View style={[styles.availability, profile?.available && styles.availabilityOnline]}>
-                <View style={styles.availabilityLeft}><View style={[styles.dot, profile?.available && styles.dotOnline]} /><View style={styles.availabilityCopy}><Text style={styles.availabilityTitle}>{profile?.available ? 'You’re online' : 'You’re offline'}</Text><Text style={styles.availabilityText}>{!profile?.active ? 'Your account is inactive. Contact support for help.' : profile?.available ? 'You’re visible and can receive new delivery offers.' : 'Go online when you’re ready to receive delivery offers.'}</Text></View></View><Switch accessibilityLabel={profile?.available ? 'Go offline' : 'Go online'} accessibilityState={{ checked: !!profile?.available, disabled: availabilityMutation.isPending || !profile?.active }} value={!!profile?.available} disabled={availabilityMutation.isPending || !profile?.active} onValueChange={(val) => availabilityMutation.mutate(val)} thumbColor="#fff" trackColor={{ false: '#d7ded9', true: C.green }} />
+              <View style={[styles.availability, profile?.available && styles.availabilityOnline, darkMode && styles.darkCard]}>
+                <View style={styles.availabilityLeft}><View style={[styles.dot, profile?.available && styles.dotOnline]} /><View style={styles.availabilityCopy}><View style={styles.availabilityTitleRow}><Text style={[styles.availabilityTitle, darkMode && styles.darkText]}>{profile?.available ? 'You’re online' : 'You’re offline'}</Text></View><Pressable accessibilityRole="button" onPress={() => setTab('earnings')}><Text style={[styles.availabilityEarnings, darkMode && styles.profileMenuEmailDark]}>{earningsQuery.data ? `${money(earningsQuery.data.currency, earningsQuery.data.month)} this month  ›` : 'View earnings  ›'}</Text></Pressable></View></View><Switch accessibilityLabel={profile?.available ? 'Go offline' : 'Go online'} accessibilityState={{ checked: !!profile?.available, disabled: availabilityMutation.isPending || !profile?.active }} value={!!profile?.available} disabled={availabilityMutation.isPending || !profile?.active} onValueChange={(val) => availabilityMutation.mutate(val)} thumbColor="#fff" trackColor={{ false: '#b8c2bc', true: '#176447' }} />
               </View>
               <View style={styles.statGrid}>
-                <View style={styles.stat}><Text style={styles.statValue}>{ordersQuery.isLoading && !orders.length ? '—' : pickupCount}</Text><Text style={styles.statLabel}>Ready for pickup</Text></View>
-                <View style={styles.stat}><Text style={styles.statValue}>{ordersQuery.isLoading && !orders.length ? '—' : activeCount}</Text><Text style={styles.statLabel}>Out for delivery</Text></View>
-                <View style={styles.stat}><Text style={styles.statValue}>{ordersQuery.isLoading && !orders.length ? '—' : completedToday}</Text><Text style={styles.statLabel}>Completed today</Text></View>
-                <View style={styles.stat}><Text style={styles.statValue}>{ordersQuery.isLoading && !orders.length ? '—' : issueCount}</Text><Text style={styles.statLabel}>Needs attention</Text></View>
+                {dashboardStats.map((item) => <View key={item.label} style={[styles.stat, darkMode && styles.darkCard, item.highlight && (darkMode ? styles.statHighlightedDark : styles.statHighlighted), item.warning && (darkMode ? styles.statWarningDark : styles.statWarning)]}>
+                  <View style={styles.statTop}><Text style={[styles.statValue, item.highlight && styles.statValueHighlighted, item.warning && styles.statValueWarning]}>{item.value}</Text><View style={[styles.statIcon, item.highlight && styles.statIconHighlighted, item.warning && styles.statIconWarning]}><Text style={[styles.statIconText, item.highlight && styles.statValueHighlighted, item.warning && styles.statValueWarning]}>{item.icon}</Text></View></View>
+                  <Text style={[styles.statLabel, darkMode && styles.darkMuted]}>{item.label}</Text>
+                </View>)}
               </View>
-              <View style={styles.card}>
-                <View style={styles.sectionHead}><View><Text style={styles.eyebrow}>NEW OFFERS</Text><Text style={styles.sectionTitle}>Delivery offers to accept</Text></View><Text style={styles.offerCount}>{availableOrders.length} available</Text></View>
-                {!profile?.available && <Text style={styles.hint}>Go online to accept a delivery offer.</Text>}
-                {ordersQuery.isLoading && !orders.length ? <View style={styles.loadingInline}><ActivityIndicator color={C.green} /><Text style={styles.body}>Checking for delivery offers…</Text></View> : availableOrders.length ? availableOrders.slice(0, 3).map((order) => <OrderCard key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending || !profile?.available} />) : <View style={styles.offerEmpty}><Text style={styles.cardTitle}>No new offers right now</Text><Text style={styles.body}>We’ll show new delivery offers here as soon as they’re available.</Text></View>}
+              <View style={[styles.card, darkMode && styles.darkCard]}>
+                <View style={styles.sectionHead}><View><Text style={[styles.sectionTitle, darkMode && styles.darkText]}>Delivery offers to accept</Text></View><Text style={[styles.offerCount, darkMode && styles.darkNested]}>{availableOrders.length} available</Text></View>
+                {ordersQuery.isLoading && !orders.length ? <View style={styles.loadingInline}><ActivityIndicator color={C.green} /></View> : availableOrders.length ? availableOrders.slice(0, 2).map((order) => <OrderCard darkMode={darkMode} key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={openHandover} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} hasActiveDelivery={!!activeDeliveryOrder && activeDeliveryOrder.id !== order.id} activeDeliveryPublicId={activeDeliveryOrder?.publicId} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending || !profile?.available} />) : <View style={styles.offerEmpty}><Text style={[styles.cardTitle, darkMode && styles.darkText]}>No new offers right now</Text></View>}
               </View>
               <View style={styles.sectionHead}><Text style={styles.sectionTitle}>Active assignments</Text><Pressable accessibilityRole="button" onPress={() => setTab('deliveries')}><Text style={styles.link}>See all ({assignedOrders.length})</Text></Pressable></View>
-              {ordersQuery.isLoading && !orders.length ? <View style={styles.empty}><ActivityIndicator color={C.green} /><Text style={styles.body}>Loading assignments…</Text></View> : activeOrders.length ? activeOrders.slice(0, 2).map((order) => <OrderCard key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending} />) : <Empty title="No active deliveries" copy="New assignments will appear here when available." onRetry={() => void ordersQuery.refetch()} />}
+              {ordersQuery.isLoading && !orders.length ? <View style={styles.empty}><ActivityIndicator color={C.green} /></View> : activeOrders.length ? activeOrders.slice(0, 2).map((order) => <OrderCard darkMode={darkMode} key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={openHandover} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} hasActiveDelivery={!!activeDeliveryOrder && activeDeliveryOrder.id !== order.id} activeDeliveryPublicId={activeDeliveryOrder?.publicId} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending} />) : <Empty title="No active deliveries" onRetry={() => void ordersQuery.refetch()} />}
             </>}
             {tab === 'deliveries' && <>
               <View style={styles.headingRow}>
-                <View><Text style={styles.eyebrow}>ASSIGNMENTS</Text><Text style={styles.title}>My deliveries</Text><Text style={styles.subtitle}>Pickup, progress, and handoff details.</Text></View>
+                <View><Text style={[styles.title, darkMode && styles.darkText]}>My deliveries</Text></View>
                 <Pressable onPress={() => void ordersQuery.refetch()} style={styles.refresh}><Text style={styles.link}>↻</Text></Pressable>
               </View>
-              <View style={styles.card}>
-                <View style={styles.sectionHead}><Text style={styles.sectionTitle}>Available deliveries</Text><Text style={styles.link}>{availableOrders.length}</Text></View>
+              <View style={styles.filterRow}>{([
+                { key: 'ALL', title: `All (${assignedOrders.length})` },
+                { key: 'READY', title: `Ready (${readyQueueCount})` },
+                { key: 'IN_DELIVERY', title: `In progress (${inProgressQueueCount})` },
+              ] as const).map(({ key, title }) => <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: filter === key }} style={filter === key ? styles.filterActive : styles.filter} onPress={() => { setFilter(key); setDeliveryVisibleCount(listPageSize); }}>
+                <Text style={filter === key ? styles.filterTextActive : styles.filterText}>{title}</Text>
+              </Pressable>)}</View>
+              {activeDeliveryOrder && <View style={styles.activeStopSection}>
+                <View style={styles.activeStopHeading}><Text style={[styles.activeStopBadge, darkMode && styles.activeStopBadgeDark]}>CURRENT STOP</Text><Text style={[styles.status, styles.activeStopStatus]}>{label(activeDeliveryOrder.status)}</Text></View>
+                <Text style={[styles.activeStopReference, darkMode && styles.darkText]}>{activeDeliveryOrder.publicId}</Text>
+                <OrderCard darkMode={darkMode} order={activeDeliveryOrder} tracking={trackingOrderId === activeDeliveryOrder.id} onMaps={openMaps} onStatus={updateStatus} onPickup={openHandover} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(activeDeliveryOrder.id)} hasActiveDelivery={false} activeDeliveryPublicId={activeDeliveryOrder.publicId} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending} />
+              </View>}
+              <View style={[styles.card, darkMode && styles.darkCard]}>
+                <View style={styles.sectionHead}><View><Text style={[styles.sectionTitle, darkMode && styles.darkText]}>Queued / Available offers</Text><Text style={[styles.muted, darkMode && styles.darkMuted]}>{availableOrders.length} available</Text></View></View>
                 {ordersQuery.isLoading && !orders.length
-                  ? <View style={styles.empty}><ActivityIndicator color={C.green} /><Text style={styles.body}>Loading available deliveries…</Text></View>
+                  ? <View style={styles.empty}><ActivityIndicator color={C.green} /></View>
                   : availableOrders.length
-                    ? <>
-                      {!profile?.available && <Text style={styles.hint}>Go online to accept an available delivery.</Text>}
-                      {availableOrders.map((order) => <OrderCard key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending || !profile?.available} />)}
-                    </>
-                    : <Text style={styles.body}>Ready orders will appear here until another delivery partner accepts them.</Text>}
+                    ? availableOrders.slice(0, deliveryVisibleCount).map((order) => <OrderCard darkMode={darkMode} key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={openHandover} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} hasActiveDelivery={!!activeDeliveryOrder && activeDeliveryOrder.id !== order.id} activeDeliveryPublicId={activeDeliveryOrder?.publicId} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending || !profile?.available} />)
+                    : <Text style={[styles.body, darkMode && styles.darkMuted]}>No new offers right now.</Text>}
               </View>
-              <View style={styles.filterRow}>{(['ALL', 'READY', 'IN_DELIVERY'] as Filter[]).map((item) => <Pressable key={item} style={filter === item ? styles.filterActive : styles.filter} onPress={() => setFilter(item)}><Text style={filter === item ? styles.filterTextActive : styles.filterText}>{item === 'ALL' ? 'All' : item === 'READY' ? 'Ready' : 'In progress'}</Text></Pressable>)}</View>
-              {currentFilterOrders.length
-                ? currentFilterOrders.map((order) => <OrderCard key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending} />)
-                : <Empty title="No assignments in this view" copy="Orders you accept will appear here with their pickup and delivery details." onRetry={() => void ordersQuery.refetch()} />}
+              {otherDeliveryOrders.slice(0, deliveryVisibleCount).map((order) => <OrderCard darkMode={darkMode} key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={openHandover} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} hasActiveDelivery={!!activeDeliveryOrder && activeDeliveryOrder.id !== order.id} activeDeliveryPublicId={activeDeliveryOrder?.publicId} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending} />)}
+              {(availableOrders.length > deliveryVisibleCount || otherDeliveryOrders.length > deliveryVisibleCount) && <Pressable accessibilityRole="button" style={styles.showMore} onPress={() => setDeliveryVisibleCount((count) => count + listPageSize)}><Text style={styles.link}>Show more deliveries</Text></Pressable>}
+              {!ordersQuery.isLoading && !activeDeliveryOrder && !availableOrders.length && !currentFilterOrders.length && <Empty title="No active deliveries" onRetry={() => void ordersQuery.refetch()} />}
             </>}
-            {tab === 'history' && <><Text style={styles.eyebrow}>PAST WORK</Text><Text style={styles.title}>Delivery history</Text><Text style={[styles.subtitle, styles.bottomGap]}>Completed and reported deliveries.</Text><TextInput value={historyQuery} onChangeText={setHistoryQuery} placeholder="Search delivery ID" style={styles.input} accessibilityLabel="Search by delivery ID" /><TextInput value={historyDate} onChangeText={setHistoryDate} placeholder="Date · YYYY-MM-DD" style={styles.input} accessibilityLabel="Filter history by date" /><View style={styles.filterRow}>{(['ALL', 'DELIVERED', 'FAILED_DELIVERY', 'CANCELLED'] as const).map((item) => <Pressable key={item} style={historyStatus === item ? styles.filterActive : styles.filter} onPress={() => setHistoryStatus(item)}><Text style={historyStatus === item ? styles.filterTextActive : styles.filterText}>{item === 'ALL' ? 'All' : item === 'FAILED_DELIVERY' ? 'Failed' : item === 'DELIVERED' ? 'Delivery completed' : 'Cancelled'}</Text></Pressable>)}</View>{currentFilterOrders.length ? currentFilterOrders.map((order) => <OrderCard key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending} history />) : <Empty title="No deliveries match these filters" copy="Try another search, date, or status." onRetry={() => void ordersQuery.refetch()} />}</>}
+            {tab === 'history' && <>
+              <View style={styles.historyHeading}>
+                <Text style={[styles.title, darkMode && styles.darkText]}>Delivery History</Text>
+              </View>
+              <View style={styles.filterRow}>
+                {([
+                  { scope: 'ALL', label: `All (${historyOrders.length})` },
+                  { scope: 'COMPLETED', label: 'Completed' },
+                  { scope: 'THIS_WEEK', label: 'This Week' },
+                ] as const).map((item) => <Pressable key={item.scope} accessibilityRole="button" accessibilityState={{ selected: historyScope === item.scope }} style={historyScope === item.scope ? styles.filterActive : styles.filter} onPress={() => { setHistoryScope(item.scope); setHistoryVisibleCount(listPageSize); }}>
+                  <Text style={historyScope === item.scope ? styles.filterTextActive : styles.filterText}>{item.label}</Text>
+                </Pressable>)}
+              </View>
+              <TextInput value={historyQuery} onChangeText={(value) => { setHistoryQuery(value); setHistoryVisibleCount(listPageSize); }} placeholder="Search delivery ID" placeholderTextColor={darkMode ? '#888' : undefined} style={[styles.input, styles.historySearchInput, darkMode && styles.darkInput]} accessibilityLabel="Search by delivery ID" />
+              {currentFilterOrders.length ? currentFilterOrders.slice(0, historyVisibleCount).map((order) => {
+              const assignments = order.deliveryAssignments || [];
+              const hasLiveAssignment = assignments.some((assignment) => assignment.active !== false && ['ASSIGNED', 'ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'].includes(assignment.status));
+              const ignored = !hasLiveAssignment && assignments.some((assignment) => assignment.status === 'REJECTED');
+              const earningRecord = earningsQuery.data?.records.find((record) => record.orderId === order.id || record.orderReference === order.publicId);
+              return <OrderCard darkMode={darkMode} key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={openHandover} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} hasActiveDelivery={!!activeDeliveryOrder && activeDeliveryOrder.id !== order.id} activeDeliveryPublicId={activeDeliveryOrder?.publicId} busy={statusMutation.isPending} history ignored={ignored} earningRecord={earningRecord} />;
+              }) : <Empty title="No deliveries match these filters" onRetry={() => void ordersQuery.refetch()} />}
+              {currentFilterOrders.length > historyVisibleCount && <Pressable accessibilityRole="button" style={styles.showMore} onPress={() => setHistoryVisibleCount((count) => count + listPageSize)}><Text style={styles.link}>Show more history</Text></Pressable>}
+            </>}
             {tab === 'earnings' && <>
               <View style={styles.headingRow}>
                 <View style={styles.earningsHeading}>
-                  <Text style={styles.eyebrow}>PAYMENTS & SETTLEMENTS</Text>
-                  <Text style={styles.title}>Earnings & payouts</Text>
-                  <Text style={styles.subtitle}>Delivery credits, payout records, and earnings dispute resolutions.</Text>
+                  <Text style={[styles.title, darkMode && styles.darkText]}>Earnings & payouts</Text>
                 </View>
                 <Pressable accessibilityRole="button" accessibilityLabel="Refresh earnings" disabled={earningsQuery.isFetching} onPress={() => void earningsQuery.refetch()} style={styles.refresh}>
                   {earningsQuery.isFetching ? <ActivityIndicator color={C.green} size="small" /> : <Text style={styles.link}>↻</Text>}
                 </Pressable>
               </View>
+              {earningsQuery.data?.ledgerConfigured && <View style={styles.earningsSummaryCard}>
+                <View style={styles.earningsSummaryTop}>
+                  <Text style={styles.earningsSummaryLabel}>TOTAL SETTLED · ⓘ</Text>
+                  <Text style={styles.earningsSummaryBadge}>{earningsQuery.data.payoutsConfigured ? 'Payouts enabled' : 'Ledger active'}</Text>
+                </View>
+                <Text style={styles.earningsSummaryAmount}>{money(earningsQuery.data.currency, earningsQuery.data.totalSettled)}</Text>
+                <View style={styles.earningsSummaryDivider} />
+                <View style={styles.earningsSummaryMetrics}>
+                  <View style={styles.earningsSummaryMetric}><Text style={styles.earningsSummaryMetricLabel}>Pending</Text><Text style={styles.earningsSummaryMetricValue}>{money(earningsQuery.data.currency, earningsQuery.data.pendingSettlement)}</Text></View>
+                  <View style={styles.earningsSummaryMetric}><Text style={styles.earningsSummaryMetricLabel}>Processing</Text><Text style={styles.earningsSummaryMetricValue}>{money(earningsQuery.data.currency, earningsQuery.data.inProcessing)}</Text></View>
+                  <View style={styles.earningsSummaryMetric}><Text style={styles.earningsSummaryMetricLabel}>This month</Text><Text style={[styles.earningsSummaryMetricValue, styles.earningsSummaryMonth]}>{money(earningsQuery.data.currency, earningsQuery.data.month)}</Text></View>
+                </View>
+              </View>}
+              {earningsQuery.data?.ledgerConfigured && <View style={[styles.card, darkMode && styles.darkCard]}>
+                <View style={styles.earningsChartHeader}>
+                  <View><Text style={[styles.sectionTitle, darkMode && styles.darkText]}>Credit activity</Text><Text style={[styles.earningsChartCaption, darkMode && styles.darkMuted]}>{peakEarningDay.amount > 0 ? `${peakEarningDay.date.toLocaleDateString(undefined, { weekday: 'short' })} peak · ${money(earningsQuery.data.currency, peakEarningDay.amount)} credited` : 'No credits in this period'}</Text></View>
+                  <View style={styles.filterRow}>
+                    {([7, 30] as const).map((days) => <Pressable key={days} style={earningsChartDays === days ? styles.filterActive : styles.filter} onPress={() => setEarningsChartDays(days)}><Text style={earningsChartDays === days ? styles.filterTextActive : styles.filterText}>{days} days</Text></Pressable>)}
+                  </View>
+                </View>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingVertical: 8 }}>
+                  {earningsChart.map(({ date, amount }) => {
+                    const maxAmount = Math.max(1, ...earningsChart.map((entry) => entry.amount));
+                    const chartLabel = earningsChartDays === 7
+                      ? date.toLocaleDateString(undefined, { weekday: 'short' })
+                      : String(date.getDate());
+                    return <View key={date.toISOString()} style={{ width: 42, alignItems: 'center', justifyContent: 'flex-end', gap: 5 }}>
+                      <Text style={[styles.muted, darkMode && styles.darkMuted]} numberOfLines={1}>{amount ? money(earningsQuery.data.currency, amount) : '—'}</Text>
+                      <View style={{ width: 20, height: 72, justifyContent: 'flex-end', borderRadius: 5, backgroundColor: C.soft, overflow: 'hidden' }}>
+                        <View style={{ height: Math.max(4, amount / maxAmount * 68), borderRadius: 5, backgroundColor: C.green }} />
+                      </View>
+                      <Text style={[styles.muted, darkMode && styles.darkMuted]}>{chartLabel}</Text>
+                    </View>;
+                  })}
+                </ScrollView>
+              </View>}
               {earningsQuery.isLoading ? (
-                <View style={styles.earningsUnavailable}>
+                <View style={[styles.earningsUnavailable, darkMode && styles.darkCard]}>
                   <ActivityIndicator color={C.green} />
-                  <Text style={styles.body}>Loading earnings and payout information…</Text>
                 </View>
               ) : earningsQuery.isError && !earningsQuery.data ? (
-                <View style={styles.earningsUnavailable}>
+                <View style={[styles.earningsUnavailable, darkMode && styles.darkCard]}>
                   <Text style={styles.earningsEmptyIcon}>!</Text>
                   <Text style={styles.cardTitle}>Earnings couldn’t be loaded</Text>
                   <Text style={styles.body}>{earningsQuery.error instanceof Error ? earningsQuery.error.message : 'Check your connection and try again.'}</Text>
@@ -965,73 +1637,79 @@ function DeliveryApp() {
                 </View>
               ) : earningsQuery.data?.ledgerConfigured ? (
                 <>
-                  <View style={styles.card}>
-                    <Text style={styles.cardTitle}>Total settled · {earningsQuery.data.currency} {earningsQuery.data.totalSettled?.toFixed(2) || '0.00'}</Text>
-                    <Text style={styles.body}>Pending settlement · {earningsQuery.data.currency} {earningsQuery.data.pendingSettlement?.toFixed(2) || '0.00'}</Text>
-                    <Text style={styles.body}>In processing · {earningsQuery.data.currency} {earningsQuery.data.inProcessing?.toFixed(2) || '0.00'}</Text>
-                    <Text style={styles.muted}>This month · {earningsQuery.data.currency} {earningsQuery.data.month?.toFixed(2) || '0.00'}</Text>
-                  </View>
-                  <Text style={styles.body}>{earningsQuery.data.message}</Text>
-
                   {earningsQuery.data.payouts?.length ? (
-                    <View style={{ gap: 8 }}>
+                    <View style={styles.payoutHistoryList}>
                       <Text style={styles.sectionTitle}>Confirmed payouts</Text>
-                      {earningsQuery.data.payouts.map((payout) => (
-                        <View key={payout.id} style={styles.card}>
-                          <View style={styles.cardTop}>
-                            <Text style={styles.cardTitle}>{payout.payoutReference}</Text>
-                            <Text style={styles.status}>{label(payout.status)}</Text>
+                      {earningsQuery.data.payouts.slice(0, payoutVisibleCount).map((payout) => (
+                        <Pressable
+                          key={payout.id}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${label(payout.status)} ${payout.currency} ${numericAmount(payout.amount)?.toFixed(2) ?? '—'}, reference ${payout.payoutReference}`}
+                          style={[styles.payoutHistoryRow, darkMode && styles.payoutHistoryRowDark]}
+                          onPress={() => Alert.alert('Payout details', [
+                            `Reference: ${payout.payoutReference}`,
+                            `Amount: ${payout.currency} ${numericAmount(payout.amount)?.toFixed(2) ?? '—'}`,
+                            `Status: ${label(payout.status)}`,
+                            `Settlement reference: ${payout.settlementReference || '—'}`,
+                            `Created: ${dateTime(payout.createdAt)}`,
+                            `Paid: ${payout.paidAt ? dateTime(payout.paidAt) : 'Not paid'}`,
+                          ].join('\n'), [
+                            { text: 'Dispute payout', onPress: () => { setDisputeTarget({ payoutId: payout.id, reference: payout.payoutReference }); setDisputeDescription(''); } },
+                            { text: 'Close', style: 'cancel' },
+                          ])}
+                        >
+                          <View style={[styles.payoutHistoryIcon, darkMode && styles.payoutHistoryIconDark]}><Text style={[styles.payoutHistoryIconText, darkMode && styles.payoutHistoryAmountDark]}>↓</Text></View>
+                          <View style={styles.payoutHistoryCopy}>
+                            <Text style={[styles.payoutHistoryTitle, darkMode && styles.darkText]}>{payout.status === 'SETTLED' ? 'Payout received' : 'Payout'}</Text>
+                            <Text style={[styles.payoutHistoryReference, darkMode && styles.darkMuted]} numberOfLines={1}>{payout.payoutReference}</Text>
+                            <Text style={[styles.payoutHistoryDate, darkMode && styles.darkMuted]}>{new Date(payout.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</Text>
                           </View>
-                          <Text style={styles.body}>{payout.currency} {payout.amount.toFixed(2)}{payout.settlementReference ? ` · Ref: ${payout.settlementReference}` : ''}</Text>
-                          <Text style={styles.muted}>{new Date(payout.createdAt).toLocaleDateString()}</Text>
-                          <Pressable
-                            style={styles.secondary}
-                            onPress={() => {
-                              setDisputeTarget({ payoutId: payout.id, reference: payout.payoutReference });
-                              setDisputeDescription('');
-                            }}
-                          >
-                            <Text style={styles.secondaryText}>Dispute payout</Text>
-                          </Pressable>
-                        </View>
+                          <View style={styles.payoutHistoryAmountWrap}>
+                            <Text style={[styles.payoutHistoryAmount, darkMode && styles.payoutHistoryAmountDark]}>{money(payout.currency, payout.amount)}</Text>
+                            <Text style={[styles.payoutHistoryStatus, darkMode && styles.darkMuted]}>{label(payout.status)}</Text>
+                          </View>
+                        </Pressable>
                       ))}
+                      {earningsQuery.data.payouts.length > payoutVisibleCount && <Pressable accessibilityRole="button" style={styles.showMore} onPress={() => setPayoutVisibleCount((count) => count + listPageSize)}><Text style={styles.link}>Show more payouts</Text></Pressable>}
                     </View>
                   ) : null}
 
-                  {earningsQuery.data.records.length ? (
-                    <View style={{ gap: 8, marginTop: 8 }}>
-                      <Text style={styles.sectionTitle}>Delivery credits</Text>
-                      {earningsQuery.data.records.map((record) => (
-                        <View key={record.id} style={styles.card}>
-                          <View style={styles.cardTop}>
-                            <Text style={styles.cardTitle}>{record.orderReference}</Text>
-                            <Text style={styles.status}>{label(record.status)}</Text>
-                          </View>
-                          <Text style={styles.body}>{record.currency} {record.amount.toFixed(2)}{record.payoutReference ? ` · Payout: ${record.payoutReference}` : ''}</Text>
-                          <Text style={styles.muted}>{new Date(record.createdAt).toLocaleString()}</Text>
-                          {record.status !== 'DISPUTED' && (
-                            <Pressable
-                              style={styles.secondary}
-                              onPress={() => {
-                                setDisputeTarget({ earningId: record.id, reference: record.orderReference });
-                                setDisputeDescription('');
-                              }}
-                            >
-                              <Text style={styles.secondaryText}>Dispute credit</Text>
-                            </Pressable>
-                          )}
-                        </View>
-                      ))}
-                    </View>
+                  {earningsRecords.length ? (
+                    <>
+                      <View style={[styles.payoutHistoryList, { marginTop: 8 }]}>
+                        <Text style={styles.sectionTitle}>Delivery credits</Text>
+                        {earningsRecords.slice(0, earningVisibleCount).map((record) => (
+                          <Pressable
+                            key={record.id}
+                            accessibilityRole="button"
+                            accessibilityLabel={`${label(record.status)} ${record.currency} ${numericAmount(record.amount)?.toFixed(2) ?? '—'}, order ${record.orderReference}`}
+                            style={[styles.payoutHistoryRow, darkMode && styles.payoutHistoryRowDark]}
+                            onPress={() => setEarningDetails(record)}
+                          >
+                            <View style={[styles.payoutHistoryIcon, darkMode && styles.payoutHistoryIconDark]}><Text style={[styles.payoutHistoryIconText, darkMode && styles.payoutHistoryAmountDark]}>↓</Text></View>
+                            <View style={styles.payoutHistoryCopy}>
+                              <Text style={[styles.payoutHistoryTitle, darkMode && styles.darkText]}>{record.orderReference}</Text>
+                              <Text style={[styles.payoutHistoryReference, darkMode && styles.darkMuted]} numberOfLines={1}>{record.payoutReference ? `Payout · ${record.payoutReference}` : 'Delivery credit'}</Text>
+                              <Text style={[styles.payoutHistoryDate, darkMode && styles.darkMuted]}>{new Date(record.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</Text>
+                            </View>
+                            <View style={styles.payoutHistoryAmountWrap}>
+                              <Text style={[styles.payoutHistoryAmount, darkMode && styles.payoutHistoryAmountDark]}>{money(record.currency, record.amount)}</Text>
+                              <Text style={[styles.payoutHistoryStatus, darkMode && styles.darkMuted]}>{label(record.status)}</Text>
+                            </View>
+                          </Pressable>
+                        ))}
+                      </View>
+                      {earningsRecords.length > earningVisibleCount && <Pressable accessibilityRole="button" style={styles.showMore} onPress={() => setEarningVisibleCount((count) => count + listPageSize)}><Text style={styles.link}>Show more earnings</Text></Pressable>}
+                    </>
                   ) : (
-                    <Empty title="No delivery credits yet" copy="Completed deliveries will appear here after they are credited." onRetry={() => void earningsQuery.refetch()} />
+                    <Empty title="No delivery credits yet" onRetry={() => void earningsQuery.refetch()} />
                   )}
 
                   {earningsQuery.data.disputes?.length ? (
                     <View style={{ gap: 8, marginTop: 8 }}>
                       <Text style={styles.sectionTitle}>Disputes & resolutions</Text>
-                      {earningsQuery.data.disputes.map((dispute) => (
-                        <View key={dispute.id} style={styles.card}>
+                      {earningsQuery.data.disputes.slice(0, disputeVisibleCount).map((dispute) => (
+                        <View key={dispute.id} style={[styles.card, darkMode && styles.darkCard]}>
                           <View style={styles.cardTop}>
                             <Text style={styles.cardTitle}>{dispute.reason.replaceAll('_', ' ')}</Text>
                             <Text style={styles.status}>{dispute.status}</Text>
@@ -1043,6 +1721,7 @@ function DeliveryApp() {
                           <Text style={styles.muted}>Submitted {new Date(dispute.createdAt).toLocaleString()}</Text>
                         </View>
                       ))}
+                      {earningsQuery.data.disputes.length > disputeVisibleCount && <Pressable accessibilityRole="button" style={styles.showMore} onPress={() => setDisputeVisibleCount((count) => count + listPageSize)}><Text style={styles.link}>Show more disputes</Text></Pressable>}
                     </View>
                   ) : null}
 
@@ -1054,14 +1733,14 @@ function DeliveryApp() {
                       <Text style={styles.fieldLabel}>Dispute reason</Text>
                       {[
                         ['Incorrect amount', 'INCORRECT_AMOUNT'],
-                        ['Missing payout', 'MISSING_PAYOUT'],
+                        ['Missing bonus', 'MISSING_BONUS'],
+                        ['Incorrect distance', 'INCORRECT_DISTANCE'],
                         ['Delayed settlement', 'DELAYED_SETTLEMENT'],
-                        ['Other inquiry', 'OTHER'],
                       ].map(([lbl, val]) => (
                         <Pressable
                           key={val}
                           style={disputeReason === val ? styles.filterActive : styles.filter}
-                          onPress={() => setDisputeReason(val as any)}
+                          onPress={() => setDisputeReason(val as 'INCORRECT_AMOUNT' | 'MISSING_BONUS' | 'INCORRECT_DISTANCE' | 'DELAYED_SETTLEMENT')}
                         >
                           <Text style={disputeReason === val ? styles.filterTextActive : styles.filterText}>{lbl}</Text>
                         </Pressable>
@@ -1095,19 +1774,16 @@ function DeliveryApp() {
                 <View style={styles.earningsNotEnabled}>
                   <Text style={styles.earningsEmptyIcon}>₹</Text>
                   <View style={styles.earningsNotEnabledCopy}>
-                    <Text style={styles.eyebrow}>EARNINGS STATUS</Text>
                     <Text style={styles.cardTitle}>Earnings tracking isn’t enabled yet</Text>
-                    <Text style={styles.body}>MediGo hasn’t enabled earnings tracking yet. You can continue accepting and completing deliveries. Your delivery and payout history will appear here once it’s available.</Text>
                     <Pressable style={styles.secondary} onPress={() => { setSupportCategory('EARNINGS_DISCREPANCY'); setTab('support'); }}><Text style={styles.secondaryText}>Ask about earnings</Text></Pressable>
                   </View>
                 </View>
               )}
             </>}
             {tab === 'support' && <>
-              <Text style={styles.eyebrow}>HELP</Text>
-              <Text style={styles.title}>Help & support</Text>
-              <Text style={styles.subtitle}>Report a delivery, package, vehicle, or operational issue.</Text>
-              <View style={styles.supportForm}>
+              <Text style={[styles.title, darkMode && styles.darkText]}>Help & support</Text>
+              <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => setTab('profile')}><Text style={styles.secondaryText}>Back to profile</Text></Pressable>
+              <View style={[styles.supportForm, darkMode && styles.darkCard]}>
                 <Text style={styles.fieldLabel}>Issue type</Text>
                 <Pressable accessibilityRole="button" accessibilityLabel={`Issue type: ${supportCategories.find((item) => item.value === supportCategory)?.label || 'Other'}`} style={styles.supportSelect} onPress={() => Alert.alert('Issue type', 'Choose the type of support you need.', [
                   ...supportCategories.map((item) => ({ text: item.label, onPress: () => setSupportCategory(item.value) })),
@@ -1116,8 +1792,30 @@ function DeliveryApp() {
                   <Text style={styles.supportSelectText}>{supportCategories.find((item) => item.value === supportCategory)?.label || 'Choose an issue type'}</Text>
                   <Text style={styles.supportSelectArrow}>⌄</Text>
                 </Pressable>
+                <Text style={styles.fieldLabel}>Related delivery</Text>
+                <Pressable accessibilityRole="button" accessibilityState={{ expanded: supportOrderPickerOpen }} style={styles.supportSelect} onPress={() => setSupportOrderPickerOpen((open) => !open)}>
+                  <Text style={styles.supportSelectText}>{supportOrderId ? assignedOrders.find((order) => order.id === supportOrderId)?.publicId || supportOrderId : 'No related delivery'}</Text>
+                  <Text style={styles.supportSelectArrow}>{supportOrderPickerOpen ? '⌃' : '⌄'}</Text>
+                </Pressable>
+                {supportOrderPickerOpen && <ScrollView nestedScrollEnabled style={{ maxHeight: 180, borderWidth: 1, borderColor: C.border, borderRadius: 8 }}>
+                  <Pressable accessibilityRole="button" style={styles.supportOrderOption} onPress={() => { setSupportOrderId(''); setSupportOrderPickerOpen(false); }}>
+                    <Text style={styles.supportSelectText}>No related delivery</Text>
+                  </Pressable>
+                  {assignedOrders.map((order) => <Pressable key={order.id} accessibilityRole="button" style={styles.supportOrderOption} onPress={() => { setSupportOrderId(order.id); setSupportOrderPickerOpen(false); }}>
+                    <Text style={styles.supportSelectText}>{order.publicId}</Text>
+                    <Text style={styles.muted}>{label(order.status)}</Text>
+                  </Pressable>)}
+                </ScrollView>}
                 <Text style={styles.fieldLabel}>Details</Text>
-                <TextInput value={supportMessage} onChangeText={setSupportMessage} placeholder="Describe what happened and include an order reference if relevant." multiline maxLength={2000} style={[styles.input, styles.supportDetails]} accessibilityLabel="Support request details" />
+                <TextInput value={supportMessage} onChangeText={setSupportMessage} placeholder="Describe what happened and include an order reference if relevant." placeholderTextColor={darkMode ? '#888' : undefined} multiline maxLength={2000} style={[styles.input, styles.supportDetails, darkMode && styles.darkInput]} accessibilityLabel="Support request details" />
+                <Text style={styles.fieldLabel}>Attachments · PDF, JPG, or PNG · up to 5 MB each</Text>
+                <Pressable accessibilityRole="button" style={styles.secondary} disabled={supportAttachments.length >= 3} onPress={() => void chooseSupportAttachments()}>
+                  <Text style={styles.secondaryText}>Add attachments ({supportAttachments.length}/3)</Text>
+                </Pressable>
+                {supportAttachments.map((attachment, index) => <View key={`${attachment.uri}-${index}`} style={styles.supportAttachment}>
+                  <Text style={styles.body} numberOfLines={1}>{attachment.name} · {(attachment.size / (1024 * 1024)).toFixed(1)} MB</Text>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${attachment.name}`} onPress={() => setSupportAttachments((current) => current.filter((_, itemIndex) => itemIndex !== index))}><Text style={styles.link}>Remove</Text></Pressable>
+                </View>)}
                 <Primary title="Submit support request" busy={supportMutation.isPending} disabled={supportMessage.trim().length < 5} onPress={() => {
                   if (supportMessage.trim().length < 5) {
                     setError('Add at least five characters describing the issue.');
@@ -1126,30 +1824,65 @@ function DeliveryApp() {
                   supportMutation.mutate();
                 }} />
               </View>
-              <Text style={styles.sectionTitle}>My support requests</Text>
-              {supportQuery.isLoading ? <View style={styles.empty}><ActivityIndicator color={C.green} /><Text style={styles.body}>Loading support requests…</Text></View> : supportQuery.data?.length ? supportQuery.data.map((ticket) => <View key={ticket.id} style={styles.supportTicket}>
+              <Text style={styles.sectionTitle}>My support requests · {supportQuery.data?.length || 0}</Text>
+              {supportQuery.isError && !supportQuery.data ? <View style={[styles.empty, darkMode && styles.darkCard]}>
+                <Text style={styles.cardTitle}>Support requests couldn’t be loaded</Text>
+                <Text style={styles.body}>{supportQuery.error instanceof Error ? supportQuery.error.message : 'Check your connection and try again.'}</Text>
+                <Pressable style={styles.secondary} onPress={() => void supportQuery.refetch()}><Text style={styles.secondaryText}>Try again</Text></Pressable>
+              </View> : supportQuery.isLoading ? <View style={styles.empty}><ActivityIndicator color={C.green} /></View> : supportQuery.data?.length ? <>
+                <TextInput value={supportSearch} onChangeText={(value) => { setSupportSearch(value); setSupportPage(1); }} placeholder="Search topic, message, ID, or delivery" placeholderTextColor={darkMode ? '#888' : undefined} style={[styles.input, darkMode && styles.darkInput]} accessibilityLabel="Search support requests" />
+                <View style={styles.filterRow}>{([
+                  ['ALL', 'All'],
+                  ['OPEN', 'Open'],
+                  ['IN_PROGRESS', 'In progress'],
+                  ['RESOLVED', 'Resolved'],
+                ] as const).map(([statusFilter, statusLabel]) => <Pressable key={statusFilter} style={supportStatusFilter === statusFilter ? styles.filterActive : styles.filter} onPress={() => { setSupportStatusFilter(statusFilter); setSupportPage(1); }}><Text style={supportStatusFilter === statusFilter ? styles.filterTextActive : styles.filterText}>{statusLabel}</Text></Pressable>)}</View>
+                {filteredSupportTickets.length > 0 && <Text style={styles.muted}>Showing {(currentSupportPage - 1) * 4 + 1}–{Math.min(currentSupportPage * 4, filteredSupportTickets.length)} of {filteredSupportTickets.length}</Text>}
+                {visibleSupportTickets.length ? visibleSupportTickets.map((ticket) =>                 <View key={ticket.id} style={[styles.supportTicket, darkMode && styles.darkCard]}>
                 <View style={styles.supportTicketHeader}>
-                  <Text style={styles.cardTitle}>{label(ticket.category)}</Text>
+                  <Pressable accessibilityRole="button" accessibilityState={{ expanded: expandedSupportTicketId === ticket.id }} style={{ flex: 1 }} onPress={() => setExpandedSupportTicketId((current) => current === ticket.id ? '' : ticket.id)}>
+                    <Text style={styles.cardTitle}>{label(ticket.category)}</Text>
+                    <Text style={styles.muted}>#{ticket.id.slice(0, 8).toUpperCase()} · {dateTime(ticket.createdAt)}</Text>
+                  </Pressable>
                   <Text style={[styles.supportStatus, ticket.status !== 'OPEN' && styles.supportStatusResolved]}>{label(ticket.status)}</Text>
                 </View>
                 <Text style={styles.body}>{text(ticket.message, 'No details provided.')}</Text>
-                {ticket.response ? <View style={styles.supportResponse}><Text style={styles.supportResponseLabel}>Support response</Text><Text style={styles.body}>{ticket.response}</Text></View> : null}
-                <Text style={styles.muted}>{dateTime(ticket.createdAt)}</Text>
-              </View>) : <Empty title="No support requests yet" copy="Submit a request above and its status will appear here." onRetry={() => void supportQuery.refetch()} />}
+                <View style={styles.supportTicketHeader}>
+                  <Text style={styles.muted}>{ticket.resourceId ? `Delivery · ${orders.find((order) => order.id === ticket.resourceId)?.publicId || ticket.resourceId}` : 'No delivery linked'}</Text>
+                  <Pressable accessibilityRole="button" onPress={() => setExpandedSupportTicketId((current) => current === ticket.id ? '' : ticket.id)}><Text style={styles.link}>{expandedSupportTicketId === ticket.id ? 'Hide details' : 'View details'}</Text></Pressable>
+                </View>
+                {expandedSupportTicketId === ticket.id && <>
+                  {ticket.response ? <View style={styles.supportResponse}><Text style={styles.supportResponseLabel}>Support response</Text><Text style={styles.body}>{ticket.response}</Text></View> : null}
+                  <Text style={styles.muted}>Request ID · {ticket.id}</Text>
+                  {!!ticket.attachments?.length && <View style={{ gap: 6 }}>
+                    <Text style={styles.fieldLabel}>Attachments</Text>
+                    {ticket.attachments.map((attachment) => <Pressable key={attachment.id} accessibilityRole="button" style={styles.secondary} onPress={() => void downloadSupportAttachment(ticket, attachment)}>
+                      <Text style={styles.secondaryText}>{attachment.fileName} · {(attachment.size / (1024 * 1024)).toFixed(1)} MB</Text>
+                    </Pressable>)}
+                  </View>}
+                </>}
+              </View>) : <View style={styles.empty}>
+                  <Text style={styles.body}>{supportSearch ? `No requests match “${supportSearch}”.` : `No ${supportStatusFilter === 'IN_PROGRESS' ? 'in progress' : supportStatusFilter.toLowerCase()} requests found.`}</Text>
+                  <Pressable style={styles.secondary} onPress={() => { setSupportSearch(''); setSupportStatusFilter('ALL'); setSupportPage(1); }}><Text style={styles.secondaryText}>Clear filters</Text></Pressable>
+                </View>}
+                {supportPageCount > 1 && <View style={styles.buttonRow}>
+                  <Pressable disabled={currentSupportPage === 1} style={[styles.secondary, currentSupportPage === 1 && styles.disabled]} onPress={() => setSupportPage((page) => Math.max(1, page - 1))}><Text style={styles.secondaryText}>Previous</Text></Pressable>
+                  <Pressable disabled={currentSupportPage === supportPageCount} style={[styles.secondary, currentSupportPage === supportPageCount && styles.disabled]} onPress={() => setSupportPage((page) => Math.min(supportPageCount, page + 1))}><Text style={styles.secondaryText}>Next</Text></Pressable>
+                </View>}
+              </> : <Empty title="No support requests yet" onRetry={() => void supportQuery.refetch()} />}
             </>}
             {tab === 'notifications' && <>
-              <Text style={styles.eyebrow}>UPDATES</Text>
-              <Text style={styles.title}>Notifications</Text>
+              <Text style={[styles.title, darkMode && styles.darkText]}>Notifications</Text>
               <View style={styles.notificationPageHeading}>
-                <Text style={styles.subtitle}>{unreadCount} unread · New updates appear automatically.</Text>
+                <Text style={styles.subtitle}>{unreadCount} unread</Text>
                 <View style={styles.notificationPageActions}>
-                  {unreadCount > 0 && <Pressable
+                  {!!notificationsQuery.data?.data.length && <Pressable
                     accessibilityRole="button"
-                    disabled={markAllNotificationsReadMutation.isPending}
-                    style={[styles.notificationClear, markAllNotificationsReadMutation.isPending && styles.disabled]}
-                    onPress={() => markAllNotificationsReadMutation.mutate()}
+                    disabled={clearAllNotificationsMutation.isPending}
+                    style={[styles.notificationClear, clearAllNotificationsMutation.isPending && styles.disabled]}
+                    onPress={() => clearAllNotificationsMutation.mutate()}
                   >
-                    <Text style={styles.link}>{markAllNotificationsReadMutation.isPending ? 'Clearing…' : 'Mark all as read'}</Text>
+                    <Text style={styles.link}>{clearAllNotificationsMutation.isPending ? 'Clearing…' : 'Clear all notifications'}</Text>
                   </Pressable>}
                   <Pressable accessibilityRole="button" accessibilityLabel="Refresh notifications" disabled={notificationsQuery.isFetching} onPress={() => void notificationsQuery.refetch()} style={styles.refresh}>
                     {notificationsQuery.isFetching ? <ActivityIndicator color={C.green} size="small" /> : <Text style={styles.link}>↻</Text>}
@@ -1163,44 +1896,32 @@ function DeliveryApp() {
                   <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => void notificationsQuery.refetch()}><Text style={styles.secondaryText}>Try again</Text></Pressable>
                 </View>
               ) : notificationsQuery.isLoading ? (
-                <View style={styles.empty}><ActivityIndicator color={C.green} /><Text style={styles.body}>Loading notifications…</Text></View>
-              ) : notificationsQuery.data?.data.length ? notificationsQuery.data.data.map((item) => <View key={item.id} style={[styles.card, !item.readAt && styles.notificationUnread]}>
+                <View style={[styles.empty, darkMode && styles.darkCard]}><ActivityIndicator color={C.green} /></View>
+              ) : notificationsQuery.data?.data.length ? notificationsQuery.data.data.slice(0, notificationVisibleCount).map((item) => <View key={item.id} style={[styles.card, darkMode && styles.darkCard, !item.readAt && styles.notificationUnread]}>
                 <View style={styles.notificationCardHeader}>
                   <Text style={styles.eyebrow}>{dateTime(item.createdAt)}</Text>
                   <Text style={[styles.notificationReadState, !item.readAt && styles.notificationUnreadState]}>{item.readAt ? 'Read' : 'Unread'}</Text>
                 </View>
-                <Text style={styles.cardTitle}>{item.title}</Text>
-                <Text style={styles.body}>{item.message}</Text>
+                <Pressable accessibilityRole="button" onPress={() => void markDeliveryNotificationRead(item)}>
+                  <Text style={styles.cardTitle}>{item.title}</Text>
+                  <Text style={styles.body}>{item.message}</Text>
+                </Pressable>
                 {item.resourceType === 'Order' && item.resourceId && <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => {
                   setTab('deliveries');
                   setSelectedOrderId(item.resourceId!);
                   void markDeliveryNotificationRead(item);
                   void ordersQuery.refetch();
                 }}><Text style={styles.secondaryText}>View delivery</Text></Pressable>}
-                {!item.readAt && <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => void markDeliveryNotificationRead(item)}><Text style={styles.secondaryText}>Mark as read</Text></Pressable>}
-              </View>) : <Empty title="You’re all caught up" copy="New assignments and delivery changes will appear here." onRetry={() => void notificationsQuery.refetch()} />}
+                <Pressable accessibilityRole="button" accessibilityLabel={`Clear notification: ${item.title}`} disabled={clearNotificationMutation.isPending} style={styles.secondary} onPress={() => clearNotificationMutation.mutate(item.id)}><Text style={styles.secondaryText}>Clear notification</Text></Pressable>
+              </View>) : <Empty title="You’re all caught up" onRetry={() => void notificationsQuery.refetch()} />}
+              {!!notificationsQuery.data?.data.length && notificationsQuery.data.data.length > notificationVisibleCount && <Pressable accessibilityRole="button" style={styles.showMore} onPress={() => setNotificationVisibleCount((count) => count + listPageSize)}><Text style={styles.link}>Show more notifications</Text></Pressable>}
             </>}
             {tab === 'profile' && registrationSetup && (registrationSubmitted || profile?.registrationRequired === false) && <>
-              <Text style={styles.eyebrow}>APPLICATION STATUS</Text>
               <Text style={styles.title}>{profile?.registrationStatus === 'APPROVED' ? 'Application approved' : profile?.registrationStatus === 'REJECTED' ? 'Application declined' : 'Application submitted'}</Text>
-              <View style={styles.card}>
-                {profile?.registrationStatus === 'APPROVED' ? <>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><MobileIcon name="check" color={C.green} /><Text style={styles.success}>Your delivery partner verification is approved</Text></View>
-                  <Text style={styles.body}>Sign out and sign in again to access delivery features.</Text>
-                  <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => void signOut()}><Text style={styles.secondaryText}>Sign in to continue</Text></Pressable>
-                </> : profile?.registrationStatus === 'REJECTED' ? <>
-                  <Text style={styles.error}>Your delivery partner verification was declined.</Text>
-                  <Text style={styles.body}>Please contact MediGo support for assistance.</Text>
-                </> : <>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><MobileIcon name="check" color={C.green} /><Text style={styles.success}>Your profile is under review</Text></View>
-                  <Text style={styles.body}>Your details and documents are with our team for verification. We’ll notify you here when your application has been reviewed.</Text>
-                </>}
-              </View>
+              {profile?.registrationStatus === 'APPROVED' ? <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => void signOut()}><Text style={styles.secondaryText}>Sign in to continue</Text></Pressable> : null}
+              {profile?.registrationStatus === 'REJECTED' ? <Text style={styles.error}>Contact MediGo support.</Text> : null}
             </>}
             {tab === 'profile' && registrationSetup && !registrationSubmitted && profile?.registrationRequired !== false && <>
-              <Text style={styles.eyebrow}>YOUR ACCOUNT</Text>
-              <Text style={styles.title}>Complete your profile</Text>
-              <Text style={styles.subtitle}>Submit the required details for verification. Other features unlock after approval.</Text>
               {registrationSetupForm}
             </>}
             {tab === 'profile' && !registrationSetup && !profile && <View style={styles.empty}>
@@ -1209,10 +1930,13 @@ function DeliveryApp() {
               {!profileQuery.isLoading ? <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => void profileQuery.refetch()}><Text style={styles.secondaryText}>Retry</Text></Pressable> : null}
             </View>}
             {tab === 'profile' && !registrationSetup && profile && <>
-              <Text style={styles.eyebrow}>YOUR ACCOUNT</Text>
-              <Text style={styles.title}>Profile</Text>
-              <Text style={styles.subtitle}>Manage your profile, contact details, and account settings.</Text>
-              <View style={styles.card}>
+              <View style={styles.profileTitleRow}>
+                <Text style={[styles.title, darkMode && styles.darkText]}>Profile</Text>
+                <Pressable accessibilityRole="button" style={[styles.profileBack, darkMode && styles.darkButton]} onPress={() => { setTab('home'); setSelectedOrderId(''); }}>
+                  <Text style={[styles.profileBackText, darkMode && styles.darkButtonText]}>‹  Back</Text>
+                </Pressable>
+              </View>
+              <View style={[styles.card, darkMode && styles.darkCard]}>
                 <View style={styles.profileHead}>
                   <View style={[styles.avatar, styles.avatarLarge]}>
                     {avatarSource && !profilePhotoLoadFailed ? <Image source={avatarSource} style={styles.avatarImage} resizeMode="cover" onError={() => setProfilePhotoLoadFailed(true)} /> : <Text style={styles.avatarText}>{initials(profile?.name)}</Text>}
@@ -1220,47 +1944,56 @@ function DeliveryApp() {
                   <View style={styles.profileHeadingText}>
                     <Text style={styles.cardTitle}>{profile?.name || 'Delivery partner'}</Text>
                     <Text style={styles.body}>{profile?.active ? 'Active account' : 'Account unavailable'} · {profile?.available ? 'Online' : 'Offline'}</Text>
-                    <Text style={styles.muted}>Partner ID · {profile?.id || '—'}</Text>
                   </View>
                 </View>
-                <View style={styles.buttonRow}>
+                <View style={styles.profilePhotoFooter}>
+                  <Text style={[styles.hint, styles.profilePhotoHint]}>JPG, PNG, or WebP · max 5 MB.</Text>
                   <Pressable accessibilityRole="button" style={styles.secondary} disabled={profilePhotoBusy} onPress={() => void chooseProfilePhoto()}><Text style={styles.secondaryText}>{avatarSource ? 'Replace photo' : 'Choose photo'}</Text></Pressable>
-                  {selectedProfilePhoto ? <Primary title="Save photo" busy={profilePhotoBusy} onPress={() => void saveProfilePhoto()} /> : null}
-                  {selectedProfilePhoto || profile?.profilePhotoUrl ? <Pressable accessibilityRole="button" style={styles.secondary} disabled={profilePhotoBusy} onPress={() => void removeProfilePhoto()}><Text style={styles.secondaryText}>Remove photo</Text></Pressable> : null}
                 </View>
-                <Text style={styles.hint}>JPG, PNG, or WebP · maximum 5 MB. Your photo is private to your account.</Text>
+                {selectedProfilePhoto ? <Primary title="Save photo" busy={profilePhotoBusy} onPress={() => void saveProfilePhoto()} /> : null}
+                {selectedProfilePhoto || profile?.profilePhotoUrl ? <Pressable accessibilityRole="button" style={styles.secondary} disabled={profilePhotoBusy} onPress={() => void removeProfilePhoto()}><Text style={styles.secondaryText}>Remove photo</Text></Pressable> : null}
               </View>
-              <View style={styles.card}>
+              <View style={[styles.card, darkMode && styles.darkCard]}>
+                <View style={styles.profileSupportRow}>
+                  <View style={styles.profileSupportCopy}>
+                    <Text style={[styles.sectionTitle, darkMode && styles.darkText]}>Help & support</Text>
+                  </View>
+                  <Pressable accessibilityRole="button" style={styles.profileSupportButton} onPress={() => { setTab('support'); setSelectedOrderId(''); }}>
+                    <Text style={[styles.secondaryText, darkMode && styles.profileMenuEmailDark]}>Open</Text>
+                  </Pressable>
+                </View>
+              </View>
+              <View style={[styles.card, darkMode && styles.darkCard]}>
                 <Text style={styles.sectionTitle}>Personal information</Text>
                 <Text style={styles.fieldLabel}>Full name *</Text>
-                <TextInput accessibilityLabel="Full name" autoCapitalize="words" maxLength={120} value={profileDraft.name} onChangeText={(value) => setProfileDraft((draft) => ({ ...draft, name: value }))} style={styles.input} />
+                <TextInput accessibilityLabel="Full name" autoCapitalize="words" maxLength={120} value={profileDraft.name} onChangeText={(value) => setProfileDraft((draft) => ({ ...draft, name: value }))} placeholderTextColor={darkMode ? '#888' : undefined} style={[styles.input, darkMode && styles.darkInput]} />
                 {profileDraft.name && profileErrors.name ? <Text style={styles.fieldError}>{profileErrors.name}</Text> : null}
                 <Text style={styles.fieldLabel}>Phone number *</Text>
-                <TextInput accessibilityLabel="Phone number" keyboardType="phone-pad" value={profileDraft.phone} onChangeText={(value) => setProfileDraft((draft) => ({ ...draft, phone: value }))} style={styles.input} />
+                <TextInput accessibilityLabel="Phone number" keyboardType="phone-pad" value={profileDraft.phone} onChangeText={(value) => setProfileDraft((draft) => ({ ...draft, phone: value }))} placeholderTextColor={darkMode ? '#888' : undefined} style={[styles.input, darkMode && styles.darkInput]} />
                 {profileDraft.phone && profileErrors.phone ? <Text style={styles.fieldError}>{profileErrors.phone}</Text> : null}
                 <Text style={styles.fieldLabel}>Email address</Text>
-                <TextInput accessibilityLabel="Email address (read-only)" value={profile?.email || ''} editable={false} style={[styles.input, styles.readOnlyInput]} />
+                <TextInput accessibilityLabel="Email address (read-only)" value={profile?.email || ''} editable={false} style={[styles.input, styles.readOnlyInput, darkMode && styles.darkInput]} />
                 <Text style={styles.hint}>Email is read-only. Contact support if it needs to be changed.</Text>
               </View>
-              <View style={styles.card}>
+              <View style={[styles.card, darkMode && styles.darkCard]}>
                 <Text style={styles.sectionTitle}>Address</Text>
                 <Text style={styles.fieldLabel}>Address line *</Text>
-                <TextInput accessibilityLabel="Address line" autoCapitalize="words" value={profileDraft.addressLine1} onChangeText={(value) => setProfileDraft((draft) => ({ ...draft, addressLine1: value }))} style={styles.input} />
+                <TextInput accessibilityLabel="Address line" autoCapitalize="words" value={profileDraft.addressLine1} onChangeText={(value) => setProfileDraft((draft) => ({ ...draft, addressLine1: value }))} placeholderTextColor={darkMode ? '#888' : undefined} style={[styles.input, darkMode && styles.darkInput]} />
                 {profileDraft.addressLine1 && profileErrors.addressLine1 ? <Text style={styles.fieldError}>{profileErrors.addressLine1}</Text> : null}
                 <Text style={styles.fieldLabel}>Area *</Text>
-                <TextInput accessibilityLabel="Area" autoCapitalize="words" value={profileDraft.area} onChangeText={(value) => setProfileDraft((draft) => ({ ...draft, area: value }))} style={styles.input} />
+                <TextInput accessibilityLabel="Area" autoCapitalize="words" value={profileDraft.area} onChangeText={(value) => setProfileDraft((draft) => ({ ...draft, area: value }))} placeholderTextColor={darkMode ? '#888' : undefined} style={[styles.input, darkMode && styles.darkInput]} />
                 {profileDraft.area && profileErrors.area ? <Text style={styles.fieldError}>{profileErrors.area}</Text> : null}
                 <Text style={styles.fieldLabel}>City *</Text>
-                <TextInput accessibilityLabel="City" autoCapitalize="words" value={profileDraft.city} onChangeText={(value) => setProfileDraft((draft) => ({ ...draft, city: value }))} style={styles.input} />
+                <TextInput accessibilityLabel="City" autoCapitalize="words" value={profileDraft.city} onChangeText={(value) => setProfileDraft((draft) => ({ ...draft, city: value }))} placeholderTextColor={darkMode ? '#888' : undefined} style={[styles.input, darkMode && styles.darkInput]} />
                 {profileDraft.city && profileErrors.city ? <Text style={styles.fieldError}>{profileErrors.city}</Text> : null}
                 <Text style={styles.fieldLabel}>State *</Text>
-                <TextInput accessibilityLabel="State" autoCapitalize="words" value={profileDraft.state} onChangeText={(value) => setProfileDraft((draft) => ({ ...draft, state: value }))} style={styles.input} />
+                <TextInput accessibilityLabel="State" autoCapitalize="words" value={profileDraft.state} onChangeText={(value) => setProfileDraft((draft) => ({ ...draft, state: value }))} placeholderTextColor={darkMode ? '#888' : undefined} style={[styles.input, darkMode && styles.darkInput]} />
                 {profileDraft.state && profileErrors.state ? <Text style={styles.fieldError}>{profileErrors.state}</Text> : null}
                 <Text style={styles.fieldLabel}>6-digit PIN code *</Text>
-                <TextInput accessibilityLabel="PIN code" keyboardType="number-pad" maxLength={6} value={profileDraft.postalCode} onChangeText={(value) => setProfileDraft((draft) => ({ ...draft, postalCode: value.replace(/\D/g, '').slice(0, 6) }))} style={styles.input} />
+                <TextInput accessibilityLabel="PIN code" keyboardType="number-pad" maxLength={6} value={profileDraft.postalCode} onChangeText={(value) => setProfileDraft((draft) => ({ ...draft, postalCode: value.replace(/\D/g, '').slice(0, 6) }))} placeholderTextColor={darkMode ? '#888' : undefined} style={[styles.input, darkMode && styles.darkInput]} />
                 {profileDraft.postalCode && profileErrors.postalCode ? <Text style={styles.fieldError}>{profileErrors.postalCode}</Text> : null}
               </View>
-              <View style={styles.card}>
+              <View style={[styles.card, darkMode && styles.darkCard]}>
                 <Text style={styles.sectionTitle}>Delivery details</Text>
                 <Text style={styles.fieldLabel}>Vehicle type *</Text>
                 <View style={styles.choiceRow}>
@@ -1276,17 +2009,19 @@ function DeliveryApp() {
                 <Pressable style={styles.secondary} onPress={() => void Linking.openSettings()}><Text style={styles.secondaryText}>Location settings</Text></Pressable>
                 <Text style={styles.body}>Location is shared only during an active delivery after you enable tracking.</Text>
               </View>
-              {!profileValid ? <Text style={styles.hint}>Complete all required profile fields before saving.</Text> : null}
+              {!profileValid ? <Text style={styles.hint}>Complete required fields.</Text> : null}
               <Primary title="Save profile changes" busy={profileUpdateMutation.isPending} disabled={!profileValid} onPress={() => profileUpdateMutation.mutate()} />
+              <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => void Linking.openURL(deliveryWebUrl)}>
+                <Text style={styles.secondaryText}>Open delivery web portal ↗</Text>
+              </Pressable>
               <Pressable style={styles.secondary} onPress={() => void signOut()}><Text style={styles.secondaryText}>Sign out</Text></Pressable>
             </>}
 
             {/* Selected Order Details */}
             {selected && (
-              <View style={styles.card}>
+              <View style={[styles.card, darkMode && styles.darkCard]}>
                 <View style={styles.sectionHead}>
                   <View>
-                    <Text style={styles.eyebrow}>DELIVERY DETAILS</Text>
                     <Text style={styles.sectionTitle}>{selected.publicId}</Text>
                   </View>
                   <Pressable onPress={() => { setSelectedOrderId(''); setFailureReasonOrderId(''); setVerificationOrderId(''); setHandoverOrderId(''); }}>
@@ -1294,120 +2029,44 @@ function DeliveryApp() {
                   </Pressable>
                 </View>
                 <OrderInfo order={selected} onMaps={openMaps} detailed />
-                {trackingOrderId === selected.id && <View style={styles.trackingActiveNotice} accessibilityRole="text">
-                  <View style={styles.trackingActiveDot} />
-                  <Text style={styles.trackingActiveText}>Location sharing is active for this delivery.</Text>
-                </View>}
-
-                {['APPROVED', 'PREPARING', 'READY'].includes(selected.status) && selected.deliveryAssignments?.[0]?.status === 'ASSIGNED' && (
+                {['APPROVED', 'PREPARING', 'READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED'].includes(selected.status) && (selected.deliveryAssignments?.[0]?.status === 'ASSIGNED' || !selected.deliveryAssignments?.length) && (
                   <>
-                    <Primary title="Accept delivery" busy={assignmentMutation.isPending} onPress={() => decideAssignment(selected, 'accept')} />
-                    <Pressable style={styles.secondary} onPress={() => decideAssignment(selected, 'reject')}>
+                    {activeDeliveryOrder && activeDeliveryOrder.id !== selected.id
+                      ? <Primary title={`Open ${activeDeliveryOrder.publicId} to complete`} busy={false} onPress={() => decideAssignment(selected, 'accept')} />
+                      : <SlideToAccept disabled={assignmentMutation.isPending || !profile?.available} darkMode={darkMode} onAccept={() => decideAssignment(selected, 'accept')} />}
+                    <Pressable disabled={assignmentMutation.isPending} style={styles.secondary} onPress={() => decideAssignment(selected, 'reject')}>
                       <Text style={styles.secondaryText}>Decline assignment</Text>
                     </Pressable>
                   </>
                 )}
                 {['APPROVED', 'PREPARING'].includes(selected.status) && selected.deliveryAssignments?.[0]?.status === 'ACCEPTED' && (
-                  <Text style={styles.hint}>You accepted this delivery. The pharmacy is preparing the order; pickup actions will be available when it is ready.</Text>
+                  <Text style={styles.hint}>Waiting for pharmacy preparation.</Text>
                 )}
-                {selected.status === 'READY' && selected.deliveryAssignments?.[0]?.status === 'ACCEPTED' && (
+                {['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED'].includes(selected.status) && selected.deliveryAssignments?.[0]?.status === 'ACCEPTED' && (
                   <Primary title="Confirm arrival at pharmacy" busy={arrivalMutation.isPending} onPress={() => arrivalMutation.mutate(selected)} />
                 )}
 
-                {selected.status === 'READY' && selected.deliveryAssignments?.[0]?.status === 'ARRIVED_AT_PHARMACY' && (
+                {['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED'].includes(selected.status) && selected.deliveryAssignments?.[0]?.status === 'ARRIVED_AT_PHARMACY' && (
                   <Primary
                     title="Inspect & confirm package handover"
                     busy={pickupMutation.isPending}
-                    onPress={() => {
-                      setHandoverOrderId(selected.id);
-                      setHandoverIntegrityChecked(false);
-                      setHandoverTempInput('');
-                    }}
+                    onPress={() => openHandover(selected)}
                   />
                 )}
-
-                {/* Handover Inspection Box */}
-                {handoverOrderId === selected.id && (
-                  <View style={[styles.card, { borderColor: C.green, borderWidth: 1.5 }]}>
-                    <Text style={styles.eyebrow}>HANDOVER INSPECTION</Text>
-                    <Text style={styles.cardTitle}>Verify package before pickup</Text>
-
-                    {selected.handlingInstructions ? (
-                      <Text style={styles.warning}>Special handling: {selected.handlingInstructions}</Text>
-                    ) : null}
-
-                    {selected.requiresTemperatureControl ? (
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><MobileIcon name="thermometer" color="#0277bd" /><Text style={[styles.body, { color: '#0277bd', fontWeight: '700' }]}>Cold Chain Item · Temperature monitored</Text></View>
-                    ) : null}
-
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 6 }}>
-                      <Switch
-                        value={handoverIntegrityChecked}
-                        onValueChange={setHandoverIntegrityChecked}
-                        trackColor={{ false: '#d7ded9', true: C.green }}
-                      />
-                      <Text style={[styles.body, { flex: 1, fontWeight: '700' }]}>
-                        Package seal is intact and undamaged
-                      </Text>
-                    </View>
-
-                    {selected.requiresTemperatureControl ? (
-                      <View style={{ gap: 4 }}>
-                        <Text style={styles.fieldLabel}>Handover Temperature (°C)</Text>
-                        <TextInput
-                          value={handoverTempInput}
-                          onChangeText={setHandoverTempInput}
-                          keyboardType="numeric"
-                          placeholder="e.g. 4.0"
-                          style={styles.input}
-                        />
-                      </View>
-                    ) : null}
-
-                    <Primary
-                      title="Confirm handover & start delivery"
-                      busy={pickupMutation.isPending}
-                      onPress={() => {
-                        if (!handoverIntegrityChecked) {
-                          setError('You must confirm package integrity before accepting handover.');
-                          return;
-                        }
-                        let temp: number | undefined;
-                        if (handoverTempInput.trim()) {
-                          const parsed = parseFloat(handoverTempInput);
-                          if (isNaN(parsed) || parsed < -50 || parsed > 50) {
-                            setError('Enter a valid temperature between -50°C and 50°C.');
-                            return;
-                          }
-                          temp = parsed;
-                        }
-                        pickupMutation.mutate({ order: selected, temperature: temp });
-                      }}
-                    />
-                    <Pressable style={styles.secondary} onPress={() => setHandoverOrderId('')}>
-                      <Text style={styles.secondaryText}>Cancel</Text>
-                    </Pressable>
-                  </View>
+                {selected.status === 'PICKED_UP' && (
+                  <Primary title="Start delivery" busy={startDeliveryMutation.isPending} onPress={() => startDeliveryMutation.mutate(selected)} />
                 )}
 
-                {selected.status === 'IN_DELIVERY' && (
+                {['OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(selected.status) && (
                   <>
                     <Pressable style={[styles.secondary, trackingOrderId === selected.id && styles.trackingActiveButton]} disabled={trackingOrderId === selected.id} onPress={() => startTracking(selected)}>
                       <Text style={[styles.secondaryText, trackingOrderId === selected.id && styles.trackingActiveText]}>{trackingOrderId === selected.id ? 'Location sharing active' : 'Share location for this delivery'}</Text>
                     </Pressable>
+                    {trackingOrderId === selected.id && <Pressable style={styles.secondary} onPress={() => void stopTracking()}><Text style={styles.secondaryText}>Stop location sharing</Text></Pressable>}
                     <Primary title="Enter delivery code" busy={statusMutation.isPending} onPress={() => updateStatus(selected, 'DELIVERED')} />
                     <Pressable style={styles.secondary} onPress={() => updateStatus(selected, 'FAILED_DELIVERY')}>
                       <Text style={styles.secondaryText}>Report delivery issue</Text>
                     </Pressable>
-
-                    {verificationOrderId === selected.id && (
-                      <View>
-                        <Text style={styles.fieldLabel}>Ask the customer for their six-digit delivery code</Text>
-                        <TextInput value={verificationCodeInput} onChangeText={setVerificationCodeInput} keyboardType="number-pad" maxLength={6} accessibilityLabel="Customer delivery code" placeholder="6-digit code" style={styles.input} />
-                        <Primary title="Verify code and complete" busy={statusMutation.isPending} onPress={() => { if (!/^\d{6}$/.test(verificationCodeInput)) { setError('Enter the six-digit customer delivery code.'); return; } statusMutation.mutate({ order: selected, status: 'DELIVERED', verificationCode: verificationCodeInput }); }} />
-                        <Pressable style={styles.secondary} onPress={() => setVerificationOrderId('')}><Text style={styles.secondaryText}>Cancel</Text></Pressable>
-                      </View>
-                    )}
 
                     {failureReasonOrderId === selected.id && (
                       <View>
@@ -1436,18 +2095,155 @@ function DeliveryApp() {
                 )}
               </View>
             )}
-          </>
+          </Animated.View>
         )}
       </ScrollView>
-      <View style={[styles.bottomNav, styles.bottomNavAccessible]}>
-        {(['home', 'deliveries', 'history', 'earnings', 'support', 'profile'] as const).map((item) => (
-          <Pressable key={item} style={[styles.navButton, styles.navButtonAccessible]} accessibilityRole="button" accessibilityLabel={`${item === 'earnings' ? 'Earnings' : item === 'support' ? 'Help and support' : item[0].toUpperCase() + item.slice(1)} tab${registrationSetup && item !== 'profile' ? ', locked' : ''}`} accessibilityState={{ selected: tab === item, disabled: registrationSetup && item !== 'profile' }} onPress={() => { setTab(item); setSelectedOrderId(''); }}>
-            <Text style={[styles.navIcon, styles.navIconAccessible, tab === item && styles.navActive]}>{({ home: '⌂', deliveries: '▣', history: '◷', earnings: '₹', support: '?', profile: '●' })[item]}</Text>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}><Text style={[styles.navLabel, styles.navLabelAccessible, tab === item && styles.navActive]}>{({ home: 'Home', deliveries: 'Deliveries', history: 'History', earnings: 'Earn', support: 'Help', profile: 'Profile' })[item]}</Text>{registrationSetup && item !== 'profile' && <MobileIcon name="lock" size={11} color={tab === item ? C.green : C.muted} />}</View>
+      <View style={[styles.bottomNav, styles.bottomNavAccessible, Platform.OS === 'android' && styles.androidBottomNavAccessible, darkMode && styles.darkBottomNav]}>
+        {(['home', 'deliveries', 'history', 'earnings'] as const).map((item) => (
+          <Pressable key={item} style={[styles.navButton, styles.navButtonAccessible]} android_ripple={{ color: darkMode ? 'rgba(166,223,191,0.12)' : 'rgba(23,100,71,0.12)' }} accessibilityRole="button" accessibilityLabel={`${item === 'earnings' ? 'Earnings' : item[0].toUpperCase() + item.slice(1)} tab${registrationSetup ? ', locked' : ''}`} accessibilityState={{ selected: tab === item, disabled: registrationSetup }} onPress={() => {
+            setTab(item);
+            setSelectedOrderId('');
+            if (item === 'deliveries') setDeliveryVisibleCount(listPageSize);
+            if (item === 'history') setHistoryVisibleCount(listPageSize);
+            if (item === 'earnings') {
+              setEarningVisibleCount(listPageSize);
+              setPayoutVisibleCount(listPageSize);
+              setDisputeVisibleCount(listPageSize);
+            }
+          }}>
+            <View style={[styles.navIconWrap, Platform.OS === 'android' && tab === item && styles.androidNavIconIndicator, Platform.OS === 'android' && darkMode && tab === item && styles.androidNavIconIndicatorDark]}>
+              <NavigationIcon name={({ home: 'home', deliveries: 'delivery', history: 'history', earnings: 'earnings' } as const)[item]} color={tab === item ? (darkMode ? '#a6dfbf' : C.green) : darkMode ? '#999' : '#829087'} />
+              {item === 'deliveries' && availableOrders.length > 0 && <View style={styles.navOfferDot} accessibilityLabel={`${availableOrders.length} new delivery offers`} />}
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}><Text style={[styles.navLabel, styles.navLabelAccessible, darkMode && styles.darkMuted, tab === item && (darkMode ? styles.darkNavActive : styles.navActive)]}>{({ home: 'Home', deliveries: 'Deliveries', history: 'History', earnings: 'Earn' })[item]}</Text>{registrationSetup && <MobileIcon name="lock" size={11} color={tab === item ? (darkMode ? '#f5f5f5' : C.green) : C.muted} />}</View>
           </Pressable>
         ))}
       </View>
+      {profileMenuOpen && !registrationSetup && <Modal visible transparent animationType={Platform.OS === 'android' ? 'slide' : 'fade'} onRequestClose={closeProfileMenu}>
+        <View style={[styles.profileMenuOverlay, Platform.OS === 'android' && styles.androidProfileMenuOverlay]}>
+        <Pressable style={styles.profileMenuScrim} accessibilityRole="button" accessibilityLabel="Close profile menu" onPress={closeProfileMenu} />
+        <ScrollView style={[styles.profileMenuPanel, darkMode && styles.profileMenuPanelDark, Platform.OS === 'android' && styles.androidProfileMenuPanel]} contentContainerStyle={[styles.profileMenuPanelContent, Platform.OS === 'android' && styles.androidProfileMenuPanelContent]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" accessibilityLabel="Profile menu">
+          <View style={styles.profileMenuHeader}>
+            <View style={[styles.profileMenuAvatar, darkMode && styles.profileMenuAvatarDark]}>
+              {avatarSource && !profilePhotoLoadFailed ? <Image source={avatarSource} style={styles.profileMenuAvatarImage} resizeMode="cover" onError={() => setProfilePhotoLoadFailed(true)} /> : <Text style={[styles.profileMenuAvatarText, darkMode && styles.profileMenuAvatarTextDark]}>{initials(profile?.name)}</Text>}
+              <View style={[styles.profileMenuOnlineDot, profile?.active && profile.available && styles.profileMenuOnlineDotActive]} />
+            </View>
+            <View style={styles.profileMenuUser}>
+              <Text numberOfLines={1} style={[styles.profileMenuName, darkMode && styles.profileMenuNameDark]}>{profile?.name || 'Delivery partner'}</Text>
+              {profile?.email ? <Text numberOfLines={1} style={[styles.profileMenuEmail, darkMode && styles.profileMenuEmailDark]}>{profile.email}</Text> : null}
+              <View style={[styles.profileMenuStatusPill, darkMode && styles.profileMenuStatusPillDark]}>
+                <View style={[styles.profileMenuStatusDot, profile?.active && profile.available && styles.profileMenuStatusDotOnline]} />
+                <Text style={[styles.profileMenuStatus, darkMode && styles.profileMenuStatusDark]}>{profile ? `${profile.active ? 'Active account' : 'Account unavailable'} · ${profile.available ? 'Online' : 'Offline'}` : 'Profile details loading'}</Text>
+              </View>
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close profile menu" style={[styles.profileMenuClose, darkMode && styles.profileMenuCloseDark]} onPress={closeProfileMenu}>
+              <Text style={[styles.profileMenuCloseText, darkMode && styles.profileMenuCloseTextDark]}>×</Text>
+            </Pressable>
+          </View>
+
+          <View style={[styles.profileMenuDivider, darkMode && styles.profileMenuDividerDark]} />
+          <Pressable accessibilityRole="button" style={styles.profileMenuOption} android_ripple={{ color: darkMode ? 'rgba(166,223,191,0.12)' : 'rgba(23,100,71,0.10)' }} onPress={() => navigateFromProfileMenu('support')}>
+            <View style={[styles.profileMenuOptionIcon, darkMode && styles.profileMenuOptionIconDark]}><Text style={[styles.profileMenuRowIcon, darkMode && styles.profileMenuRowIconDark]}>?</Text></View>
+            <View style={styles.profileMenuOptionCopy}>
+              <Text style={[styles.profileMenuOptionTitle, darkMode && styles.profileMenuOptionTitleDark]}>Help & support</Text>
+            </View>
+            <Text style={[styles.profileMenuChevron, darkMode && styles.profileMenuChevronDark]}>›</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" style={styles.profileMenuOption} android_ripple={{ color: darkMode ? 'rgba(166,223,191,0.12)' : 'rgba(23,100,71,0.10)' }} onPress={() => navigateFromProfileMenu('profile')}>
+            <View style={[styles.profileMenuOptionIcon, darkMode && styles.profileMenuOptionIconDark]}><Text style={[styles.profileMenuRowIcon, darkMode && styles.profileMenuRowIconDark]}>⚙</Text></View>
+            <View style={styles.profileMenuOptionCopy}>
+              <Text style={[styles.profileMenuOptionTitle, darkMode && styles.profileMenuOptionTitleDark]}>Profile settings</Text>
+            </View>
+            <Text style={[styles.profileMenuChevron, darkMode && styles.profileMenuChevronDark]}>›</Text>
+          </Pressable>
+          <View style={[styles.profileMenuAppearance, darkMode && styles.profileMenuAppearanceDark]}>
+            <View style={[styles.profileMenuOptionIcon, darkMode && styles.profileMenuOptionIconDark]}><Text style={[styles.profileMenuRowIcon, darkMode && styles.profileMenuRowIconDark]}>◐</Text></View>
+            <View style={styles.profileMenuOptionCopy}>
+              <Text style={[styles.profileMenuOptionTitle, darkMode && styles.profileMenuOptionTitleDark]}>Appearance</Text>
+            </View>
+            <View style={[styles.profileMenuAppearanceToggle, darkMode && styles.profileMenuAppearanceToggleDark]}>
+              {(['light', 'dark'] as const).map((mode) => {
+                const selected = themeMode === mode || (themeMode === 'system' && (mode === 'dark') === darkMode);
+                return <Pressable key={mode} accessibilityRole="radio" accessibilityState={{ checked: selected }} style={[styles.profileMenuAppearanceButton, selected && (darkMode ? styles.profileMenuAppearanceButtonActiveDark : styles.profileMenuAppearanceButtonActive)]} onPress={() => void setDeliveryTheme(mode)}>
+                  <Text style={[styles.profileMenuAppearanceButtonText, darkMode && styles.profileMenuAppearanceButtonTextDark, selected && (darkMode ? styles.profileMenuAppearanceButtonTextActiveDark : styles.profileMenuAppearanceButtonTextActive)]}>{mode === 'light' ? 'Light' : 'Dark'}</Text>
+                </Pressable>;
+              })}
+            </View>
+          </View>
+          <View style={[styles.profileMenuDivider, darkMode && styles.profileMenuDividerDark]} />
+          <Pressable accessibilityRole="button" style={styles.profileMenuOption} android_ripple={{ color: darkMode ? 'rgba(166,223,191,0.12)' : 'rgba(23,100,71,0.10)' }} onPress={() => { closeProfileMenu(); void signOut(); }}>
+            <View style={[styles.profileMenuOptionIcon, darkMode && styles.profileMenuOptionIconDark]}><Text style={[styles.profileMenuRowIcon, darkMode && styles.profileMenuRowIconDark]}>↪</Text></View>
+            <View style={styles.profileMenuOptionCopy}>
+              <Text style={[styles.profileMenuOptionTitle, darkMode && styles.profileMenuOptionTitleDark]}>Sign out</Text>
+            </View>
+          </Pressable>
+        </ScrollView>
+        </View>
+      </Modal>}
     </KeyboardAvoidingView></SafeAreaView>;
+}
+
+type NursingVisit = {
+  id: string;
+  serviceType: string;
+  scheduledAt: string;
+  durationMinutes: number;
+  status: 'REQUESTED' | 'CONFIRMED' | 'ASSIGNED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+  customerNotes?: string | null;
+  addressSnapshot?: { line1?: string; area?: string; city?: string; postalCode?: string };
+  customer: { name?: string | null; phone: string };
+};
+type NurseProfile = { id: string; name: string; phone: string; email?: string; specialties: string[]; serviceAreas: string[] };
+
+function NurseWorkspace({ token, onSignOut, darkMode }: { token: string; onSignOut: () => void; darkMode: boolean }) {
+  const cache = useQueryClient();
+  const [section, setSection] = useState<'visits' | 'history'>('visits');
+  const [notice, setNotice] = useState('');
+  const profileQuery = useQuery({ queryKey: ['nursing-profile', token], queryFn: () => api<NurseProfile>('/nursing/profile', token), refetchInterval: 15_000 });
+  const visitsQuery = useQuery({ queryKey: ['nursing-bookings', token], queryFn: () => api<NursingVisit[]>('/nursing/bookings', token), refetchInterval: 15_000 });
+  const updateVisitMutation = useMutation({
+    mutationFn: ({ visit, status }: { visit: NursingVisit; status: 'IN_PROGRESS' | 'COMPLETED' }) => api(`/nursing/bookings/${visit.id}/status`, token, { method: 'PATCH', body: JSON.stringify({ status }) }),
+    onSuccess: async (_result, variables) => {
+      setNotice(variables.status === 'IN_PROGRESS' ? 'Visit started.' : 'Visit completed.');
+      await cache.invalidateQueries({ queryKey: ['nursing-bookings', token] });
+    },
+  });
+  const visits = visitsQuery.data || [];
+  const activeVisits = visits.filter((visit) => !['COMPLETED', 'CANCELLED'].includes(visit.status));
+  const history = visits.filter((visit) => ['COMPLETED', 'CANCELLED'].includes(visit.status));
+  const visibleVisits = section === 'visits' ? activeVisits : history;
+  const address = (visit: NursingVisit) => [visit.addressSnapshot?.line1, visit.addressSnapshot?.area, visit.addressSnapshot?.city, visit.addressSnapshot?.postalCode].filter(Boolean).join(', ');
+  return <SafeAreaView style={[styles.safe, darkMode && styles.darkScreen]}>
+    <StatusBar barStyle={darkMode ? 'light-content' : 'dark-content'} />
+    <View style={[styles.topbar, darkMode && styles.darkSurface]}>
+      <View style={styles.brandSmall}><View style={[styles.logoTile, darkMode && styles.darkLogoTile]}><Image source={darkMode ? transparentMascot : mascot} style={styles.topLogo} resizeMode="contain" /></View><View><Text style={styles.brandSmallText}>MEDIGO</Text><Text style={styles.brandSmallSub}>HOME NURSING</Text></View></View>
+      <Pressable accessibilityRole="button" onPress={onSignOut} style={styles.secondary}><Text style={styles.secondaryText}>Sign out</Text></Pressable>
+    </View>
+    <ScrollView contentContainerStyle={[styles.content, darkMode && styles.darkContent]}>
+      <View style={[styles.dashboardHero, darkMode && styles.darkHero]}><Text style={[styles.title, darkMode && styles.darkText]}>Your care visits</Text></View>
+      {visitsQuery.error ? <Text style={styles.error} accessibilityRole="alert">{visitsQuery.error instanceof Error ? visitsQuery.error.message : 'Could not load your visits.'}</Text> : null}
+      {updateVisitMutation.error ? <Text style={styles.error} accessibilityRole="alert">{updateVisitMutation.error instanceof Error ? updateVisitMutation.error.message : 'Could not update visit.'}</Text> : null}
+      {notice ? <Text style={styles.success} accessibilityLiveRegion="polite">{notice}</Text> : null}
+      <View style={[styles.card, darkMode && styles.darkCard]}>
+        <Text style={styles.sectionTitle}>Your service areas</Text>
+        <Info label="Specialties" value={profileQuery.data?.specialties.join(' · ') || 'Nursing care'} />
+        <Info label="Service areas" value={profileQuery.data?.serviceAreas.join(' · ') || 'Assigned areas'} />
+        <Info label="Active visits" value={String(activeVisits.length)} />
+      </View>
+      <View style={styles.headingRow}><Text style={styles.sectionTitle}>{section === 'visits' ? 'Assigned visits' : 'Visit history'}</Text><Pressable accessibilityRole="button" accessibilityLabel="Refresh visits" onPress={() => { void profileQuery.refetch(); void visitsQuery.refetch(); }} style={styles.refresh}><Text style={styles.link}>↻</Text></Pressable></View>
+      {visitsQuery.isLoading ? <View style={styles.empty}><ActivityIndicator color={C.green} /></View> : visibleVisits.length ? visibleVisits.map((visit) => <View key={visit.id} style={[styles.card, darkMode && styles.darkCard]}>
+        <View style={styles.cardTop}><Text style={styles.cardTitle}>{visit.serviceType.replaceAll('_', ' ')}</Text><Text style={styles.status}>{visit.status.replaceAll('_', ' ')}</Text></View>
+        <Text style={styles.body}>{new Date(visit.scheduledAt).toLocaleString()} · {visit.durationMinutes} min</Text>
+        <View style={styles.route}><View style={styles.routeDot}><Text style={styles.routeNumber}>1</Text></View><View style={styles.routeInfo}><Text style={styles.cardTitle}>{visit.customer.name || 'Customer'}</Text><Pressable accessibilityRole="button" onPress={() => void Linking.openURL(`tel:${visit.customer.phone}`)}><Text style={styles.link}>Call · {visit.customer.phone}</Text></Pressable><Text style={styles.body}>{address(visit) || 'Address unavailable'}</Text><Pressable accessibilityRole="button" onPress={() => { const value = address(visit); if (value) void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(value)}`); }}><Text style={styles.link}>Open directions ↗</Text></Pressable></View></View>
+        {visit.customerNotes ? <Text style={styles.warning}>{visit.customerNotes}</Text> : null}
+        {section === 'visits' && visit.status === 'ASSIGNED' ? <Primary title="Start visit" busy={updateVisitMutation.isPending} onPress={() => updateVisitMutation.mutate({ visit, status: 'IN_PROGRESS' })} /> : null}
+        {section === 'visits' && visit.status === 'IN_PROGRESS' ? <Primary title="Complete visit" busy={updateVisitMutation.isPending} onPress={() => updateVisitMutation.mutate({ visit, status: 'COMPLETED' })} /> : null}
+      </View>) : <Empty title={section === 'visits' ? 'No active visits' : 'No visit history'} onRetry={() => void visitsQuery.refetch()} />}
+    </ScrollView>
+    <View style={[styles.bottomNav, styles.bottomNavAccessible, styles.nurseBottomNav, Platform.OS === 'android' && styles.androidBottomNavAccessible, darkMode && styles.darkBottomNav]}>
+      {(['visits', 'history'] as const).map((item) => <Pressable key={item} accessibilityRole="button" accessibilityState={{ selected: section === item }} style={[styles.navButton, styles.navButtonAccessible]} android_ripple={{ color: darkMode ? 'rgba(166,223,191,0.12)' : 'rgba(23,100,71,0.12)' }} onPress={() => setSection(item)}><View style={[styles.navIconWrap, section === item && Platform.OS === 'android' && styles.androidNavIconIndicator, section === item && Platform.OS === 'android' && darkMode && styles.androidNavIconIndicatorDark]}><NavigationIcon name={item === 'visits' ? 'visit' : 'history'} color={section === item ? (darkMode ? '#a6dfbf' : C.green) : darkMode ? '#999' : '#829087'} /></View><Text style={[styles.navLabel, section === item && (darkMode ? styles.darkNavActive : styles.navActive)]}>{item === 'visits' ? 'Visits' : 'History'}</Text></Pressable>)}
+    </View>
+  </SafeAreaView>;
 }
 
 const C = { green: '#176447', dark: '#0f4430', soft: '#e8f5ed', ink: '#182c28', muted: '#78877f', border: '#e5ece7', bg: '#f5f8f5' };
@@ -1459,12 +2255,103 @@ function MobileIcon({ name, size = 16, color = C.green }: { name: 'bell' | 'chec
   if (name === 'thermometer') return <View style={{ width: size * 0.3, height: size * 0.9, borderWidth: 1.6, borderColor: color, borderRadius: size * 0.2, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 2 }}>
     <View style={{ width: size * 0.14, height: size * 0.42, backgroundColor: color, borderRadius: size * 0.1 }} />
   </View>;
-  return <View style={{ width: size * 0.8, height: size * 0.65, borderWidth: 1.6, borderColor: color, borderTopLeftRadius: size * 0.4, borderTopRightRadius: size * 0.4, borderBottomLeftRadius: size * 0.08, borderBottomRightRadius: size * 0.08, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 1 }}>
-    <View style={{ width: size * 0.2, height: 1.6, backgroundColor: color, borderRadius: 2 }} />
+  const stroke = Math.max(1.5, size * 0.09);
+  return <View style={{ width: size, height: size, position: 'relative' }}>
+    <View style={{ position: 'absolute', left: size * 0.44, top: size * 0.08, width: size * 0.12, height: size * 0.12, backgroundColor: color, borderRadius: size * 0.06 }} />
+    <View style={{ position: 'absolute', left: size * 0.25, top: size * 0.22, width: size * 0.5, height: size * 0.48, borderWidth: stroke, borderBottomWidth: 0, borderColor: color, borderTopLeftRadius: size * 0.3, borderTopRightRadius: size * 0.3 }} />
+    <View style={{ position: 'absolute', left: size * 0.15, top: size * 0.68, width: size * 0.7, height: stroke, backgroundColor: color, borderRadius: stroke }} />
+    <View style={{ position: 'absolute', left: size * 0.43, top: size * 0.82, width: size * 0.14, height: size * 0.12, backgroundColor: color, borderRadius: size * 0.07 }} />
   </View>;
 }
-function Empty({ title, copy, onRetry }: { title: string; copy: string; onRetry: () => void }) { return <View style={styles.empty}><View style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}><MobileIcon name="check" size={22} /></View><Text style={styles.cardTitle}>{title}</Text><Text style={styles.body}>{copy}</Text><Pressable style={styles.secondary} onPress={onRetry}><Text style={styles.secondaryText}>Refresh assignments</Text></Pressable></View>; }
-function Primary({ title, busy, disabled = false, onPress }: { title: string; busy: boolean; disabled?: boolean; onPress: () => void }) { return <Pressable disabled={busy || disabled} style={[styles.primary, (busy || disabled) && styles.disabled]} onPress={onPress}><Text style={styles.primaryText}>{busy ? 'Updating…' : title}</Text></Pressable>; }
+function SlideToAccept({ onAccept, disabled, darkMode }: { onAccept: () => void; disabled: boolean; darkMode: boolean }) {
+  const translateX = useRef(new Animated.Value(0)).current;
+  const travelDistance = useRef(0);
+  const onAcceptRef = useRef(onAccept);
+  const accepted = useRef(false);
+
+  useEffect(() => { onAcceptRef.current = onAccept; }, [onAccept]);
+  useEffect(() => {
+    if (disabled) return;
+    accepted.current = false;
+    translateX.stopAnimation();
+    translateX.setValue(0);
+  }, [disabled, translateX]);
+
+  const panResponder = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => !disabled,
+    onMoveShouldSetPanResponder: (_event, gesture) => !disabled && Math.abs(gesture.dx) > 3 && Math.abs(gesture.dx) > Math.abs(gesture.dy),
+    onPanResponderMove: (_event, gesture) => translateX.setValue(Math.max(0, Math.min(gesture.dx, travelDistance.current))),
+    onPanResponderRelease: (_event, gesture) => {
+      const max = travelDistance.current;
+      if (!disabled && max > 0 && gesture.dx >= max * 0.78 && !accepted.current) {
+        accepted.current = true;
+        Animated.spring(translateX, { toValue: max, speed: 24, bounciness: 3, useNativeDriver: true }).start(({ finished }) => {
+          if (finished) onAcceptRef.current();
+        });
+      } else {
+        accepted.current = false;
+        Animated.spring(translateX, { toValue: 0, speed: 24, bounciness: 6, useNativeDriver: true }).start();
+      }
+    },
+    onPanResponderTerminate: () => {
+      accepted.current = false;
+      Animated.spring(translateX, { toValue: 0, speed: 24, bounciness: 6, useNativeDriver: true }).start();
+    },
+    onPanResponderTerminationRequest: () => false,
+  }), [disabled, translateX]);
+
+  const acceptFromAccessibility = () => {
+    if (!disabled) onAcceptRef.current();
+  };
+
+  return <View
+    accessible
+    accessibilityRole="button"
+    accessibilityLabel="Slide to accept delivery"
+    accessibilityHint="Swipe the handle to the right, or double-tap to accept."
+    accessibilityState={{ disabled }}
+    onAccessibilityTap={acceptFromAccessibility}
+    onLayout={(event) => { travelDistance.current = Math.max(0, event.nativeEvent.layout.width - 52); }}
+    style={[styles.slideAcceptTrack, darkMode && styles.slideAcceptTrackDark, disabled && styles.slideAcceptDisabled]}
+  >
+    <Text pointerEvents="none" style={[styles.slideAcceptText, darkMode && styles.slideAcceptTextDark]}>Slide to accept</Text>
+    <Animated.View {...panResponder.panHandlers} style={[styles.slideAcceptThumb, { transform: [{ translateX }] }]}>
+      <Text style={styles.slideAcceptArrow}>›</Text>
+    </Animated.View>
+  </View>;
+}
+function NavigationIcon({ name, color, size = 20 }: { name: 'home' | 'delivery' | 'history' | 'earnings' | 'visit'; color: string; size?: number }) {
+  const stroke = Math.max(1.6, size * 0.085);
+  if (name === 'home') return <View style={{ width: size, height: size, position: 'relative' }}>
+    <View style={{ position: 'absolute', left: 2, top: 5, width: 11, height: stroke, borderRadius: stroke, backgroundColor: color, transform: [{ rotate: '-42deg' }] }} />
+    <View style={{ position: 'absolute', right: 2, top: 5, width: 11, height: stroke, borderRadius: stroke, backgroundColor: color, transform: [{ rotate: '42deg' }] }} />
+    <View style={{ position: 'absolute', left: 4, top: 9, width: 12, height: 9, borderWidth: stroke, borderBottomWidth: 0, borderColor: color, borderTopLeftRadius: 2, borderTopRightRadius: 2 }} />
+    <View style={{ position: 'absolute', left: 8, top: 13, width: 4, height: 5, borderWidth: stroke, borderBottomWidth: 0, borderColor: color, borderTopLeftRadius: 2, borderTopRightRadius: 2 }} />
+  </View>;
+  if (name === 'delivery') return <View style={{ width: size, height: size, position: 'relative' }}>
+    <View style={{ position: 'absolute', left: 2, top: 4, width: 16, height: 14, borderWidth: stroke, borderColor: color, borderRadius: 2 }} />
+    <View style={{ position: 'absolute', left: 3, top: 8, width: 14, height: stroke, backgroundColor: color }} />
+    <View style={{ position: 'absolute', left: 9, top: 5, width: stroke, height: 12, backgroundColor: color }} />
+  </View>;
+  if (name === 'history') return <View style={{ width: size, height: size, position: 'relative' }}>
+    <View style={{ position: 'absolute', left: 2, top: 2, width: 16, height: 16, borderWidth: stroke, borderColor: color, borderRadius: size / 2 }} />
+    <View style={{ position: 'absolute', left: 9, top: 5, width: stroke, height: 5, borderRadius: stroke, backgroundColor: color }} />
+    <View style={{ position: 'absolute', left: 9, top: 9, width: 5, height: stroke, borderRadius: stroke, backgroundColor: color }} />
+  </View>;
+  if (name === 'earnings') return <View style={{ width: size, height: size, position: 'relative' }}>
+    <View style={{ position: 'absolute', left: 1, top: 4, width: 18, height: 13, borderWidth: stroke, borderColor: color, borderRadius: 3 }} />
+    <View style={{ position: 'absolute', right: 1, top: 7, width: 8, height: 7, borderWidth: stroke, borderColor: color, borderTopLeftRadius: 2, borderBottomLeftRadius: 2 }} />
+    <View style={{ position: 'absolute', right: 3, top: 10, width: 2, height: 2, borderRadius: 1, backgroundColor: color }} />
+  </View>;
+  return <View style={{ width: size, height: size, position: 'relative' }}>
+    <View style={{ position: 'absolute', left: 3, top: 3, width: 14, height: 15, borderWidth: stroke, borderColor: color, borderRadius: 2 }} />
+    <View style={{ position: 'absolute', left: 7, top: 2, width: 6, height: 3, borderWidth: stroke, borderColor: color, borderRadius: 2 }} />
+    <View style={{ position: 'absolute', left: 6, top: 8, width: 8, height: stroke, borderRadius: stroke, backgroundColor: color }} />
+    <View style={{ position: 'absolute', left: 6, top: 12, width: 6, height: stroke, borderRadius: stroke, backgroundColor: color }} />
+  </View>;
+}
+function Empty({ title, onRetry }: { title: string; onRetry: () => void }) { return <View style={styles.empty}><View style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}><MobileIcon name="check" size={22} /></View><Text style={styles.cardTitle}>{title}</Text><Pressable style={styles.secondary} onPress={onRetry}><Text style={styles.secondaryText}>Refresh</Text></Pressable></View>; }
+function Primary({ title, busy, disabled = false, onPress }: { title: string; busy: boolean; disabled?: boolean; onPress: () => void }) { return <Pressable disabled={busy || disabled} android_ripple={{ color: 'rgba(255,255,255,0.18)' }} style={[styles.primary, (busy || disabled) && styles.disabled]} onPress={onPress}><Text style={styles.primaryText}>{busy ? 'Updating…' : title}</Text></Pressable>; }
 function Info({ label, value }: { label: string; value: string }) { return <View style={styles.info}><Text style={styles.infoLabel}>{label}</Text><Text style={styles.infoValue}>{value}</Text></View>; }
 
 function OrderInfo({ order, onMaps, detailed = false }: { order: Order; onMaps: (address: string) => void; detailed?: boolean }) {
@@ -1472,6 +2359,10 @@ function OrderInfo({ order, onMaps, detailed = false }: { order: Order; onMaps: 
   const pickupAddress = [pickup?.name, pickup?.addressLine1, pickup?.area, pickup?.city, pickup?.state, pickup?.postalCode].filter(Boolean).join(', ');
   const dropoff = [order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ');
   const phone = order.customer?.phone;
+  const assignmentStatus = order.deliveryAssignments?.[0]?.status;
+  const assignmentLabel = assignmentStatus === 'REJECTED' ? 'Offer declined'
+    : assignmentStatus === 'ASSIGNED' ? 'Offer received'
+      : order.deliveryAssignments?.length ? 'Accepted' : 'Available';
   return <>
     {order.requiresTemperatureControl ? (
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><MobileIcon name="thermometer" color="#0277bd" /><Text style={[styles.body, { color: '#0277bd', fontWeight: '700' }]}>Temperature-Controlled Item</Text></View>
@@ -1484,51 +2375,100 @@ function OrderInfo({ order, onMaps, detailed = false }: { order: Order; onMaps: 
     ) : null}
     <View style={styles.route}><View style={styles.routeDot}><Text style={styles.routeNumber}>1</Text></View><View style={styles.routeInfo}><Text style={styles.routeLabel}>PICKUP</Text><Text style={styles.body}>{pickupAddress || 'Pickup details unavailable'}</Text><Pressable onPress={() => onMaps(pickupAddress)}><Text style={styles.link}>Navigate to pharmacy ↗</Text></Pressable></View></View>
     <View style={styles.route}><View style={styles.routeDot}><Text style={styles.routeNumber}>2</Text></View><View style={styles.routeInfo}><Text style={styles.routeLabel}>DROP-OFF</Text><Text style={styles.cardTitle}>{order.customer?.name || 'Customer'}</Text>{detailed && phone && <Pressable onPress={() => void Linking.openURL(`tel:${phone}`)}><Text style={styles.link}>Call customer · {phone}</Text></Pressable>}<Text style={styles.body}>{dropoff || 'Delivery address unavailable'}</Text><Pressable onPress={() => onMaps(dropoff)}><Text style={styles.link}>Navigate to customer ↗</Text></Pressable></View></View>
-    {detailed && <Text style={styles.body}>{order.deliveryAssignments?.[0]?.status === 'ASSIGNED' ? 'Offer received' : 'Accepted'} {new Date(order.deliveryAssignments?.[0]?.assignedAt || order.createdAt || Date.now()).toLocaleString()}{'\n'}Order reference · {order.publicId}</Text>}
+    {detailed && <Text style={styles.body}>{assignmentLabel} {new Date(order.deliveryAssignments?.[0]?.assignedAt || order.createdAt || Date.now()).toLocaleString()}{'\n'}Order reference · {order.publicId}</Text>}
   </>;
 }
 
-function OrderCard({ order, onMaps, onStatus, onPickup, onDecision, onTrack, onDetails, busy, history = false, tracking = false }: { order: Order; onMaps: (address: string) => void; onStatus: (order: Order, status: 'IN_DELIVERY' | 'DELIVERED' | 'FAILED_DELIVERY') => void; onPickup: (order: Order) => void; onDecision: (order: Order, decision: 'accept' | 'reject') => void; onTrack: (order: Order) => void; onDetails: () => void; busy: boolean; history?: boolean; tracking?: boolean }) {
+function OrderCard({ order, onMaps, onStatus, onPickup, onDecision, onTrack, onDetails, busy, history = false, ignored = false, tracking = false, hasActiveDelivery = false, activeDeliveryPublicId, darkMode = false, earningRecord }: { order: Order; onMaps: (address: string) => void; onStatus: (order: Order, status: 'IN_DELIVERY' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'FAILED_DELIVERY') => void; onPickup: (order: Order) => void; onDecision: (order: Order, decision: 'accept' | 'reject') => void; onTrack: (order: Order) => void; onDetails: () => void; busy: boolean; history?: boolean; ignored?: boolean; tracking?: boolean; hasActiveDelivery?: boolean; activeDeliveryPublicId?: string; darkMode?: boolean; earningRecord?: EarningsRecord }) {
   const pickup = order.pharmacyAssignments?.[0]?.pharmacy;
   const dropoff = [order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ');
   const pickupAddress = [pickup?.name, pickup?.addressLine1, pickup?.area, pickup?.city, pickup?.state, pickup?.postalCode].filter(Boolean).join(', ');
   const hasAssignment = !!order.deliveryAssignments?.length;
-  const assignmentStatus = order.deliveryAssignments?.[0]?.status || 'UNASSIGNED';
-  return <View style={styles.card}>
+  const assignmentStatus = order.deliveryAssignments?.find((assignment) => assignment.active !== false && assignment.status !== 'EXPIRED' && assignment.status !== 'REJECTED')?.status || order.deliveryAssignments?.[0]?.status || 'UNASSIGNED';
+  const openPoolRequest = ['READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY'].includes(order.status) && assignmentStatus !== 'ACCEPTED';
+  const earnedAmount = earningRecord?.amount ?? order.deliveryCharge ?? order.deliveryFee;
+  const settlementStatus = earningRecord?.status === 'PENDING_MANUAL_SETTLEMENT' ? 'Settlement pending'
+    : earningRecord?.status === 'DISPUTED' ? 'Under audit'
+      : earningRecord ? label(earningRecord.status) : ignored ? 'Offer declined' : order.status === 'DELIVERED' ? 'Delivery completed' : label(order.status);
+  if (history) return <View style={[styles.card, styles.historyOrderCard, darkMode && styles.darkCard, ignored && styles.historyIgnoredCard]}>
+    <View style={styles.cardTop}>
+      <View style={styles.historyOrderHeading}>
+        <Text style={[styles.cardTitle, darkMode && styles.darkText]}>{text(order.publicId, 'Order unavailable')}</Text>
+        <Text style={[styles.historyAcceptedText, darkMode && styles.darkMuted]}>{dateTime(order.deliveryAssignments?.[0]?.assignedAt || order.updatedAt || order.createdAt)}</Text>
+      </View>
+      <View style={styles.historyStatusRow}>
+        {earningRecord?.status === 'DISPUTED' && <Text style={[styles.historyDisputeBadge, darkMode && styles.historyDisputeBadgeDark]}>Dispute review</Text>}
+        <Text style={[styles.status, styles.historyStatus, darkMode && styles.darkStatus]}>{ignored ? 'Ignored' : order.status === 'DELIVERED' ? 'Delivered' : label(order.status)}</Text>
+        {earnedAmount != null ? <Text style={[styles.historyAmount, darkMode && styles.darkText]}>{money(earningRecord?.currency || 'INR', earnedAmount)}</Text> : null}
+      </View>
+    </View>
+    <View style={styles.historyRouteLine}>
+      <View style={[styles.routeDot, darkMode && styles.darkNested]}><Text style={styles.routeNumber}>1</Text></View>
+      <Text style={[styles.historyRouteText, darkMode && styles.darkText]} numberOfLines={1}>{pickup?.name || 'Pickup pharmacy'}{pickup?.area ? `, ${pickup.area}` : ''}</Text>
+    </View>
+    <View style={styles.historyRouteLine}>
+      <View style={[styles.routeDot, darkMode && styles.darkNested]}><Text style={styles.routeNumber}>2</Text></View>
+      <Text style={[styles.historyRouteText, darkMode && styles.darkText]} numberOfLines={1}>{order.customer?.name || 'Customer'}{dropoff ? ` · ${dropoff}` : ''}</Text>
+    </View>
+    <View style={styles.historyFooter}>
+      <Pressable accessibilityRole="button" style={styles.secondary} onPress={onDetails}><Text style={styles.secondaryText}>View summary</Text></Pressable>
+      <Text style={[styles.historySettlement, darkMode && styles.darkMuted]}>{settlementStatus}</Text>
+    </View>
+  </View>;
+  return <View style={[styles.card, history && styles.historyOrderCard, darkMode && styles.darkCard]}>
     <View style={styles.cardTop}>
       <View>
-        <Text style={styles.routeLabel}>ORDER REFERENCE</Text>
-        <Text style={styles.cardTitle}>{text(order.publicId, 'Order unavailable')}</Text>
+        <Text style={[styles.routeLabel, darkMode && styles.darkMuted]}>ORDER REFERENCE</Text>
+        <Text style={[styles.cardTitle, darkMode && styles.darkText]}>{text(order.publicId, 'Order unavailable')}</Text>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         {order.requiresTemperatureControl ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}><MobileIcon name="thermometer" size={12} color="#0277bd" /><Text style={{ fontSize: 9, color: '#0277bd', fontWeight: '700' }}>Cold</Text></View> : null}
-        <Text style={styles.status}>{label(order.status)}</Text>
+        <Text style={[styles.status, history && styles.historyStatus]}>{ignored ? 'Ignored' : history && order.status === 'DELIVERED' ? 'Delivered' : label(order.status)}</Text>
       </View>
     </View>
+    {!history && <View style={[styles.orderMetaRow, darkMode && styles.darkNested]}>
+      <View style={styles.orderMetaCell}><Text style={[styles.orderMetaLabel, darkMode && styles.darkMuted]}>PHARMACY</Text><Text numberOfLines={1} style={[styles.orderMetaValue, darkMode && styles.darkText]}>{pickup?.name || 'Partner pharmacy'}</Text></View>
+      <View style={styles.orderMetaCell}><Text style={[styles.orderMetaLabel, darkMode && styles.darkMuted]}>FEE</Text><Text style={[styles.orderMetaValue, darkMode && styles.darkText]}>₹{order.deliveryCharge ?? order.deliveryFee ?? 40}</Text></View>
+      <View style={styles.orderMetaCell}><Text style={[styles.orderMetaLabel, darkMode && styles.darkMuted]}>DISTANCE</Text><Text style={[styles.orderMetaValue, darkMode && styles.darkText]}>{order.deliveryDistanceKm != null ? `${order.deliveryDistanceKm} km` : '—'}</Text></View>
+    </View>}
     {order.handlingInstructions ? (
       <Text style={styles.warning}>Handling: {order.handlingInstructions}</Text>
     ) : null}
-    <Text style={styles.body}>{assignmentStatus === 'ASSIGNED' ? 'Offer received' : hasAssignment ? 'Accepted' : 'Available'} {dateTime(order.deliveryAssignments?.[0]?.assignedAt || order.createdAt)}</Text>
+    <Text style={[styles.body, history && styles.historyAcceptedText, darkMode && styles.darkMuted]}>{history ? `${ignored ? 'Offer declined' : 'Accepted'} ${dateTime(order.deliveryAssignments?.[0]?.assignedAt || order.updatedAt || order.createdAt)}` : `${ignored ? 'Offer declined' : assignmentStatus === 'ASSIGNED' ? 'Offer received' : hasAssignment ? 'Accepted' : 'Available'} ${dateTime(order.deliveryAssignments?.[0]?.assignedAt || order.createdAt)}`}</Text>
     <OrderInfo order={order} onMaps={onMaps} />
+    {!history && hasAssignment && !['FAILED_DELIVERY', 'CANCELLED'].includes(order.status) && <View style={styles.progressRow} accessibilityLabel="Delivery progress">
+      {(['Assigned', 'Picked up', 'Out for delivery', 'Delivered'] as const).map((step, index) => {
+        const currentStep = ['OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status) ? 2 : order.status === 'PICKED_UP' ? 1 : order.status === 'DELIVERED' ? 3 : 0;
+        return <View key={step} style={styles.progressStep} accessibilityState={{ selected: index === currentStep }}>
+          <View style={[styles.progressDot, index <= currentStep && styles.progressDotActive]} />
+          <Text numberOfLines={1} style={[styles.progressLabel, index <= currentStep && styles.progressLabelActive]}>{step}</Text>
+        </View>;
+      })}
+    </View>}
     <View style={styles.buttonRow}>
       {(hasAssignment || order.status !== 'READY') && <Pressable style={styles.secondary} onPress={onDetails}>
         <Text style={styles.secondaryText}>{history ? 'View summary' : 'View details'}</Text>
       </Pressable>}
-      {!history && ['APPROVED', 'PREPARING', 'READY'].includes(order.status) && assignmentStatus === 'ASSIGNED' && (
+      {!history && openPoolRequest && (
         <>
-          <Primary title="Accept delivery" busy={busy} onPress={() => onDecision(order, 'accept')} />
           <Pressable disabled={busy} style={styles.secondary} onPress={() => onDecision(order, 'reject')}>
             <Text style={styles.secondaryText}>Decline</Text>
           </Pressable>
+          {hasActiveDelivery
+            ? <Primary title={`Open ${activeDeliveryPublicId || 'active delivery'} to complete`} busy={false} onPress={() => onDecision(order, 'accept')} />
+            : <SlideToAccept disabled={busy} darkMode={darkMode} onAccept={() => onDecision(order, 'accept')} />}
         </>
       )}
-      {!history && order.status === 'READY' && assignmentStatus === 'ACCEPTED' && (
+      {!history && ['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED'].includes(order.status) && assignmentStatus === 'ACCEPTED' && (
         <Primary title="Confirm arrival at pharmacy" busy={busy} onPress={() => onStatus(order, 'IN_DELIVERY')} />
       )}
-      {!history && order.status === 'READY' && assignmentStatus === 'ARRIVED_AT_PHARMACY' && (
+      {!history && ['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED'].includes(order.status) && assignmentStatus === 'ARRIVED_AT_PHARMACY' && (
         <Primary title="Inspect & confirm handover" busy={busy} onPress={() => onPickup(order)} />
       )}
-      {!history && order.status === 'IN_DELIVERY' && (
+      {!history && order.status === 'PICKED_UP' && (
+        <Primary title="Start delivery" busy={busy} onPress={() => onStatus(order, 'OUT_FOR_DELIVERY')} />
+      )}
+      {!history && ['OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status) && (
         <>
           <Pressable style={[styles.secondary, tracking && styles.trackingActiveButton]} disabled={tracking} onPress={() => onTrack(order)}>
             <Text style={[styles.secondaryText, tracking && styles.trackingActiveText]}>{tracking ? 'Location sharing active' : 'Share location'}</Text>
@@ -1541,9 +2481,56 @@ function OrderCard({ order, onMaps, onStatus, onPickup, onDecision, onTrack, onD
 }
 
 const styles = StyleSheet.create({
+  darkScreen: { backgroundColor: '#050505' },
+  darkContent: { backgroundColor: '#050505' },
+  darkSurface: { backgroundColor: '#050505', borderColor: '#292929' },
+  darkHero: { backgroundColor: '#141414', borderColor: '#292929' },
+  darkCard: { backgroundColor: '#141414', borderColor: '#292929' },
+  darkNotificationBell: { backgroundColor: '#111', borderColor: '#333' },
+  darkNotificationBellActive: { backgroundColor: '#1e392b', borderColor: '#37674e' },
+  darkNested: { backgroundColor: '#1b1b1b', borderColor: '#292929' },
+  darkInput: { borderColor: '#383838', backgroundColor: '#171717', color: '#f5f5f5' },
+  darkButton: { borderColor: '#383838', backgroundColor: '#171717' },
+  darkButtonText: { color: '#f5f5f5' },
+  darkBottomNav: { borderColor: '#292929', backgroundColor: '#080808ed' },
+  darkNavActive: { color: '#f5f5f5', fontWeight: '800' },
+  darkText: { color: '#f5f5f5' },
+  darkMuted: { color: '#a6a6a6' },
+  androidContent: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 104, gap: 16 },
+  authPanel: { width: '100%', gap: 12, padding: 22, borderWidth: 1, borderColor: C.border, borderRadius: 24, backgroundColor: '#fff', elevation: Platform.OS === 'android' ? 2 : 0 },
+  androidBrandTitle: { fontSize: 18 },
+  androidBrandSubtitle: { fontSize: 9, letterSpacing: 1.1 },
+  androidTopActions: { gap: 6 },
+  headerAvailability: { minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, borderRadius: 18, backgroundColor: '#f1f4f2' },
+  headerAvailabilityOnline: { backgroundColor: '#e8f5ed' },
+  headerAvailabilityDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#9aa79f' },
+  headerAvailabilityDotOnline: { backgroundColor: '#0dbb78' },
+  headerAvailabilityText: { color: '#617269', fontSize: 10, fontWeight: '700' },
+  headerAvailabilityTextOnline: { color: C.green },
+  dashboardMeta: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  availabilityTitleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 5 },
+  availabilityEarnings: { color: C.green, fontSize: 12, fontWeight: '700' },
+  activeStopSection: { gap: 6 },
+  activeStopHeading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  activeStopBadge: { paddingHorizontal: 9, paddingVertical: 5, borderRadius: 8, backgroundColor: C.green, color: '#fff', fontSize: 10, fontWeight: '800' },
+  activeStopBadgeDark: { backgroundColor: '#24533f' },
+  activeStopStatus: { fontSize: 11 },
+  activeStopReference: { color: C.ink, fontSize: 17, fontWeight: '800' },
+  statTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  statIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' },
+  statIconHighlighted: { backgroundColor: '#e8f5ed' },
+  statIconWarning: { backgroundColor: '#fff2c9' },
+  statIconText: { color: C.green, fontSize: 16, fontWeight: '700' },
+  statHighlighted: { borderWidth: 1, borderColor: '#9ccbb0', padding: 13 },
+  statHighlightedDark: { borderWidth: 1, borderColor: '#285a40', backgroundColor: '#14231a' },
+  statWarning: { borderWidth: 1, borderColor: '#f1d36c', padding: 13, backgroundColor: '#fffaf0' },
+  statWarningDark: { borderWidth: 1, borderColor: '#665019', backgroundColor: '#251f12' },
+  statValueHighlighted: { color: C.green },
+  statValueWarning: { color: '#9a4c18' },
   safe: { flex: 1, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0, backgroundColor: '#fff' }, app: { flex: 1, backgroundColor: C.bg }, splash: { flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center', padding: 24 }, splashImage: { width: 190, height: 150 }, splashLoader: { position: 'absolute', bottom: 48, alignItems: 'center', gap: 8 }, brand: { marginTop: 11, color: C.green, fontSize: 31, fontWeight: '900', letterSpacing: 3 }, tagline: { marginTop: 4, color: '#5e7569', fontSize: 13, fontWeight: '600' },
   auth: { flex: 1, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0, backgroundColor: C.bg }, keyboardContainer: { flex: 1 }, authContent: { width: '100%', maxWidth: 480, alignSelf: 'center', flexGrow: 1, justifyContent: 'flex-start', paddingHorizontal: 24, paddingTop: 30, paddingBottom: 36, gap: 12 }, authLogo: { alignSelf: 'center', width: 92, height: 82, marginBottom: 5 }, eyebrow: { color: C.green, fontSize: 9, fontWeight: '800', letterSpacing: 1.35 }, authEyebrow: { alignSelf: 'stretch', textAlign: 'center' }, authTitle: { color: C.ink, textAlign: 'center', fontSize: 26, fontWeight: '800' }, authSubtitle: { marginTop: -7, marginBottom: 10, color: C.muted, textAlign: 'center', fontSize: 12 }, fieldLabel: { color: '#52675b', fontSize: 11, fontWeight: '700' }, input: { minHeight: 46, paddingHorizontal: 12, borderWidth: 1, borderColor: '#dce6df', borderRadius: 8, backgroundColor: '#fff', color: C.ink }, authFoot: { marginTop: 4, color: '#8b978f', textAlign: 'center', fontSize: 10 }, authSwitch: { alignItems: 'center', gap: 7, marginTop: 4 }, authSwitchPrompt: { color: C.muted, fontSize: 10 }, authSwitchButton: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 18, borderWidth: 1, borderColor: C.green, borderRadius: 8, backgroundColor: C.soft }, authSwitchAction: { color: C.green, fontSize: 11, fontWeight: '800' },
-  topbar: { height: 58, paddingHorizontal: 17, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#fff', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: C.border }, brandSmall: { flexDirection: 'row', alignItems: 'center', gap: 9 }, logoTile: { width: 39, height: 39, borderRadius: 10, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' }, topLogo: { width: 40, height: 40 }, brandSmallText: { color: C.ink, fontSize: 16, fontWeight: '900', letterSpacing: .1 }, brandSmallSub: { marginTop: 2, color: '#829188', fontSize: 7, fontWeight: '800', letterSpacing: 1.15 }, topActions: { flexDirection: 'row', alignItems: 'center', gap: 10 }, notificationBell: { position: 'relative', width: 36, height: 36, borderRadius: 18, backgroundColor: '#fff', borderWidth: 1, borderColor: '#dce6df', alignItems: 'center', justifyContent: 'center' }, notificationBellActive: { backgroundColor: C.soft, borderColor: C.green }, bellIcon: { fontSize: 16, color: '#607168' }, bellIconActive: { color: C.green }, notificationDot: { position: 'absolute', top: -3, right: -3, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: '#e74c3c', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 }, notificationDotText: { color: '#fff', fontSize: 8, fontWeight: '800', lineHeight: 10 }, avatar: { width: 36, height: 36, borderRadius: 20, backgroundColor: C.soft, borderWidth: 1, borderColor: '#d9ebdf', alignItems: 'center', justifyContent: 'center' }, avatarActive: { backgroundColor: C.green, borderColor: C.green }, avatarText: { color: C.green, fontWeight: '800', fontSize: 13 }, avatarTextActive: { color: '#fff' }, content: { paddingHorizontal: 16, paddingTop: 13, paddingBottom: 25, gap: 13 }, headingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, earningsHeading: { flex: 1, gap: 2 }, title: { marginTop: 4, color: C.ink, fontSize: 24, fontWeight: '800' }, subtitle: { marginTop: 4, color: C.muted, fontSize: 11, lineHeight: 17 }, refresh: { width: 38, height: 38, borderRadius: 9, backgroundColor: '#fff', borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center' }, link: { color: C.green, fontSize: 11, fontWeight: '700' },
+  topbar: { height: 58, paddingHorizontal: 17, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#fff', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: C.border }, androidTopbar: { height: 64, elevation: 2, borderBottomWidth: 0 }, brandSmall: { flexDirection: 'row', alignItems: 'center', gap: 9 }, logoTile: { width: 39, height: 39, borderRadius: 10, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' }, topLogo: { width: 40, height: 40 }, brandSmallText: { color: C.ink, fontSize: 16, fontWeight: '900', letterSpacing: .1 }, brandSmallSub: { marginTop: 2, color: '#829188', fontSize: 7, fontWeight: '800', letterSpacing: 1.15 }, topActions: { flexDirection: 'row', alignItems: 'center', gap: 10 }, notificationBell: { position: 'relative', width: 36, height: 36, borderRadius: 18, backgroundColor: '#fff', borderWidth: 1, borderColor: '#dce6df', alignItems: 'center', justifyContent: 'center' }, notificationBellActive: { backgroundColor: C.soft, borderColor: C.green }, bellIcon: { fontSize: 16, color: '#607168' }, bellIconActive: { color: C.green }, notificationDot: { position: 'absolute', top: -3, right: -3, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: '#e74c3c', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 }, notificationDotText: { color: '#fff', fontSize: 8, fontWeight: '800', lineHeight: 10 }, avatar: { position: 'relative', overflow: 'visible', width: 36, height: 36, borderRadius: 20, backgroundColor: C.soft, borderWidth: 1, borderColor: '#d9ebdf', alignItems: 'center', justifyContent: 'center' }, avatarActive: { backgroundColor: C.green, borderColor: C.green }, avatarText: { color: C.green, fontWeight: '800', fontSize: 13 }, avatarTextActive: { color: '#fff' }, headerOnlineDot: { position: 'absolute', right: -1, bottom: -1, width: 11, height: 11, borderWidth: 2, borderColor: '#fff', borderRadius: 6, backgroundColor: '#aab4ae' }, headerOnlineDotActive: { backgroundColor: '#0dbb78' },   content: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 104, gap: 10 }, pageSections: { gap: 10 }, headingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, earningsHeading: { flex: 1, gap: 2 }, title: { marginTop: 4, color: C.ink, fontSize: 24, fontWeight: '800' }, subtitle: { marginTop: 4, color: C.muted, fontSize: 11, lineHeight: 17 }, refresh: { width: 38, height: 38, borderRadius: 9, backgroundColor: '#fff', borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center' }, link: { color: C.green, fontSize: 11, fontWeight: '700' },
+  darkLogoTile: { backgroundColor: '#000' },
   offlineBadge: { minHeight: 30, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, borderRadius: 15, backgroundColor: '#fbefee' },
   offlineDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#c16b5b' },
   offlineBadgeText: { color: '#9c4944', fontSize: 10, fontWeight: '700' },
@@ -1556,13 +2543,154 @@ const styles = StyleSheet.create({
   trackingActiveText: { color: C.green, fontSize: 11, fontWeight: '700' },
   earningsNotEnabled: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 16, borderWidth: 1, borderColor: C.border, borderRadius: 12, backgroundColor: '#fff' },
   earningsNotEnabledCopy: { flex: 1, alignItems: 'flex-start', gap: 8 },
-  notificationMenu: { marginHorizontal: 10, paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.border, backgroundColor: '#fff', elevation: 4 },
+  earningsSummaryCard: { gap: 10, padding: 18, borderRadius: 22, backgroundColor: C.dark, elevation: Platform.OS === 'android' ? 3 : 0 },
+  earningsSummaryTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  earningsSummaryLabel: { color: '#a6dfbf', fontSize: 11, fontWeight: '800', letterSpacing: 0.6 },
+  earningsSummaryBadge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.16)', color: '#e5f4eb', fontSize: 10, fontWeight: '700' },
+  earningsSummaryAmount: { color: '#fff', fontSize: 32, fontWeight: '800' },
+  earningsSummaryDivider: { height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.22)' },
+  earningsSummaryMetrics: { flexDirection: 'row', gap: 8 },
+  earningsSummaryMetric: { flex: 1, gap: 5, paddingRight: 6 },
+  earningsSummaryMetricLabel: { color: '#a6dfbf', fontSize: 10, fontWeight: '700' },
+  earningsSummaryMetricValue: { color: '#fff', fontSize: 13, fontWeight: '800' },
+  earningsSummaryMonth: { color: '#7de2ad' },
+  earningsChartHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  earningsChartCaption: { color: C.green, fontSize: 11, fontWeight: '600' },
+  payoutHistoryList: { gap: 4, marginTop: 4 },
+  payoutHistoryRow: { minHeight: 76, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: C.border },
+  payoutHistoryRowDark: { borderColor: '#292f2b' },
+  payoutHistoryIcon: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: C.soft },
+  payoutHistoryIconDark: { backgroundColor: '#1e392b' },
+  payoutHistoryIconText: { color: C.green, fontSize: 20, fontWeight: '800' },
+  payoutHistoryCopy: { flex: 1, gap: 3 },
+  payoutHistoryTitle: { color: C.ink, fontSize: 14, fontWeight: '700' },
+  payoutHistoryReference: { color: C.muted, fontSize: 11 },
+  payoutHistoryDate: { color: C.muted, fontSize: 10 },
+  payoutHistoryAmountWrap: { alignItems: 'flex-end', gap: 4 },
+  payoutHistoryAmount: { color: C.green, fontSize: 14, fontWeight: '800' },
+  payoutHistoryAmountDark: { color: '#8bd3aa' },
+  payoutHistoryStatus: { color: C.muted, fontSize: 10 },
+  earningDetailsOverlay: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18 },
+  earningDetailsScrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(0,0,0,0.58)' },
+  earningDetailsSheet: { width: '100%', maxWidth: 400, maxHeight: '86%', gap: 14, padding: 18, borderWidth: 1, borderColor: C.border, borderRadius: 24, backgroundColor: '#fff', elevation: 24, shadowColor: '#000', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.24, shadowRadius: 24 },
+  verificationOverlay: { flex: 1 },
+  verificationScrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(0,0,0,0.58)' },
+  verificationKeyboard: { flex: 1, justifyContent: 'center', paddingHorizontal: 18 },
+  verificationScrollContent: { flexGrow: 1, justifyContent: 'center', paddingVertical: 24 },
+  verificationSheet: { width: '100%', maxWidth: 400, alignSelf: 'center', gap: 14, padding: 20, borderWidth: 1, borderColor: C.border, borderRadius: 24, backgroundColor: '#fff', elevation: 24, shadowColor: '#000', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.24, shadowRadius: 24 },
+  verificationHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  verificationHeaderCopy: { flex: 1, gap: 3 },
+  verificationCodeInput: { minHeight: 58, textAlign: 'center', fontSize: 24, fontWeight: '800', letterSpacing: 8 },
+  earningDetailsHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  earningDetailsHeaderCopy: { flex: 1, gap: 3 },
+  earningDetailsTitle: { color: C.ink, fontSize: 18, fontWeight: '800' },
+  earningDetailsSubtitle: { color: C.muted, fontSize: 12 },
+  earningDetailsClose: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: C.soft },
+  earningDetailsCloseDark: { backgroundColor: '#252525' },
+  earningDetailsCloseText: { color: C.green, fontSize: 22, lineHeight: 25 },
+  earningDetailsSummary: { minHeight: 70, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingHorizontal: 14, borderRadius: 16, backgroundColor: '#f4faf5' },
+  earningDetailsSummaryDark: { backgroundColor: '#1e392b' },
+  earningDetailsAmount: { color: C.ink, fontSize: 24, fontWeight: '800' },
+  earningDetailsScroll: { flexShrink: 1, maxHeight: 320 },
+  earningDetailsRows: { paddingBottom: 4 },
+  earningDetailsRow: { minHeight: 43, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: C.border },
+  earningDetailsRowDark: { borderColor: '#292f2b' },
+  earningDetailsLabel: { width: '36%', color: C.muted, fontSize: 11 },
+  earningDetailsValue: { flex: 1, color: C.ink, fontSize: 12, fontWeight: '600', textAlign: 'right' },
+  earningDetailsActions: { flexDirection: 'row', gap: 10, marginTop: 2 },
+  earningDetailsDisputeButton: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderRadius: 14, backgroundColor: C.green },
+  earningDetailsDisputeText: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  earningDetailsCloseButton: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderWidth: 1, borderColor: C.border, borderRadius: 14, backgroundColor: C.soft },
+  earningDetailsCloseButtonDark: { borderColor: '#343b36', backgroundColor: '#171f1a' },
+  earningDetailsCloseButtonText: { color: C.green, fontSize: 13, fontWeight: '700' },
+  notificationOverlay: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
+  notificationScrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(24,35,30,0.42)' },
+  notificationDialog: { width: '100%', maxWidth: 360, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 14, borderWidth: 1, borderColor: C.border, borderRadius: 22, backgroundColor: '#fff', elevation: 24, shadowColor: '#172d23', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.24, shadowRadius: 22 },
+  notificationSuccessIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' },
+  historyHeading: { gap: 2, marginBottom: 5 },
+  historyOrderHeading: { flex: 1, gap: 4 },
+  historyStatusRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  historyDisputeBadge: { paddingHorizontal: 8, paddingVertical: 5, borderRadius: 14, backgroundColor: '#fff2c9', color: '#8a4c13', fontSize: 10, fontWeight: '700' },
+  historyDisputeBadgeDark: { backgroundColor: '#332a16', color: '#ffe08a' },
+  historyAmount: { color: C.ink, fontSize: 14, fontWeight: '800' },
+  historyRouteLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  historyRouteText: { flex: 1, color: C.ink, fontSize: 13, fontWeight: '600' },
+  historyFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 2 },
+  historySettlement: { color: C.muted, fontSize: 11, fontWeight: '600' },
+  historyIgnoredCard: { borderWidth: 1, borderColor: '#f1d36c' },
+  darkStatus: { color: '#a6dfbf', backgroundColor: '#1e392b' },
+  profileTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  profileBack: { minHeight: 36, paddingHorizontal: 12, borderWidth: 1, borderColor: C.border, borderRadius: 12, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  profileBackText: { color: C.ink, fontSize: 11, fontWeight: '700' },
+  profilePhotoFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  profilePhotoHint: { flex: 1 },
+  profileSupportRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  profileSupportCopy: { flex: 1, gap: 2 },
+  profileSupportButton: { minHeight: 40, paddingHorizontal: 14, borderRadius: 13, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' },
+  historySearchInput: { minHeight: 40 },
+  historyOrderCard: { gap: 12, padding: 16, borderRadius: 14 },
+  historyStatus: { backgroundColor: '#e5f4e9' },
+  historyAcceptedText: { fontSize: 10 },
+  profileMenuOverlay: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18 },
+  androidProfileMenuOverlay: { alignItems: 'stretch', justifyContent: 'flex-end', paddingHorizontal: 0 },
+  profileMenuScrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(20,35,28,0.36)' },
+  profileMenuPanel: { width: '100%', maxWidth: 360, maxHeight: '86%', borderWidth: 1, borderColor: C.border, borderRadius: 24, backgroundColor: '#fff', elevation: 22, shadowColor: '#173a2b', shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.22, shadowRadius: 20 },
+  androidProfileMenuPanel: { width: '100%', maxWidth: '100%', maxHeight: '90%', borderWidth: 0, borderTopWidth: StyleSheet.hairlineWidth, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, elevation: 24 },
+  profileMenuPanelDark: { borderColor: '#292929', backgroundColor: '#141414' },
+  profileMenuPanelContent: { padding: 16, gap: 12 },
+  androidProfileMenuPanelContent: { paddingBottom: 28 },
+  profileMenuHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 4 },
+  profileMenuAvatar: { position: 'relative', width: Platform.OS === 'android' ? 64 : 56, height: Platform.OS === 'android' ? 64 : 56, borderRadius: 32, overflow: 'visible', backgroundColor: C.soft, borderWidth: 1, borderColor: '#a6e2bf', alignItems: 'center', justifyContent: 'center' },
+  profileMenuAvatarDark: { backgroundColor: '#252525', borderColor: '#383838' },
+  profileMenuAvatarImage: { width: '100%', height: '100%', borderRadius: 28 },
+  profileMenuAvatarText: { color: C.green, fontSize: 21, fontWeight: '800' },
+  profileMenuAvatarTextDark: { color: '#f5f5f5' },
+  profileMenuOnlineDot: { position: 'absolute', right: -1, bottom: -1, width: 12, height: 12, borderWidth: 2, borderColor: '#fff', borderRadius: 6, backgroundColor: '#aab4ae' },
+  profileMenuOnlineDotActive: { backgroundColor: '#0dbb78' },
+  profileMenuUser: { flex: 1, gap: 3 },
+  profileMenuName: { color: C.ink, fontSize: Platform.OS === 'android' ? 18 : 16, fontWeight: '800' },
+  profileMenuNameDark: { color: '#f5f5f5' },
+  profileMenuEmail: { color: C.green, fontSize: Platform.OS === 'android' ? 13 : 10, fontWeight: '600' },
+  profileMenuEmailDark: { color: '#a6dfbf' },
+  profileMenuStatusPill: { alignSelf: 'flex-start', minHeight: 21, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, borderRadius: 11, backgroundColor: C.soft },
+  profileMenuStatusPillDark: { backgroundColor: '#1e392b' },
+  profileMenuStatusDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#aab4ae' },
+  profileMenuStatusDotOnline: { backgroundColor: '#0dbb78' },
+  profileMenuStatus: { color: C.green, fontSize: Platform.OS === 'android' ? 11 : 9, fontWeight: '600' },
+  profileMenuStatusDark: { color: '#a6a6a6' },
+  profileMenuClose: { width: 36, height: 36, borderRadius: 18, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' },
+  profileMenuCloseDark: { backgroundColor: '#292929' },
+  profileMenuCloseText: { color: C.green, fontSize: 21, lineHeight: 24 },
+  profileMenuCloseTextDark: { color: '#f5f5f5' },
+  profileMenuDivider: { height: StyleSheet.hairlineWidth, backgroundColor: C.border },
+  profileMenuDividerDark: { backgroundColor: '#333' },
+  profileMenuOption: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 5 },
+  profileMenuOptionIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' },
+  profileMenuOptionIconDark: { backgroundColor: '#1e392b' },
+  profileMenuRowIcon: { width: 22, color: C.green, fontSize: 16, fontWeight: '700', textAlign: 'center' },
+  profileMenuRowIconDark: { color: '#a6dfbf' },
+  profileMenuOptionCopy: { flex: 1, gap: 3 },
+  profileMenuOptionTitle: { color: C.ink, fontSize: Platform.OS === 'android' ? 15 : 12, fontWeight: '700' },
+  profileMenuOptionTitleDark: { color: '#f0f0f0' },
+  profileMenuChevron: { color: C.muted, fontSize: 19 },
+  profileMenuChevronDark: { color: '#aaa' },
+  profileMenuAppearance: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 5, paddingVertical: 7, borderRadius: 14, backgroundColor: '#f3f8f4' },
+  profileMenuAppearanceDark: { backgroundColor: '#19241d' },
+  profileMenuAppearanceToggle: { flexDirection: 'row', gap: 3, padding: 3, borderWidth: 1, borderColor: C.border, borderRadius: 13, backgroundColor: '#fff' },
+  profileMenuAppearanceToggleDark: { borderColor: '#383838', backgroundColor: '#171717' },
+  profileMenuAppearanceButton: { minHeight: 27, paddingHorizontal: 7, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  profileMenuAppearanceButtonActive: { backgroundColor: C.soft },
+  profileMenuAppearanceButtonActiveDark: { backgroundColor: '#24533f' },
+  profileMenuAppearanceButtonText: { color: C.muted, fontSize: 8, fontWeight: '600' },
+  profileMenuAppearanceButtonTextDark: { color: '#c7c7c7' },
+  profileMenuAppearanceButtonTextActive: { color: C.green },
+  profileMenuAppearanceButtonTextActiveDark: { color: '#f5f5f5' },
   notificationMenuHeader: { paddingBottom: 8, borderBottomWidth: 1, borderColor: C.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   notificationPreview: { paddingVertical: 9, borderBottomWidth: 1, borderColor: '#edf1ee', flexDirection: 'row', alignItems: 'center', gap: 8 },
   notificationPreviewContent: { flex: 1, gap: 4 },
-  notificationReadButton: { minHeight: 36, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
+  notificationClearButton: { minHeight: 36, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
   notificationPreviewUnread: { paddingLeft: 8, borderLeftWidth: 3, borderLeftColor: C.green, backgroundColor: '#f7fbf8' },
-  notificationMenuEmpty: { minHeight: 65, alignItems: 'center', justifyContent: 'center' },
+  notificationMenuEmpty: { minHeight: 116, alignItems: 'center', justifyContent: 'center', gap: 8 },
   notificationMore: { minHeight: 40, marginTop: 8, borderWidth: 1, borderColor: C.border, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   notificationClear: { minHeight: 44, marginTop: 8, paddingHorizontal: 10, borderWidth: 1, borderColor: C.border, borderRadius: 8, backgroundColor: '#f7faf8', alignItems: 'center', justifyContent: 'center' },
   notificationPageHeading: { flexDirection: 'column', alignItems: 'stretch', gap: 8 },
@@ -1571,6 +2699,8 @@ const styles = StyleSheet.create({
   notificationUnread: { borderLeftWidth: 4, borderLeftColor: C.green, backgroundColor: '#fbfdfb' },
   notificationReadState: { color: C.muted, fontSize: 9, fontWeight: '700' },
   notificationUnreadState: { color: C.green },
+  supportOrderOption: { minHeight: 44, paddingHorizontal: 12, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: C.border, justifyContent: 'center', gap: 3 },
+  supportAttachment: { minHeight: 38, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   supportForm: { gap: 10, padding: 14, borderWidth: 1, borderColor: C.border, borderRadius: 10, backgroundColor: '#fff' },
   supportSelect: { minHeight: 44, paddingHorizontal: 12, borderWidth: 1, borderColor: '#dce6df', borderRadius: 8, backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   supportSelectText: { color: '#34493d', fontSize: 11 },
@@ -1578,19 +2708,38 @@ const styles = StyleSheet.create({
   supportDetails: { minHeight: 92, textAlignVertical: 'top', paddingTop: 12 },
   supportTicket: { gap: 10, padding: 14, borderWidth: 1, borderColor: C.border, borderRadius: 10, backgroundColor: '#fff' },
   supportTicketHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  orderMetaRow: { flexDirection: 'row', gap: 8, paddingVertical: 8, borderTopWidth: 1, borderBottomWidth: 1, borderColor: '#edf1ee' }, orderMetaCell: { flex: 1, gap: 3 }, orderMetaLabel: { color: '#94a199', fontSize: 8, fontWeight: '800', letterSpacing: .6 }, orderMetaValue: { color: C.ink, fontSize: 11, fontWeight: '700' },
+  progressRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6 }, progressStep: { flex: 1, alignItems: 'center', gap: 4 }, progressDot: { width: 8, height: 8, borderRadius: 4, borderWidth: 1, borderColor: '#cbd5ce', backgroundColor: '#fff' }, progressDotActive: { borderColor: C.green, backgroundColor: C.green }, progressLabel: { color: C.muted, fontSize: 8, textAlign: 'center' }, progressLabelActive: { color: C.green, fontWeight: '700' },
   supportStatus: { paddingHorizontal: 9, paddingVertical: 5, borderRadius: 15, backgroundColor: '#fff5d8', color: '#72591d', fontSize: 9, fontWeight: '700' },
   supportStatusResolved: { backgroundColor: C.soft, color: C.green },
   supportResponse: { gap: 4, padding: 10, borderRadius: 8, backgroundColor: '#f7faf8' },
   supportResponseLabel: { color: C.green, fontSize: 10, fontWeight: '700' },
   earningsUnavailable: { minHeight: 180, padding: 22, borderWidth: 1, borderColor: C.border, borderRadius: 10, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', gap: 10 },
   earningsEmptyIcon: { width: 38, height: 38, borderRadius: 19, overflow: 'hidden', backgroundColor: C.soft, color: C.green, textAlign: 'center', textAlignVertical: 'center', fontSize: 18, fontWeight: '700' },
-  dashboardHero: { gap: 8, padding: 15, borderWidth: 1, borderColor: '#dcebe1', borderRadius: 13, backgroundColor: '#f4faf5' },
+  dashboardHero: { gap: 8, padding: Platform.OS === 'android' ? 18 : 15, borderWidth: Platform.OS === 'android' ? 0 : 1, borderColor: '#dcebe1', borderRadius: Platform.OS === 'android' ? 20 : 13, backgroundColor: Platform.OS === 'android' ? '#fff' : '#f4faf5', elevation: Platform.OS === 'android' ? 1 : 0 },
+  dashboardTitle: { marginTop: 3, fontSize: 21, lineHeight: 27 },
   headerActionAccessible: { width: 44, height: 44 },
   refreshAccessible: { width: 44, height: 44 },
-  bottomNavAccessible: { minHeight: 64, paddingTop: 7, paddingBottom: 6 },
+  bottomNavAccessible: { height: 68, minHeight: 68, paddingHorizontal: 10, paddingTop: 6, paddingBottom: 5, borderWidth: 1, borderColor: 'rgba(226, 232, 240, 0.92)', borderRadius: 34, backgroundColor: 'rgba(255,255,255,0.97)', shadowColor: '#0f172a', shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.14, shadowRadius: 20, elevation: 14, position: 'absolute', left: 16, right: 16, bottom: Platform.OS === 'ios' ? 24 : 14 },
+  androidBottomNavAccessible: { height: 72, minHeight: 72, paddingHorizontal: 10, paddingTop: 6, paddingBottom: 5, borderWidth: 1, borderColor: C.border, borderRadius: 28, backgroundColor: '#fff', shadowColor: '#172d23', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.12, shadowRadius: 14, elevation: 8, left: 14, right: 14, bottom: 10 },
+  androidNavIconIndicator: { minWidth: 40, minHeight: 28, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 18, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' },
+  androidNavIconIndicatorDark: { backgroundColor: '#1e392b' },
+  nurseBottomNav: { left: undefined, right: undefined, width: 220, alignSelf: 'center' },
   navButtonAccessible: { minHeight: 48, justifyContent: 'center', gap: 3 },
   navIconAccessible: { fontSize: 20 },
+  navIconWrap: { position: 'relative', alignItems: 'center', justifyContent: 'center' },
+  navOfferDot: { position: 'absolute', top: -1, right: -5, width: 7, height: 7, borderRadius: 4, backgroundColor: '#0dbb78', borderWidth: 1, borderColor: '#fff' },
+  slideAcceptTrack: { width: '100%', height: 56, padding: 4, position: 'relative', justifyContent: 'center', borderWidth: 1, borderColor: '#b9dbc6', borderRadius: 15, backgroundColor: '#eef7f1', overflow: 'hidden' },
+  slideAcceptTrackDark: { borderColor: '#37674e', backgroundColor: '#19241d' },
+  slideAcceptDisabled: { opacity: 0.55 },
+  slideAcceptText: { alignSelf: 'center', color: C.green, fontSize: 13, fontWeight: '700' },
+  slideAcceptTextDark: { color: '#a6dfbf' },
+  slideAcceptThumb: { position: 'absolute', left: 4, width: 44, height: 44, borderRadius: 13, backgroundColor: C.green, alignItems: 'center', justifyContent: 'center', elevation: 2 },
+  slideAcceptArrow: { color: '#fff', fontSize: 26, fontWeight: '500', lineHeight: 28 },
+  handoverIntegrity: { minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderWidth: 1, borderColor: C.border, borderRadius: 8, backgroundColor: C.bg },
+  handoverIntegrityDark: { borderColor: '#383838', backgroundColor: '#171717' },
   navLabelAccessible: { fontSize: 9 },
+  showMore: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 16 },
   dashboardWelcome: { flex: 1, minWidth: 0 },
   dashboardDate: { color: '#5e7569', fontSize: 11, fontWeight: '700' },
   availabilityOnline: { borderColor: '#d6e8dc', backgroundColor: '#f7fbf8' },
@@ -1598,10 +2747,10 @@ const styles = StyleSheet.create({
   offerCount: { paddingHorizontal: 9, paddingVertical: 6, borderRadius: 15, backgroundColor: C.soft, color: C.green, fontSize: 10, fontWeight: '700' },
   loadingInline: { minHeight: 72, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 },
   offerEmpty: { minHeight: 86, justifyContent: 'center', gap: 5 },
-  availability: { minHeight: 68, paddingHorizontal: 13, paddingVertical: 12, borderWidth: 1, borderColor: C.border, borderRadius: 10, backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, availabilityLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingRight: 8 }, dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#bdc7c0' }, dotOnline: { backgroundColor: '#70b94b' }, availabilityTitle: { color: C.ink, fontSize: 13, fontWeight: '700' }, availabilityText: { marginTop: 3, color: C.muted, fontSize: 11, lineHeight: 16 }, statGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, stat: { width: '48%', minHeight: 88, padding: 12, borderWidth: 1, borderColor: C.border, borderRadius: 10, backgroundColor: '#fff' }, statValue: { color: C.ink, fontSize: 23, fontWeight: '800' }, statLabel: { marginTop: 4, color: C.muted, fontSize: 10, lineHeight: 15 }, sectionHead: { marginTop: 6, marginBottom: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, sectionTitle: { marginTop: 4, color: C.ink, fontSize: 16, fontWeight: '700' },
-  card: { gap: 10, padding: 14, borderWidth: 1, borderColor: C.border, borderRadius: 11, backgroundColor: '#fff' }, cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }, cardTitle: { color: C.ink, fontSize: 14, fontWeight: '700' }, body: { color: '#687a70', fontSize: 11, lineHeight: 17 }, status: { paddingHorizontal: 9, paddingVertical: 5, borderRadius: 15, backgroundColor: C.soft, color: C.green, fontSize: 10, fontWeight: '700' }, route: { flexDirection: 'row', gap: 10, paddingTop: 5 }, routeDot: { width: 21, height: 21, borderRadius: 11, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' }, routeNumber: { color: C.green, fontSize: 9, fontWeight: '800' }, routeInfo: { flex: 1, gap: 4 }, routeLabel: { color: '#94a199', fontSize: 8, fontWeight: '800', letterSpacing: 1 }, buttonRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, primary: { minHeight: 44, paddingHorizontal: 13, paddingVertical: 11, borderRadius: 8, backgroundColor: C.green, alignItems: 'center', justifyContent: 'center' }, primaryText: { color: '#fff', fontSize: 11, fontWeight: '700', textAlign: 'center' }, disabled: { opacity: .55 }, secondary: { minHeight: 44, paddingHorizontal: 11, paddingVertical: 9, borderWidth: 1, borderColor: '#dce6df', borderRadius: 8, alignItems: 'center', justifyContent: 'center' }, secondaryText: { color: '#365548', fontSize: 11, fontWeight: '700' },
-  filterRow: { flexDirection: 'row', gap: 7 }, filter: { paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderColor: '#dce6df', borderRadius: 20, backgroundColor: '#fff' }, filterActive: { paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderColor: C.green, borderRadius: 20, backgroundColor: C.green }, filterText: { color: '#617269', fontSize: 9, fontWeight: '600' }, filterTextActive: { color: '#fff', fontSize: 9, fontWeight: '700' }, empty: { minHeight: 170, padding: 19, borderWidth: 1, borderColor: C.border, borderRadius: 10, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', gap: 9 }, emptyIcon: { color: C.green, fontSize: 21 }, bottomGap: { marginBottom: 5 },
-  profileHead: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 13, borderBottomWidth: 1, borderColor: '#edf1ee' }, avatarLarge: { width: 52, height: 52, borderRadius: 26 }, info: { paddingVertical: 10, borderBottomWidth: 1, borderColor: '#f0f3f1', flexDirection: 'row', justifyContent: 'space-between', gap: 8 }, infoLabel: { color: '#859189', fontSize: 10 }, infoValue: { flexShrink: 1, color: '#34493d', fontSize: 10, fontWeight: '600', textAlign: 'right' }, warning: { padding: 11, borderRadius: 8, backgroundColor: '#fff5d8', color: '#72591d', fontSize: 10, lineHeight: 16 }, error: { padding: 11, borderRadius: 8, backgroundColor: '#fbefee', color: '#9c4944', fontSize: 10, lineHeight: 16 }, success: { padding: 11, borderRadius: 8, backgroundColor: '#edf7f0', color: C.green, fontSize: 10 }, muted: { color: C.muted, fontSize: 10 }, bottomNav: { minHeight: 59, paddingHorizontal: 3, paddingTop: 6, paddingBottom: 4, borderTopWidth: 1, borderColor: C.border, backgroundColor: '#fff', flexDirection: 'row', justifyContent: 'space-around' }, navButton: { minWidth: 0, flex: 1, alignItems: 'center', gap: 2 }, navIcon: { color: '#829087', fontSize: 18 }, navLabel: { color: '#829087', fontSize: 7 }, navActive: { color: C.green, fontWeight: '800' },
+  availability: { minHeight: Platform.OS === 'android' ? 76 : 68, paddingHorizontal: 16, paddingVertical: 14, borderWidth: Platform.OS === 'android' ? 0 : 1, borderColor: C.border, borderRadius: Platform.OS === 'android' ? 16 : 10, backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', elevation: Platform.OS === 'android' ? 1 : 0 }, availabilityLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingRight: 8 }, dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#bdc7c0' }, dotOnline: { backgroundColor: '#70b94b' }, availabilityTitle: { color: C.ink, fontSize: Platform.OS === 'android' ? 16 : 13, fontWeight: '700' }, availabilityText: { marginTop: 4, color: C.muted, fontSize: Platform.OS === 'android' ? 13 : 11, lineHeight: Platform.OS === 'android' ? 18 : 16 }, statGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, stat: { width: '48%', minHeight: Platform.OS === 'android' ? 100 : 88, padding: 14, borderWidth: Platform.OS === 'android' ? 0 : 1, borderColor: C.border, borderRadius: Platform.OS === 'android' ? 16 : 10, backgroundColor: '#fff', elevation: Platform.OS === 'android' ? 1 : 0 }, statValue: { color: C.ink, fontSize: 23, fontWeight: '800' }, statLabel: { marginTop: 4, color: C.muted, fontSize: Platform.OS === 'android' ? 12 : 10, lineHeight: Platform.OS === 'android' ? 17 : 15 }, sectionHead: { marginTop: 8, marginBottom: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, sectionTitle: { marginTop: 4, color: C.ink, fontSize: Platform.OS === 'android' ? 18 : 16, fontWeight: '700' },
+  card: { gap: Platform.OS === 'android' ? 14 : 10, padding: Platform.OS === 'android' ? 16 : 14, borderWidth: Platform.OS === 'android' ? 0 : 1, borderColor: C.border, borderRadius: Platform.OS === 'android' ? 16 : 11, backgroundColor: '#fff', elevation: Platform.OS === 'android' ? 1 : 0 }, cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }, cardTitle: { color: C.ink, fontSize: Platform.OS === 'android' ? 16 : 14, fontWeight: '700' }, body: { color: '#687a70', fontSize: Platform.OS === 'android' ? 14 : 11, lineHeight: Platform.OS === 'android' ? 20 : 17 }, status: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 16, backgroundColor: C.soft, color: C.green, fontSize: Platform.OS === 'android' ? 12 : 10, fontWeight: '700' }, route: { flexDirection: 'row', gap: 12, paddingTop: 6 }, routeDot: { width: 24, height: 24, borderRadius: 12, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' }, routeNumber: { color: C.green, fontSize: 11, fontWeight: '800' }, routeInfo: { flex: 1, gap: 5 }, routeLabel: { color: '#94a199', fontSize: Platform.OS === 'android' ? 10 : 8, fontWeight: '800', letterSpacing: 1 }, buttonRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, primary: { minHeight: 52, paddingHorizontal: 16, paddingVertical: 12, borderRadius: Platform.OS === 'android' ? 14 : 8, backgroundColor: C.green, alignItems: 'center', justifyContent: 'center', elevation: Platform.OS === 'android' ? 2 : 0 }, primaryText: { color: '#fff', fontSize: Platform.OS === 'android' ? 14 : 11, fontWeight: '700', textAlign: 'center' }, disabled: { opacity: .55 }, secondary: { minHeight: 52, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, borderColor: '#dce6df', borderRadius: Platform.OS === 'android' ? 14 : 8, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' }, secondaryText: { color: '#365548', fontSize: Platform.OS === 'android' ? 14 : 11, fontWeight: '700' },
+  filterRow: { flexDirection: 'row', gap: 8 }, filter: { minHeight: Platform.OS === 'android' ? 40 : undefined, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: '#dce6df', borderRadius: 24, backgroundColor: '#fff' }, filterActive: { minHeight: Platform.OS === 'android' ? 40 : undefined, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: C.green, borderRadius: 24, backgroundColor: C.green, elevation: Platform.OS === 'android' ? 1 : 0 }, filterText: { color: '#617269', fontSize: Platform.OS === 'android' ? 12 : 9, fontWeight: '600' }, filterTextActive: { color: '#fff', fontSize: Platform.OS === 'android' ? 12 : 9, fontWeight: '700' }, empty: { minHeight: 170, padding: 20, borderWidth: Platform.OS === 'android' ? 0 : 1, borderColor: C.border, borderRadius: Platform.OS === 'android' ? 16 : 10, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', gap: 10, elevation: Platform.OS === 'android' ? 1 : 0 }, emptyIcon: { color: C.green, fontSize: 21 }, bottomGap: { marginBottom: 5 },
+  profileHead: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 13, borderBottomWidth: 1, borderColor: '#edf1ee' }, avatarLarge: { width: 52, height: 52, borderRadius: 26 }, info: { paddingVertical: 10, borderBottomWidth: 1, borderColor: '#f0f3f1', flexDirection: 'row', justifyContent: 'space-between', gap: 8 }, infoLabel: { color: '#859189', fontSize: 10 }, infoValue: { flexShrink: 1, color: '#34493d', fontSize: 10, fontWeight: '600', textAlign: 'right' }, warning: { padding: 11, borderRadius: 8, backgroundColor: '#fff5d8', color: '#72591d', fontSize: 10, lineHeight: 16 }, error: { padding: 11, borderRadius: 8, backgroundColor: '#fbefee', color: '#9c4944', fontSize: 10, lineHeight: 16 }, success: { padding: 11, borderRadius: 8, backgroundColor: '#edf7f0', color: C.green, fontSize: 10 }, muted: { color: C.muted, fontSize: 10 }, bottomNav: { minHeight: 59, paddingHorizontal: 3, paddingTop: 6, paddingBottom: 4, borderTopWidth: 1, borderColor: C.border, backgroundColor: '#fff', flexDirection: 'row', justifyContent: 'space-around' }, navButton: { minWidth: 0, flex: 1, alignItems: 'center', gap: 2 }, navLabel: { color: '#829087', fontSize: 7 }, navActive: { color: C.green, fontWeight: '800' },
   registrationForm: { gap: 8 }, passwordInputRow: { minHeight: 46, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#dce6df', borderRadius: 8, backgroundColor: '#fff' }, passwordInput: { flex: 1, minHeight: 44, paddingHorizontal: 12, borderWidth: 0, borderRadius: 8, backgroundColor: 'transparent' }, passwordToggle: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 }, fieldError: { color: '#9c4944', fontSize: 10 }, passwordFeedback: { minHeight: 12, lineHeight: 12 }, passwordFeedbackEmpty: { color: 'transparent' }, passwordHint: { minHeight: 12, color: C.muted, fontSize: 10, lineHeight: 12 }, fieldSuccess: { color: C.green, fontSize: 10 }, hint: { color: C.muted, fontSize: 10, lineHeight: 15 }, choiceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 }, choice: { paddingHorizontal: 10, paddingVertical: 8, borderWidth: 1, borderColor: '#dce6df', borderRadius: 20, backgroundColor: '#fff' }, choiceActive: { paddingHorizontal: 10, paddingVertical: 8, borderWidth: 1, borderColor: C.green, borderRadius: 20, backgroundColor: C.green }, choiceText: { color: '#617269', fontSize: 9, fontWeight: '600' }, choiceTextActive: { color: '#fff', fontSize: 9, fontWeight: '700' }, ageConfirmation: { minHeight: 42, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderWidth: 1, borderColor: C.border, borderRadius: 8, backgroundColor: C.bg }, checkbox: { width: 18, height: 18, borderWidth: 1, borderColor: '#9aa79f', borderRadius: 4, backgroundColor: '#fff' }, checkboxChecked: { width: 18, height: 18, borderWidth: 1, borderColor: C.green, borderRadius: 4, backgroundColor: C.green }, readOnlyInput: { backgroundColor: '#f5f8f5', color: C.muted }, avatarImage: { width: '100%', height: '100%', borderRadius: 26 }, profileHeadingText: { flex: 1, gap: 2 },
   documentField: { gap: 5 },
   documentCard: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 8, padding: 7, borderWidth: 1, borderStyle: 'dashed', borderColor: '#bfd3c6', borderRadius: 9, backgroundColor: '#f8fbf8' },

@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import deliveryTruckExact from '../assets/delivery-truck-exact.png';
 import type { Order, Pharmacy, Address, CartItem, NavItem } from '../types';
 import {
   formatRequiredStatus,
@@ -959,7 +960,7 @@ export const Requests: React.FC<RequestsProps> = ({
                     style={{ width: 'auto', padding: '10px 22px', fontSize: 13.5, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                     onClick={() => onTrackOrder(effectiveOrder)}
                   >
-                    <Truck size={15} />
+                    <img src={deliveryTruckExact} alt="Track" style={{ width: 18, height: 12, objectFit: "contain" }} />
                     <span>Track Live Delivery &amp; Follow-ups</span>
                   </button>
                 )}
@@ -1326,7 +1327,7 @@ export const Requests: React.FC<RequestsProps> = ({
                       style={{ padding: '8px 18px', width: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6 }}
                       onClick={() => onTrackOrder(reqOrd)}
                     >
-                      <Truck size={14} />
+                      <img src={deliveryTruckExact} alt="Track" style={{ width: 16, height: 10, objectFit: "contain" }} />
                       <span>Track Delivery</span>
                     </button>
                   ) : (

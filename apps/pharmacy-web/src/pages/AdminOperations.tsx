@@ -22,6 +22,7 @@ type Customer = {
   _count?: { orders: number };
 };
 type AuditEvent = { id: string; actorId: string | null; action: string; resourceType: string; resourceId: string | null; createdAt: string };
+type AuditResult = { data: AuditEvent[]; total: number; page: number; pageSize: number };
 type Metrics = {
   total: number;
   awaiting: number;
@@ -387,7 +388,8 @@ function AuditLog({ request }: { request: Request }) {
     setBusy(true);
     setError('');
     try {
-      setEvents(await request<AuditEvent[]>('/admin/audit'));
+      const result = await request<AuditResult>('/admin/audit');
+      setEvents(result.data);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load audit log');
     } finally {

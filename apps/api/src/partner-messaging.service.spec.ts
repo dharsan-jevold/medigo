@@ -17,6 +17,18 @@ describe('partner email verification', () => {
     else process.env.JWT_SECRET = originalJwtSecret;
   });
 
+  function createOtpDatabaseMock() {
+    const transaction = {
+      $queryRaw: jest.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([{ count: 0n }]),
+      $executeRaw: jest.fn().mockResolvedValue(1),
+    };
+    const db = {
+      $transaction: jest.fn((callback: (tx: typeof transaction) => Promise<unknown>) => callback(transaction)),
+      $executeRaw: jest.fn().mockResolvedValue(1),
+    };
+    return { db, transaction };
+  }
+
   it('consumes a valid one-time verification token', async () => {
     const db = { $queryRaw: jest.fn().mockResolvedValue([{ id: 'verification-1' }]) };
     const jwt = { verifyAsync: jest.fn().mockResolvedValue({ email, purpose: 'PUBLIC_REGISTRATION' }) };
@@ -86,7 +98,7 @@ describe('partner email verification', () => {
   });
 
   it('emails a short-lived OTP through the configured SMTP transport', async () => {
-    const db = { $executeRaw: jest.fn().mockResolvedValue(1) };
+    const { db, transaction } = createOtpDatabaseMock();
     const jwt = {};
     const sendMail = jest.fn().mockResolvedValue({});
     const transportMock = jest.mocked(nodemailer.createTransport);
@@ -111,6 +123,7 @@ describe('partner email verification', () => {
 
     try {
       await expect(service.sendEmailOtp(' OWNER@EXAMPLE.TEST ', 'PUBLIC_REGISTRATION')).resolves.toBeUndefined();
+      expect(transaction.$queryRaw.mock.calls[0][0].sql).toContain('::text');
       expect(transportMock).toHaveBeenCalledWith(expect.objectContaining({
         host: 'smtp.gmail.com',
         port: 587,
@@ -122,7 +135,8 @@ describe('partner email verification', () => {
         subject: 'Your MediGo verification code',
         text: expect.stringMatching(/verification code/i),
       }));
-      expect(db.$executeRaw).toHaveBeenCalledTimes(2);
+      expect(transaction.$executeRaw).toHaveBeenCalledTimes(3);
+      expect(db.$executeRaw).not.toHaveBeenCalled();
     } finally {
       transportMock.mockReset();
       Object.entries(environment).forEach(([key, value]) => {
@@ -133,7 +147,7 @@ describe('partner email verification', () => {
   });
 
   it('stores the OTP and logs it in development when SMTP is unconfigured', async () => {
-    const db = { $executeRaw: jest.fn().mockResolvedValue(1) };
+    const { db, transaction } = createOtpDatabaseMock();
     const jwt = {};
     const environment = {
       NODE_ENV: process.env.NODE_ENV,
@@ -153,7 +167,8 @@ describe('partner email verification', () => {
 
     try {
       await expect(service.sendEmailOtp(email, 'PUBLIC_REGISTRATION')).resolves.toBeUndefined();
-      expect(db.$executeRaw).toHaveBeenCalledTimes(2);
+      expect(transaction.$executeRaw).toHaveBeenCalledTimes(3);
+      expect(db.$executeRaw).not.toHaveBeenCalled();
     } finally {
       Object.entries(environment).forEach(([key, value]) => {
         if (value === undefined) delete process.env[key];
@@ -163,7 +178,7 @@ describe('partner email verification', () => {
   });
 
   it('rejects sending OTP when SMTP is unconfigured in production', async () => {
-    const db = { $executeRaw: jest.fn().mockResolvedValue(1) };
+    const { db, transaction } = createOtpDatabaseMock();
     const jwt = {};
     const environment = {
       NODE_ENV: process.env.NODE_ENV,
@@ -185,8 +200,8 @@ describe('partner email verification', () => {
       await expect(service.sendEmailOtp(email, 'PUBLIC_REGISTRATION')).rejects.toThrow(
         'SMTP service is not configured',
       );
-      // It deletes prior, inserts, then deletes because unconfigured in production
-      expect(db.$executeRaw).toHaveBeenCalledTimes(3);
+      expect(transaction.$executeRaw).toHaveBeenCalledTimes(3);
+      expect(db.$executeRaw).toHaveBeenCalledTimes(1);
     } finally {
       Object.entries(environment).forEach(([key, value]) => {
         if (value === undefined) delete process.env[key];
@@ -196,7 +211,7 @@ describe('partner email verification', () => {
   });
 
   it('preserves the OTP and logs a warning if SMTP fails in development', async () => {
-    const db = { $executeRaw: jest.fn().mockResolvedValue(1) };
+    const { db, transaction } = createOtpDatabaseMock();
     const jwt = {};
     const sendMail = jest.fn().mockRejectedValue(new Error('Connection timed out'));
     const transportMock = jest.mocked(nodemailer.createTransport);
@@ -220,7 +235,8 @@ describe('partner email verification', () => {
     try {
       await expect(service.sendEmailOtp(email, 'PUBLIC_REGISTRATION')).resolves.toBeUndefined();
       // Should NOT delete the OTP in dev
-      expect(db.$executeRaw).toHaveBeenCalledTimes(2);
+      expect(transaction.$executeRaw).toHaveBeenCalledTimes(3);
+      expect(db.$executeRaw).not.toHaveBeenCalled();
     } finally {
       transportMock.mockReset();
       Object.entries(environment).forEach(([key, value]) => {
@@ -231,7 +247,7 @@ describe('partner email verification', () => {
   });
 
   it('deletes OTP and throws ServiceUnavailableException if SMTP fails in production', async () => {
-    const db = { $executeRaw: jest.fn().mockResolvedValue(1) };
+    const { db, transaction } = createOtpDatabaseMock();
     const jwt = {};
     const sendMail = jest.fn().mockRejectedValue(new Error('Connection timed out'));
     const transportMock = jest.mocked(nodemailer.createTransport);
@@ -256,8 +272,8 @@ describe('partner email verification', () => {
       await expect(service.sendEmailOtp(email, 'PUBLIC_REGISTRATION')).rejects.toThrow(
         'Email delivery is temporarily unavailable',
       );
-      // Deletes prior, inserts, then cleans up failure
-      expect(db.$executeRaw).toHaveBeenCalledTimes(3);
+      expect(transaction.$executeRaw).toHaveBeenCalledTimes(3);
+      expect(db.$executeRaw).toHaveBeenCalledTimes(1);
     } finally {
       transportMock.mockReset();
       Object.entries(environment).forEach(([key, value]) => {

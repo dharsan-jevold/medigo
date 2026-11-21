@@ -225,6 +225,7 @@ model Pharmacy {
   assignedOrders            Order[]                @relation("PharmacyAssignedOrders")
   notifications             PharmacyNotification[]
   serviceAreas              PharmacyServiceArea[]
+  payouts                   PharmacyPayout[]
 
   @@index([area, active])
   @@index([licenseExpiresAt])
@@ -667,7 +668,8 @@ model PharmacySettlementRecord {
   id          String   @id @default(cuid())
   orderId     String
   amount      Decimal  @db.Decimal(12, 2)
-  reference   String
+  method      String   @default("BANK_TRANSFER")
+  reference   String?
   notes       String?
   actorId     String?
   createdAt   DateTime @default(now())
@@ -675,6 +677,25 @@ model PharmacySettlementRecord {
 
   @@index([createdAt])
   @@index([orderId, createdAt])
+}
+
+model PharmacyPayout {
+  id                  String    @id @default(cuid())
+  pharmacyId          String
+  totalDueSnapshot    Decimal   @db.Decimal(12, 2)
+  amountPaid          Decimal   @db.Decimal(12, 2)
+  balanceRemaining    Decimal   @db.Decimal(12, 2)
+  method              String    @default("BANK_TRANSFER")
+  reference           String?
+  notes               String?
+  balanceReminderAt   DateTime?
+  balanceReminderNote String?
+  actorId             String?
+  createdAt           DateTime  @default(now())
+  pharmacy            Pharmacy  @relation(fields: [pharmacyId], references: [id], onDelete: Cascade)
+
+  @@index([pharmacyId, createdAt])
+  @@index([balanceReminderAt])
 }
 
 model DeliveryLocation {
@@ -807,6 +828,7 @@ model DeliveryPayout {
   amount              Decimal                   @db.Decimal(12, 2)
   currency            String                    @default("INR")
   status              String                    @default("PENDING")
+  method              String                    @default("BANK_TRANSFER")
   settlementReference String?
   periodStart         DateTime?
   periodEnd           DateTime?

@@ -56,9 +56,7 @@
 }
 
 .delivery-home-availability,
-.delivery-home-stats .delivery-stat,
-.delivery-home-work > .delivery-panel,
-.delivery-home-work .delivery-order-card {
+.delivery-home-stats .delivery-stat {
   background-image: url('./medigo-card-background.svg'), radial-gradient(ellipse at 100% 100%, rgba(52, 126, 78, .045), transparent 54%);
   background-repeat: no-repeat;
   background-position: right bottom, right bottom;

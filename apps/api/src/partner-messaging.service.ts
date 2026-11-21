@@ -36,7 +36,7 @@ export class PartnerMessagingService {
     const normalizedEmail = email.trim().toLowerCase();
     const otp = randomInt(0, 1_000_000).toString().padStart(6, '0');
     await this.db.$transaction(async (tx) => {
-      await tx.$queryRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtext(${normalizedEmail}), hashtext(${purpose}))`);
+      await tx.$queryRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtext(${normalizedEmail}), hashtext(${purpose}))::text`);
       const rows = await tx.$queryRaw<Array<{ count: bigint }>>(Prisma.sql`
         SELECT COUNT(*)::bigint AS count FROM "EmailVerification"
         WHERE "email" = ${normalizedEmail} AND "purpose" = ${purpose}

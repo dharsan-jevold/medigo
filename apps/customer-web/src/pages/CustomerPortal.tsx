@@ -85,6 +85,8 @@ import { Notifications } from './Notifications';
 import { Help } from './Help';
 import { Profile } from './Profile';
 import { PrescriptionSuccess } from './PrescriptionSuccess';
+import pharmacyShopIcon from '../assets/pharmacy-shop.png';
+import deliveryTruckExact from '../assets/delivery-truck-exact.png';
 
 const apiUrl = import.meta.env.VITE_API_URL || '/api';
 const tokenKey = 'medigo_customer_token';
@@ -179,6 +181,26 @@ export default function CustomerPortal() {
   });
   const activeNav = routeState.nav;
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [topbarHidden, setTopbarHidden] = useState(false);
+  const lastScrollTopRef = useRef(0);
+
+  useEffect(() => {
+    setTopbarHidden(false);
+    lastScrollTopRef.current = 0;
+  }, [activeNav]);
+
+  const handleContentScroll = (e: React.UIEvent<HTMLElement>) => {
+    const currentScrollTop = e.currentTarget.scrollTop;
+    const diff = currentScrollTop - lastScrollTopRef.current;
+    if (currentScrollTop <= 15) {
+      setTopbarHidden(false);
+    } else if (diff > 8 && currentScrollTop > 60) {
+      setTopbarHidden(true);
+    } else if (diff < -8) {
+      setTopbarHidden(false);
+    }
+    lastScrollTopRef.current = currentScrollTop;
+  };
 
   // Track navigation history stack so Back can accurately return to the previous page
   const navHistoryRef = useRef<Array<{ nav: NavItem; param?: string }>>([]);
@@ -2056,8 +2078,8 @@ export default function CustomerPortal() {
               </div>
 
               <div className="auth-trust-badge">
-                <div className="auth-trust-badge-icon" aria-hidden="true">
-                  <Truck size={20} strokeWidth={2.2} />
+                <div className="auth-trust-badge-icon" aria-hidden="true" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <img src={deliveryTruckExact} alt="Quick Delivery" style={{ width: 22, height: 14, objectFit: 'contain' }} />
                 </div>
                 <div className="auth-trust-badge-text">
                   <span className="badge-lead">Quick &amp; Reliable</span>
@@ -2613,7 +2635,7 @@ export default function CustomerPortal() {
       {/* 2. RIGHT COLUMN: TOPBAR + SCROLLABLE VIEW CONTAINER */}
       <div className="medigo-main-viewport">
         {/* Top Header Bar */}
-        <header className="medigo-topbar">
+        <header className={`medigo-topbar ${topbarHidden ? 'topbar-hidden' : ''}`}>
           <div className="topbar-left">
             <button
               type="button"
@@ -2778,7 +2800,7 @@ export default function CustomerPortal() {
         )}
 
         {/* 3. DEDICATED SCROLLABLE CONTENT BODY */}
-        <main className="medigo-content-body">
+        <main className="medigo-content-body" onScroll={handleContentScroll}>
           {/* VIEW 1: DASHBOARD */}
           {activeNav === 'dashboard' && (
             <Dashboard
@@ -3486,7 +3508,7 @@ export default function CustomerPortal() {
       )}
 
       {/* Bottom Navigation for Mobile View */}
-      <nav className="medigo-bottom-nav">
+      <nav className={`medigo-bottom-nav ${topbarHidden ? 'bottom-nav-hidden' : ''}`}>
         <button
           type="button"
           className={`bottom-nav-item ${activeNav === 'dashboard' ? 'active' : ''}`}
@@ -3500,7 +3522,7 @@ export default function CustomerPortal() {
           className={`bottom-nav-item ${activeNav === 'pharmacies' ? 'active' : ''}`}
           onClick={() => setActiveNav('pharmacies')}
         >
-          <Building2 size={20} />
+          <img src={pharmacyShopIcon} alt="Partner Shops" style={{ width: 20, height: 20, objectFit: 'contain' }} />
           <span>Partner Shops</span>
         </button>
         <button
