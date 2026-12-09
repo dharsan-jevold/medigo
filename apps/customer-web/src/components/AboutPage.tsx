@@ -16,6 +16,7 @@ import AnimatedContent from './AnimatedContent';
 import priorityBannerImg from '../assets/landing-priority-banner.webp';
 import pharmacyStorefrontImg from '../assets/about-pharmacy-storefront.webp';
 import pharmacistCareImg from '../assets/about-pharmacist-care.webp';
+import mascotImg from '../assets/landing-mascot.webp';
 
 export interface AboutPageProps {
   isAuthenticated?: boolean;
@@ -23,36 +24,45 @@ export interface AboutPageProps {
   onOpenAuth: (mode: 'login' | 'register', targetNav?: any, hint?: string) => void;
 }
 
-const WHY_CHOOSE_ITEMS = [
+const WHY_CHOOSE_LEFT = [
   {
     title: 'Trusted Pharmacy Partners',
     desc: 'We connect customers with pharmacy partners to fulfil their medicine requirements.',
     Icon: Building2,
-  },
-  {
-    title: 'Simple Prescription Upload',
-    desc: 'Upload your prescription directly from your smartphone or computer without complicated procedures.',
-    Icon: FileUp,
-  },
-  {
-    title: 'Transparent Pricing',
-    desc: 'Review your medicine estimate before confirming your order, helping you make informed decisions.',
-    Icon: Receipt,
+    edgeClass: 'is-top-left',
   },
   {
     title: 'Convenient Doorstep Delivery',
     desc: 'Receive your medicines at your preferred delivery address without unnecessary travel.',
     Icon: Truck,
+    edgeClass: 'is-mid-left',
   },
   {
     title: 'Real-Time Order Tracking',
     desc: 'Stay informed about your order from prescription review to doorstep delivery.',
     Icon: MapPin,
+    edgeClass: 'is-bot-left',
+  },
+];
+
+const WHY_CHOOSE_RIGHT = [
+  {
+    title: 'Simple Prescription Upload',
+    desc: 'Upload your prescription directly from your smartphone or computer without complicated procedures.',
+    Icon: FileUp,
+    edgeClass: 'is-top-right',
+  },
+  {
+    title: 'Transparent Pricing',
+    desc: 'Review your medicine estimate before confirming your order, helping you make informed decisions.',
+    Icon: Receipt,
+    edgeClass: 'is-mid-right',
   },
   {
     title: 'Designed for Everyone',
     desc: 'A simple and accessible experience designed for individuals, families and senior citizens.',
     Icon: UserRound,
+    edgeClass: 'is-bot-right',
   },
 ];
 
@@ -163,20 +173,49 @@ export function AboutPage({
       {/* Why Choose ZIVIPLUS? */}
       <section className="public-section public-section--white">
         <div className="public-container">
-          <div className="public-section-intro">
+          <div className="public-section-intro public-why-intro">
             <h2 className="public-section-heading">Why Choose ZIVIPLUS?</h2>
           </div>
 
-          <div className="public-six-grid">
-            {WHY_CHOOSE_ITEMS.map(({ title, desc, Icon }) => (
-              <article key={title} className="public-grid-card">
-                <div className="public-icon-badge" aria-hidden="true">
-                  <Icon size={22} />
-                </div>
-                <h3 className="public-grid-card-title">{title}</h3>
-                <p className="public-grid-card-desc">{desc}</p>
-              </article>
-            ))}
+          <div className="public-why-hub-layout">
+            <div className="public-why-hub-col is-left">
+              {WHY_CHOOSE_LEFT.map(({ title, desc, Icon, edgeClass }) => (
+                <article key={title} className={`public-why-hub-card ${edgeClass}`}>
+                  <div className="public-why-hub-icon" aria-hidden="true">
+                    <Icon size={26} />
+                  </div>
+                  <div className="public-why-hub-copy">
+                    <h3 className="public-grid-card-title">{title}</h3>
+                    <p className="public-grid-card-desc">{desc}</p>
+                  </div>
+                </article>
+              ))}
+            </div>
+
+            <div className="public-why-hub-center" aria-label="ZIVIPLUS">
+              <div className="public-why-hub-tile">
+                <img
+                  src={mascotImg}
+                  alt="ZIVIPLUS Delivery Mascot"
+                  className="public-why-hub-mascot"
+                />
+                <span className="public-why-hub-brand">ZIVIPLUS</span>
+              </div>
+            </div>
+
+            <div className="public-why-hub-col is-right">
+              {WHY_CHOOSE_RIGHT.map(({ title, desc, Icon, edgeClass }) => (
+                <article key={title} className={`public-why-hub-card ${edgeClass}`}>
+                  <div className="public-why-hub-icon" aria-hidden="true">
+                    <Icon size={26} />
+                  </div>
+                  <div className="public-why-hub-copy">
+                    <h3 className="public-grid-card-title">{title}</h3>
+                    <p className="public-grid-card-desc">{desc}</p>
+                  </div>
+                </article>
+              ))}
+            </div>
           </div>
         </div>
       </section>

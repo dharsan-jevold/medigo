@@ -12769,6 +12769,199 @@ body,
   gap: 20px;
 }
 
+/* About Us: Hub-and-Spoke Why Choose ZIVIPLUS Layout */
+.public-why-intro {
+  text-align: center;
+  margin-bottom: 36px;
+}
+
+.public-why-hub-layout {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 24px 28px;
+}
+
+.public-why-hub-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 22px;
+  min-width: 0;
+}
+
+.public-why-hub-card {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  background: #FFFFFF;
+  border: 2px solid #4BA00C;
+  border-radius: 20px;
+  padding: 22px 26px;
+  min-height: 118px;
+  box-sizing: border-box;
+  box-shadow: 0 8px 22px rgba(75, 160, 12, 0.08);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.public-why-hub-card:hover {
+  transform: translateY(-2px);
+  border-color: #3F8B08;
+  box-shadow: 0 14px 30px rgba(75, 160, 12, 0.14);
+}
+
+.public-why-hub-card.is-top-left {
+  padding-right: 42px;
+  border-bottom-right-radius: 34px;
+  border-bottom-width: 4px;
+  border-right-width: 4px;
+}
+
+.public-why-hub-card.is-mid-left {
+  margin-right: 112px;
+  border-right-width: 4.5px;
+}
+
+.public-why-hub-card.is-bot-left {
+  padding-right: 42px;
+  border-top-right-radius: 34px;
+  border-top-width: 4px;
+  border-right-width: 4px;
+}
+
+.public-why-hub-card.is-top-right {
+  padding-left: 34px;
+  border-bottom-left-radius: 34px;
+  border-bottom-width: 4px;
+  border-left-width: 4px;
+}
+
+.public-why-hub-card.is-mid-right {
+  margin-left: 112px;
+  border-left-width: 4.5px;
+}
+
+.public-why-hub-card.is-bot-right {
+  padding-left: 34px;
+  border-top-left-radius: 34px;
+  border-top-width: 4px;
+  border-left-width: 4px;
+}
+
+.public-why-hub-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  background: #E8F8E2;
+  color: #268C0D;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.public-why-hub-copy {
+  min-width: 0;
+}
+
+.public-why-hub-center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.public-why-hub-tile {
+  width: 184px;
+  height: auto;
+  border-radius: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  gap: 6px;
+  box-sizing: border-box;
+}
+
+.public-why-hub-mascot {
+  display: block;
+  width: 134px;
+  height: auto;
+  object-fit: contain;
+  filter: drop-shadow(0 8px 18px rgba(75, 160, 12, 0.18));
+}
+
+.public-why-hub-brand {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  color: #2E8B10;
+  line-height: 1.05;
+}
+
+@media (max-width: 1120px) {
+  .public-why-hub-layout {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+
+  .public-why-hub-center {
+    position: static;
+    transform: none;
+    order: -1;
+    margin-bottom: 4px;
+  }
+
+  .public-why-hub-tile {
+    width: auto;
+    height: auto;
+    box-shadow: none;
+  }
+
+  .public-why-hub-mascot {
+    width: 116px;
+    height: auto;
+  }
+
+  .public-why-hub-card.is-top-left,
+  .public-why-hub-card.is-bot-left,
+  .public-why-hub-card.is-top-right,
+  .public-why-hub-card.is-bot-right,
+  .public-why-hub-card.is-mid-left,
+  .public-why-hub-card.is-mid-right {
+    margin-left: 0;
+    margin-right: 0;
+    padding: 18px 20px;
+    border-radius: 18px;
+    border-width: 2px;
+    min-height: auto;
+  }
+}
+
+@media (max-width: 680px) {
+  .public-why-hub-card {
+    padding: 16px 18px;
+    gap: 14px;
+  }
+
+  .public-why-hub-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+  }
+}
+
 .public-three-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -13037,42 +13230,5 @@ body,
 
   .public-cta-box {
     padding: 32px 20px;
-  }
-}
-
-/* =========================================================================
-   CUSTOM MEDICINE PILL CURSOR (CUSTOMER WEB)
-   ========================================================================= */
-@media (pointer: fine) {
-  html,
-  body,
-  body *:not(:disabled):not([aria-disabled="true"]) {
-    cursor: url('./assets/pill-cursor.png') 7 5, auto !important;
-  }
-
-  html body .leaflet-container:not(:disabled):not([aria-disabled="true"]),
-  html body .leaflet-container *:not(:disabled):not([aria-disabled="true"]):not(button):not(a) {
-    cursor: grab !important;
-  }
-
-  html body .leaflet-container.leaflet-dragging:not(:disabled):not([aria-disabled="true"]),
-  html body .leaflet-container.leaflet-dragging *:not(:disabled):not([aria-disabled="true"]) {
-    cursor: grabbing !important;
-  }
-
-  html body input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="submit"]):not([type="button"]):not([type="range"]):not(:disabled),
-  html body textarea:not(:disabled):not([aria-disabled="true"]),
-  html body [contenteditable="true"]:not([aria-disabled="true"]):not(.disabled) {
-    cursor: text !important;
-  }
-
-  html body button:disabled:not([aria-hidden="true"]),
-  html body button:disabled:not([aria-hidden="true"]) *,
-  html body input:disabled:not([aria-hidden="true"]),
-  html body select:disabled:not([aria-hidden="true"]),
-  html body textarea:disabled:not([aria-hidden="true"]),
-  html body [aria-disabled="true"]:not([aria-hidden="true"]),
-  html body [aria-disabled="true"]:not([aria-hidden="true"]) * {
-    cursor: not-allowed !important;
   }
 }
