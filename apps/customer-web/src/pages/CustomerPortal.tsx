@@ -767,7 +767,27 @@ export default function CustomerPortal() {
   const [forgotPasswordModal, setForgotPasswordModal] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotSent, setForgotSent] = useState(false);
+  const [forgotBusy, setForgotBusy] = useState(false);
+  const [forgotError, setForgotError] = useState('');
+  const [forgotNotice, setForgotNotice] = useState('');
+  const [resetToken, setResetToken] = useState('');
+  const [resetPassword, setResetPassword] = useState('');
+  const [resetConfirmPassword, setResetConfirmPassword] = useState('');
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetError, setResetError] = useState('');
   const [logoutConfirmModal, setLogoutConfirmModal] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const tokenParam = params.get('resetToken')?.trim();
+    if (tokenParam) {
+      setResetToken(tokenParam);
+      setResetError('');
+      setResetPassword('');
+      setResetConfirmPassword('');
+    }
+  }, []);
 
   // Core Data: Authenticated accounts start empty (until loaded), guest/demo accounts start with sample data
   const [orders, setOrders] = useState<Order[]>(() => (localStorage.getItem(tokenKey) ? [] : SAMPLE_ORDERS));
@@ -2636,57 +2656,196 @@ export default function CustomerPortal() {
     );
   }
 
-  const forgotPasswordDialog = forgotPasswordModal ? (
-    <div
-      className="modal-overlay"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) setForgotPasswordModal(false);
-      }}
-    >
-      <div className="modal-dialog" style={{ maxWidth: 440 }}>
-        <div className="modal-header">
-          <h3 className="modal-title">Reset Account Password</h3>
-          <button className="modal-close-btn" onClick={() => setForgotPasswordModal(false)}>
-            <X size={18} />
-          </button>
-        </div>
-        {forgotSent ? (
-          <div style={{ padding: '20px 0', textAlign: 'center' }}>
-            <CheckCircle2 size={40} color="#15803d" style={{ display: 'block', margin: '0 auto 10px' }} />
-            <h4 style={{ margin: '0 0 6px', fontSize: 16 }}>Password Reset Link Sent</h4>
-            <p style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
-              We dispatched password recovery instructions to <strong>{forgotEmail}</strong>.
-            </p>
-            <button type="button" className="btn-primary" style={{ marginTop: 14 }} onClick={() => setForgotPasswordModal(false)}>
-              Done
-            </button>
-          </div>
-        ) : (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setForgotSent(true);
-            }}
-            style={{ padding: '14px 0' }}
-          >
-            <div className="form-group">
-              <label className="form-label">Registered Email Address</label>
-              <input
-                className="form-input"
-                type="email"
-                required
-                value={forgotEmail}
-                onChange={(e) => setForgotEmail(e.target.value)}
-              />
+  const clearResetTokenFromUrl = () => {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('resetToken')) {
+      url.searchParams.delete('resetToken');
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+  };
+
+  const handleRequestPasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetEmail = forgotEmail.trim();
+    if (!targetEmail) {
+      setForgotError('Please enter your registered email address.');
+      return;
+    }
+    setForgotBusy(true);
+    setForgotError('');
+    try {
+      const response = await fetch(`${apiUrl}/auth/password-reset/send`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: targetEmail }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload?.message || 'Unable to process password reset request right now.');
+      }
+      setForgotNotice(payload?.message || 'If an account exists for this email, a password reset link has been sent.');
+      setForgotSent(true);
+    } catch (err: any) {
+      setForgotError(err?.message || 'Unable to process password reset request right now.');
+    } finally {
+      setForgotBusy(false);
+    }
+  };
+
+  const handleCompletePasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (resetPassword.length < 8) {
+      setResetError('New password must be at least 8 characters long.');
+      return;
+    }
+    if (resetPassword !== resetConfirmPassword) {
+      setResetError('Passwords do not match.');
+      return;
+    }
+    setResetBusy(true);
+    setResetError('');
+    try {
+      const response = await fetch(`${apiUrl}/auth/password-reset/complete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: resetToken, password: resetPassword }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload?.message || 'This password reset link is invalid or has expired.');
+      }
+      setResetToken('');
+      setResetPassword('');
+      setResetConfirmPassword('');
+      clearResetTokenFromUrl();
+      setGlobalError('');
+      setGlobalNotice(payload?.message || 'Your password has been updated. Please sign in with your new password.');
+      handleOpenLandingAuth('login');
+    } catch (err: any) {
+      setResetError(err?.message || 'Unable to reset your password right now.');
+    } finally {
+      setResetBusy(false);
+    }
+  };
+
+  const forgotPasswordDialog = (
+    <>
+      {forgotPasswordModal ? (
+        <div
+          className="modal-overlay"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setForgotPasswordModal(false);
+          }}
+        >
+          <div className="modal-dialog" style={{ maxWidth: 440 }}>
+            <div className="modal-header">
+              <h3 className="modal-title">Reset Account Password</h3>
+              <button className="modal-close-btn" onClick={() => setForgotPasswordModal(false)}>
+                <X size={18} />
+              </button>
             </div>
-            <button type="submit" className="btn-primary" style={{ width: '100%' }}>
-              Send Password Reset Link
-            </button>
-          </form>
-        )}
-      </div>
-    </div>
-  ) : null;
+            {forgotSent ? (
+              <div style={{ padding: '20px 0', textAlign: 'center' }}>
+                <CheckCircle2 size={40} color="#15803d" style={{ display: 'block', margin: '0 auto 10px' }} />
+                <h4 style={{ margin: '0 0 6px', fontSize: 16 }}>Check Your Email</h4>
+                <p style={{ fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
+                  {forgotNotice || 'If an account exists for this email, password recovery instructions have been sent.'}
+                </p>
+                <button type="button" className="btn-primary" style={{ marginTop: 14 }} onClick={() => setForgotPasswordModal(false)}>
+                  Done
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleRequestPasswordReset} style={{ padding: '14px 0' }}>
+                {forgotError ? (
+                  <p style={{ margin: '0 0 12px', padding: '10px 12px', borderRadius: 8, background: '#FEF2F2', color: '#B91C1C', fontSize: 13 }}>
+                    {forgotError}
+                  </p>
+                ) : null}
+                <div className="form-group">
+                  <label className="form-label">Registered Email Address</label>
+                  <input
+                    className="form-input"
+                    type="email"
+                    required
+                    value={forgotEmail}
+                    onChange={(e) => setForgotEmail(e.target.value)}
+                  />
+                </div>
+                <button type="submit" className="btn-primary" style={{ width: '100%' }} disabled={forgotBusy}>
+                  {forgotBusy ? 'Sending...' : 'Send Password Reset Link'}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      ) : null}
+      {resetToken ? (
+        <div
+          className="modal-overlay"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !resetBusy) {
+              setResetToken('');
+              clearResetTokenFromUrl();
+            }
+          }}
+        >
+          <div className="modal-dialog" style={{ maxWidth: 440 }}>
+            <div className="modal-header">
+              <h3 className="modal-title">Create New Password</h3>
+              <button
+                className="modal-close-btn"
+                onClick={() => {
+                  if (resetBusy) return;
+                  setResetToken('');
+                  clearResetTokenFromUrl();
+                }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleCompletePasswordReset} style={{ padding: '14px 0' }}>
+              {resetError ? (
+                <p style={{ margin: '0 0 12px', padding: '10px 12px', borderRadius: 8, background: '#FEF2F2', color: '#B91C1C', fontSize: 13 }}>
+                  {resetError}
+                </p>
+              ) : null}
+              <div className="form-group">
+                <label className="form-label">New Password</label>
+                <input
+                  className="form-input"
+                  type="password"
+                  required
+                  minLength={8}
+                  maxLength={72}
+                  value={resetPassword}
+                  onChange={(e) => setResetPassword(e.target.value)}
+                  placeholder="Minimum 8 characters"
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Confirm New Password</label>
+                <input
+                  className="form-input"
+                  type="password"
+                  required
+                  minLength={8}
+                  maxLength={72}
+                  value={resetConfirmPassword}
+                  onChange={(e) => setResetConfirmPassword(e.target.value)}
+                  placeholder="Re-enter new password"
+                />
+              </div>
+              <button type="submit" className="btn-primary" style={{ width: '100%' }} disabled={resetBusy}>
+                {resetBusy ? 'Updating Password...' : 'Update Password'}
+              </button>
+            </form>
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
 
   // Landing, Public Info (/about, /how-it-works) & Auth Screen
   if (activeNav === 'login' || activeNav === 'register' || publicPage === 'about' || publicPage === 'how-it-works') {
@@ -3005,7 +3164,13 @@ export default function CustomerPortal() {
                       <button
                         type="button"
                         className="auth-forgot-link"
-                        onClick={() => { setForgotPasswordModal(true); setForgotEmail(email); }}
+                        onClick={() => {
+                          setForgotError('');
+                          setForgotNotice('');
+                          setForgotSent(false);
+                          setForgotEmail(email);
+                          setForgotPasswordModal(true);
+                        }}
                       >
                         Forgot password?
                       </button>

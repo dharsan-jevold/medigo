@@ -13,6 +13,7 @@ import { OnboardingDataService } from './onboarding-data.service';
 import { PartnerMessagingService } from './partner-messaging.service';
 import { OutboundOtpService, type OtpDeliveryResult } from './outbound-otp.service';
 import { PushNotificationService } from './push-notification.service';
+import { TransactionalEmailService } from './transactional-email.service';
 import { DeliveryDispatchService } from './delivery-dispatch.service';
 import { PostalCodeNearbyService } from './postal-code-nearby.service';
 import { JwtGuard, Roles, Principal, principal, Public, RegistrationSetup, RegistrationSetupOnly } from './auth';
@@ -91,6 +92,10 @@ class VerifyEmailOtpDto extends EmailOtpDto {
 }
 class ResetAdminPasswordDto extends EmailOtpDto {
  @IsString() @MinLength(20) @MaxLength(2048) verificationToken:string;
+ @IsString() @MinLength(8) @MaxLength(72) password:string;
+}
+class ResetCustomerPasswordDto {
+ @IsString() @MinLength(20) @MaxLength(2048) token:string;
  @IsString() @MinLength(8) @MaxLength(72) password:string;
 }
 class SignupDto {
@@ -770,7 +775,7 @@ export class AppController {
  private readonly trackingGeocodeCache=new Map<string,{expiresAt:number;value:TrackingCoordinate|null}>();
  private outboundOtp:OutboundOtpService;
  private pushNotification:PushNotificationService;
- constructor(private db:PrismaService,private jwt:JwtService,private jobs:JobsService,private prescriptionStorage:PrescriptionStorageService,private onboardingData:OnboardingDataService,private partnerMessaging:PartnerMessagingService,outboundOtp?:OutboundOtpService,pushNotification?:PushNotificationService,@Optional() private readonly deliveryDispatch?:DeliveryDispatchService,@Optional() private readonly postalCodeNearby?:PostalCodeNearbyService){
+ constructor(private db:PrismaService,private jwt:JwtService,private jobs:JobsService,private prescriptionStorage:PrescriptionStorageService,private onboardingData:OnboardingDataService,private partnerMessaging:PartnerMessagingService,outboundOtp?:OutboundOtpService,pushNotification?:PushNotificationService,@Optional() private readonly deliveryDispatch?:DeliveryDispatchService,@Optional() private readonly postalCodeNearby?:PostalCodeNearbyService,@Optional() private readonly transactionalEmail?:TransactionalEmailService){
   this.outboundOtp=outboundOtp||new OutboundOtpService();
   this.pushNotification=pushNotification||new PushNotificationService(this.db);
  }
@@ -1047,7 +1052,7 @@ export class AppController {
    throw new BadRequestException('Phone number is already registered');
   }
   const passwordHash=await bcrypt.hash(dto.password,12);
-  return this.db.$transaction(async tx=>{
+  const created=await this.db.$transaction(async tx=>{
    await this.partnerMessaging.consumeEmailVerification(dto.emailVerificationToken!,email,'PUBLIC_REGISTRATION',tx);
    const customer=await tx.customer.create({data:{name:dto.name,phone:normalizedPhone}});
    const user=await tx.user.create({data:{email,passwordHash,role:Role.CUSTOMER,customerId:customer.id}});
@@ -1055,6 +1060,10 @@ export class AppController {
    const accessToken=await this.issueSessionToken({sub:user.id,email:user.email,role:user.role,pwdv:createHash('sha256').update(user.passwordHash).digest('hex'),customerId:customer.id},req,false,tx);
    return {pendingApproval:false,accessToken,user:{id:user.id,email:user.email,role:user.role,customerId:customer.id,avatarUrl:null},message:'Account created successfully'};
   });
+  if(created?.user?.id){
+   void this.transactionalEmail?.sendWelcomeEmail({userId:created.user.id,email,name:dto.name}).catch(()=>{});
+  }
+  return created;
  }
  @Public() @Throttle({default:{limit:30,ttl:60000}}) @Post('auth/login') async login(@Body() dto:LoginDto,@Req() req:any){
   const user=await this.db.user.findUnique({where:{email:dto.email.toLowerCase()},select:{
@@ -1104,6 +1113,18 @@ export class AppController {
    await tx.auditLog.create({data:{actorId:user.id,action:'ADMIN_PASSWORD_RESET',resourceType:'User',resourceId:user.id}});
    return {updated:true,message:'Admin password updated. Sign in with your new password.'};
   });
+ }
+ @Public() @Throttle({default:{limit:3,ttl:300000}}) @Post('auth/password-reset/send') async sendCustomerPasswordReset(@Body() dto:EmailOtpDto){
+  if(!this.transactionalEmail){
+   throw new ServiceUnavailableException('Password recovery service is temporarily unavailable.');
+  }
+  return this.transactionalEmail.requestCustomerPasswordReset(dto.email);
+ }
+ @Public() @Throttle({default:{limit:5,ttl:300000}}) @Post('auth/password-reset/complete') async completeCustomerPasswordReset(@Body() dto:ResetCustomerPasswordDto){
+  if(!this.transactionalEmail){
+   throw new ServiceUnavailableException('Password recovery service is temporarily unavailable.');
+  }
+  return this.transactionalEmail.completeCustomerPasswordReset({token:dto.token,password:dto.password});
  }
  @Get('admin/notifications') @Roles('ADMIN') async adminNotifications(@Req() req:any,@Query('page') page='1',@Query('limit') limit='50',@Query('actionableOnly') actionableOnly='false'){
   const recipientId=principal(req).sub;
@@ -1783,7 +1804,7 @@ export class AppController {
    });
   }
  @Post('admin/orders/:id/cancel') @Roles('ADMIN') async cancelAdminOrder(@Param('id') id:string,@Body() dto:AdminOrderCancellationDto,@Req() req:any){
-  return this.db.$transaction(async(tx)=>{
+  const updated=await this.db.$transaction(async(tx)=>{
    const order=await tx.order.findUnique({where:{id},select:{id:true,publicId:true,status:true,customerId:true,deliveryAssignments:{where:{active:true},select:{id:true,partnerId:true}}}});
    if(!order)throw new NotFoundException('Order not found.');
    const updated=await this.move(tx,order,'CANCELLED',principal(req).sub,`Cancelled by admin: ${dto.reason.trim()}`);
@@ -1797,11 +1818,13 @@ export class AppController {
    }
    return updated;
   });
+  void this.transactionalEmail?.sendOrderCancelledEmail(id,dto.reason).catch(()=>{});
+  return updated;
  }
  @Patch('admin/orders/:id/refund') @Roles('ADMIN') async updateAdminRefund(@Param('id') id:string,@Body() dto:AdminRefundUpdateDto,@Req() req:any){
   if(dto.status!=='REJECTED'&&dto.amount<=0)throw new BadRequestException('Enter a refund amount greater than zero.');
   if(dto.status==='REFUNDED'&&!dto.reference?.trim())throw new BadRequestException('Enter the external refund reference before recording completion.');
-  return this.db.$transaction(async(tx)=>{
+  const updated=await this.db.$transaction(async(tx)=>{
    const order=await tx.order.findUnique({where:{id},select:{id:true,publicId:true,status:true,paymentStatus:true,finalTotal:true}});
    if(!order)throw new NotFoundException('Order not found.');
    if(!['CANCELLED','CUSTOMER_REJECTED','ADMIN_REJECTED'].includes(order.status))throw new BadRequestException('Only cancelled or rejected orders can be refunded.');
@@ -1812,6 +1835,10 @@ export class AppController {
    await tx.auditLog.create({data:{actorId:principal(req).sub,action:'ORDER_REFUND_UPDATE',resourceType:'Order',resourceId:id,metadata:{status:dto.status,amount:dto.amount,hasExternalReference:dto.status==='REFUNDED',note:dto.note.trim()}}});
    return updated;
   });
+  if(dto.status==='REFUNDED'&&updated?.refundStatus==='REFUNDED'){
+   void this.transactionalEmail?.sendRefundCompletedEmail(id,Number(updated.refundAmount??dto.amount),updated.refundReference||dto.reference!.trim()).catch(()=>{});
+  }
+  return updated;
  }
  @RegistrationSetup() @Get('delivery/profile') @Roles('DELIVERY') async deliveryProfile(@Req() req:any){
   if(principal(req).registrationSetup){
@@ -3345,7 +3372,7 @@ export class AppController {
  @Post('orders/:id/admin-pricing') @Roles('ADMIN') async adminPricing(@Param('id') id:string,@Body() dto:AdminPricingDto,@Req() req:any){
   const p = principal(req);
   if (p.role !== 'ADMIN') throw new ForbiddenException('Only admin can configure and approve final customer pricing');
-  return this.db.$transaction(async tx=>{
+  const updated=await this.db.$transaction(async tx=>{
    const o=await tx.order.findUnique({where:{id},include:{estimates:{orderBy:{version:'desc'},take:1,include:{items:true}}}});
    if(!o)throw new NotFoundException('Order not found');
    const canPrice = ['QUOTATION_RECEIVED','ADMIN_APPROVED_QUOTATION','AWAITING_CUSTOMER_APPROVAL','ESTIMATED'].includes(o.status);
@@ -3409,10 +3436,12 @@ export class AppController {
    }
    return updated;
   });
+  void this.transactionalEmail?.sendQuotationReadyEmail(updated.id).catch(()=>{});
+  return updated;
  }
 
  @Post('orders/:id/customer-quotation-decision') @Roles('ADMIN','CUSTOMER') async customerQuotationDecision(@Param('id') id:string,@Body() dto:CustomerQuotationDecisionDto,@Req() req:any){
-  return this.db.$transaction(async tx=>{
+  const result=await this.db.$transaction(async tx=>{
    const o=await tx.order.findUnique({where:{id},include:{estimates:{orderBy:{version:'desc'},take:1},pharmacyAssignments:{where:{active:true}}}});
    if(!o)throw new NotFoundException();
    if(req.user.role==='CUSTOMER'&&o.customerId!==req.user.customerId)throw new NotFoundException();
@@ -3473,6 +3502,10 @@ export class AppController {
     return {status:nextStatus,approved:true,order:updated};
    }
   });
+  if(result?.rejected&&!result?.alreadyRejected&&result?.status==='CANCELLED'){
+   void this.transactionalEmail?.sendOrderCancelledEmail(id,dto.reason).catch(()=>{});
+  }
+  return result;
  }
 
  @Post('orders/:id/verify-payment') @Roles('ADMIN') async verifyPayment(){
@@ -4524,7 +4557,7 @@ export class AppController {
 
  @Post('orders/:id/estimate') @Roles('ADMIN','PHARMACY') async estimate(@Param('id') id:string,@Body() dto:EstimateDto,@Req() req:any){
   if(!dto.items?.length)throw new BadRequestException('At least one item is required');
-  return this.db.$transaction(async tx=>{
+  const estimate=await this.db.$transaction(async tx=>{
    const o=await tx.order.findUnique({where:{id},include:{pharmacyAssignments:{where:{active:true}}}});
    if(!o)throw new NotFoundException();
    if(req.user.role==='PHARMACY'&&o.assignedPharmacyId!==req.user.pharmacyId&&!o.pharmacyAssignments.some(a=>a.pharmacyId===req.user.pharmacyId))throw new NotFoundException();
@@ -4567,6 +4600,10 @@ export class AppController {
     }
     return estimate;
    });
+   if(req.user.role==='ADMIN'){
+    void this.transactionalEmail?.sendQuotationReadyEmail(id,estimate.version).catch(()=>{});
+   }
+   return estimate;
   }
   @Post('orders/:id/decision') @Roles('ADMIN','CUSTOMER') async decision(@Param('id') id:string,@Body() dto:DecisionDto,@Req() req:any){
    const result=await this.db.$transaction(async tx=>{
@@ -4624,7 +4661,7 @@ export class AppController {
   @Post('orders/:id/checkout') @Roles('CUSTOMER') async checkoutOrder(@Param('id') id:string,@Body() dto:CheckoutOrderDto,@Req() req:any){
    const p=principal(req);
    if(!p.customerId)throw new NotFoundException('Customer profile not found');
-   return this.db.$transaction(async tx=>{
+   const checkoutResult=await this.db.$transaction(async tx=>{
     if(typeof (tx as any).$queryRaw==='function'){
      await (tx as any).$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${id} FOR UPDATE`;
     }
@@ -4789,11 +4826,22 @@ export class AppController {
      paymentRef
     };
    });
+   const resultAny=checkoutResult as any;
+   if(resultAny?.failed){
+    const attemptKey=resultAny.order?.updatedAt?new Date(resultAny.order.updatedAt).toISOString():undefined;
+    void this.transactionalEmail?.sendPaymentFailedEmail(id,attemptKey).catch(()=>{});
+   }else if(resultAny?.success&&!resultAny?.alreadyConfirmed){
+    void this.transactionalEmail?.sendOrderConfirmationEmail(id).catch(()=>{});
+    if(resultAny.paymentStatus==='PAID'){
+     void this.transactionalEmail?.sendPaymentSuccessfulEmail(id,resultAny.paymentRef).catch(()=>{});
+    }
+   }
+   return checkoutResult;
   }
  @Post('orders/:id/cancel') @Roles('CUSTOMER') async cancelCustomerOrder(@Param('id') id:string,@Body() dto:CustomerOrderCancelDto,@Req() req:any){
   const p=principal(req);
   if(!p.customerId)throw new NotFoundException('Customer profile not found');
-  return this.db.$transaction(async tx=>{
+  const cancelled=await this.db.$transaction(async tx=>{
    const o=await tx.order.findUnique({where:{id},include:{pharmacyAssignments:{where:{active:true}}}});
    if(!o||o.customerId!==p.customerId)throw new NotFoundException('Order not found');
    if(!['PRESCRIPTION_SUBMITTED','ADMIN_REVIEW','PHARMACY_ASSIGNED','AWAITING_PHARMACY_QUOTATION','QUOTATION_RECEIVED','ADMIN_APPROVED_QUOTATION','AWAITING_CUSTOMER_APPROVAL','CUSTOMER_APPROVED','PAYMENT_PENDING','PAYMENT_FAILED','NEW','NEEDS_DETAILS','ASSIGNED','REVIEWING','ESTIMATED','APPROVED'].includes(o.status)){
@@ -4818,6 +4866,8 @@ export class AppController {
    });
    return cancelled;
   });
+  void this.transactionalEmail?.sendOrderCancelledEmail(id,dto.reason).catch(()=>{});
+  return cancelled;
  }
  @Post('orders/:id/status') @Roles('ADMIN','PHARMACY','DELIVERY') async setStatus(@Param('id') id:string,@Body() dto:StatusDto,@Req() req:any){
   const result=await this.db.$transaction(async tx=>{
@@ -4924,6 +4974,7 @@ export class AppController {
   });
   if(['READY','READY_FOR_PICKUP','WAITING_FOR_DELIVERY_PARTNER'].includes(dto.status))await this.deliveryDispatch?.broadcastOrderOffers(id);
   if('verificationFailed' in result)throw new BadRequestException('The customer delivery code is incorrect. Check it and try again.');
+  if(dto.status==='DELIVERED')void this.transactionalEmail?.sendOrderDeliveredEmail(id).catch(()=>{});
   return result;
  }
  @Post('orders/:id/location') @Roles('DELIVERY') async addLocation(@Param('id') id:string,@Body() dto:LocationDto,@Req() req:any){if(dto.latitude < -90||dto.latitude > 90||dto.longitude < -180||dto.longitude > 180)throw new BadRequestException('Invalid coordinates');const a=await this.db.deliveryAssignment.findFirst({where:{orderId:id,partnerId:principal(req).deliveryPartnerId,active:true,order:{status:{in:['IN_DELIVERY','PICKED_UP','OUT_FOR_DELIVERY']}}}});if(!a)throw new NotFoundException();return this.db.deliveryLocation.create({data:{assignmentId:a.id,latitude:new Prisma.Decimal(dto.latitude),longitude:new Prisma.Decimal(dto.longitude)}})}
