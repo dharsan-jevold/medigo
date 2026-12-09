@@ -4,6 +4,7 @@ import { Prisma, PrismaClient } from '@prisma/client';
 import * as nodemailer from 'nodemailer';
 import { createHash, createHmac, randomInt, randomUUID } from 'crypto';
 import { PrismaService } from './prisma.service';
+import { formatEmailDateTime, renderZiviPlusEmailTemplate } from './transactional-email.service';
 
 export type VerificationPurpose = 'PUBLIC_REGISTRATION' | 'ADMIN_PROFILE' | 'ADMIN_PASSWORD_RESET';
 
@@ -55,6 +56,7 @@ export class PartnerMessagingService implements OnModuleInit {
   async sendEmailOtp(email: string, purpose: VerificationPurpose) {
     const normalizedEmail = email.trim().toLowerCase();
     const otp = randomInt(0, 1_000_000).toString().padStart(6, '0');
+    const otpExpiresAt = new Date(Date.now() + 5 * 60_000);
     await this.db.$transaction(async (tx) => {
       await tx.$queryRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtext(${normalizedEmail}), hashtext(${purpose}))::text`);
       const rows = await tx.$queryRaw<Array<{ count: bigint }>>(Prisma.sql`
@@ -76,7 +78,7 @@ export class PartnerMessagingService implements OnModuleInit {
       `);
       await tx.$executeRaw(Prisma.sql`
         INSERT INTO "EmailVerification" ("id", "email", "purpose", "tokenHash", "expiresAt")
-        VALUES (${randomUUID()}, ${normalizedEmail}, ${purpose}, ${this.hashOtp(otp)}, NOW() + INTERVAL '5 minutes')
+        VALUES (${randomUUID()}, ${normalizedEmail}, ${purpose}, ${this.hashOtp(otp)}, ${otpExpiresAt})
       `);
     });
 
@@ -86,14 +88,34 @@ export class PartnerMessagingService implements OnModuleInit {
       throw new ServiceUnavailableException('SMTP service is not configured');
     }
 
+    const expiryText = formatEmailDateTime(otpExpiresAt);
+    const { html, text } = renderZiviPlusEmailTemplate({
+      preheader: `Your ZiviPlus verification code is ${otp}.`,
+      badgeText: 'Verification Code',
+      title: 'Verify Your Email Address',
+      greeting: 'Hello,',
+      paragraphs: [
+        'Use the verification code below to verify your email address with ZiviPlus.',
+        `This code is valid for 5 minutes (expires at ${expiryText}).`,
+      ],
+      highlightLabel: 'Your One-Time Code',
+      highlightValue: otp,
+      details: [
+        { label: 'Valid For', value: '5 minutes' },
+        { label: 'Expires At', value: expiryText },
+      ],
+      secondaryNotice: 'If you did not request this code, you can safely ignore this email.',
+    });
+
     try {
       const info = await this.sendAndVerifyMail(
         {
           from: this.required('SMTP_FROM').trim(),
+          replyTo: process.env.SMTP_REPLY_TO?.trim() || 'support@ziviplus.com',
           to: normalizedEmail,
           subject: 'Your ZIVIPLUS verification code',
-          text: `Your ZIVIPLUS verification code is ${otp}. It expires in 5 minutes. If you did not request this code, you can ignore this email.`,
-          html: `<p>Your ZIVIPLUS verification code is:</p><p style="font-size:28px;font-weight:bold;letter-spacing:6px">${otp}</p><p>This code expires in 5 minutes. If you did not request it, you can ignore this email.</p>`,
+          text,
+          html,
         },
         `OTP:${purpose}`,
       );
@@ -262,7 +284,7 @@ export class PartnerMessagingService implements OnModuleInit {
   }
 
   private async sendAndVerifyMail(
-    mailOptions: { from: string; to: string; subject: string; text: string; html: string },
+    mailOptions: { from: string; replyTo?: string; to: string; subject: string; text: string; html: string },
     context: string,
   ): Promise<SentMailInfo> {
     const info = (await this.createSmtpTransport().sendMail(mailOptions)) as SentMailInfo | undefined;

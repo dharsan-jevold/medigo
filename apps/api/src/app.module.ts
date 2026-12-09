@@ -11,6 +11,7 @@ import { JobsService } from './jobs.service';
 import { PrescriptionStorageService } from './prescription-storage.service';
 import { OnboardingDataService } from './onboarding-data.service';
 import { PartnerMessagingService } from './partner-messaging.service';
+import { TransactionalEmailService } from './transactional-email.service';
 import { OutboundOtpService } from './outbound-otp.service';
 import { PushNotificationService } from './push-notification.service';
 import { DeliveryDispatchService } from './delivery-dispatch.service';
@@ -84,6 +85,7 @@ import { PostalCodeNearbyService } from './postal-code-nearby.service';
     JobsService,
     PrescriptionStorageService,
     PartnerMessagingService,
+    TransactionalEmailService,
     OutboundOtpService,
     PushNotificationService,
     DeliveryDispatchService,
