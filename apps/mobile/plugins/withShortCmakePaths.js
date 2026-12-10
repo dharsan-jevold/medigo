@@ -1,6 +1,6 @@
 const { withAppBuildGradle } = require('@expo/config-plugins');
 
-module.exports = function withShortCmakePaths(config) {
+module.exports = function withShortCmakePaths(config, { appName = 'delivery' } = {}) {
   return withAppBuildGradle(config, (result) => {
     // Hash object paths before Ninja reaches Windows' 260 character limit.
     if (!result.modResults.contents.includes('CMAKE_OBJECT_PATH_MAX')) {
@@ -10,7 +10,7 @@ module.exports = function withShortCmakePaths(config) {
       );
       result.modResults.contents = result.modResults.contents.replace(
         /android\s*\{/,
-        'android {\n    externalNativeBuild {\n        cmake { buildStagingDirectory file("../../../../../.cxx/delivery") }\n    }',
+        `android {\n    externalNativeBuild {\n        cmake { buildStagingDirectory file("../../../../../.cxx/${appName}") }\n    }`,
       );
     }
     return result;
