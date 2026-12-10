@@ -77,16 +77,19 @@ const PROCESS_STEPS = [
 
 const REQUIREMENTS_CARDS = [
   {
+    step: '01',
     title: 'A Valid Prescription',
     desc: 'A clear and readable prescription for medicines that require one.',
     Icon: FileText,
   },
   {
+    step: '02',
     title: 'Delivery Address',
     desc: 'Provide your correct address and contact details for delivery.',
     Icon: MapPin,
   },
   {
+    step: '03',
     title: 'ZIVIPLUS Account',
     desc: 'Create an account to manage prescriptions, orders, payments and delivery updates.',
     Icon: UserRound,
@@ -216,21 +219,25 @@ export function HowItWorksPage({
       </section>
 
       {/* What You Need to Get Started */}
-      <section className="public-section public-section--tint">
+      <section className="public-section public-started-section">
         <div className="public-container">
-          <div className="public-section-intro">
+          <div className="public-section-intro public-started-intro">
             <h2 className="public-section-heading">What You Need to Get Started</h2>
           </div>
 
-          <div className="public-three-grid">
-            {REQUIREMENTS_CARDS.map(({ title, desc, Icon }) => (
-              <article key={title} className="public-grid-card">
-                <div className="public-icon-badge" aria-hidden="true">
-                  <Icon size={22} />
-                </div>
-                <h3 className="public-grid-card-title">{title}</h3>
-                <p className="public-grid-card-desc">{desc}</p>
-              </article>
+          <div className="public-started-grid">
+            {REQUIREMENTS_CARDS.map(({ step, title, desc, Icon }) => (
+              <div key={title} className="public-started-item">
+                <div className="public-started-pedestal" aria-hidden="true" />
+                <article className="public-started-circle">
+                  <span className="public-started-badge">{step}</span>
+                  <div className="public-started-icon" aria-hidden="true">
+                    <Icon size={32} strokeWidth={2} />
+                  </div>
+                  <h3 className="public-started-title">{title}</h3>
+                  <p className="public-started-desc">{desc}</p>
+                </article>
+              </div>
             ))}
           </div>
         </div>

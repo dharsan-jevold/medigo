@@ -15,6 +15,7 @@ import {
   Navigation,
   Pill,
   Receipt,
+  Search,
   ShieldCheck,
   Truck,
   UserRound,
@@ -125,6 +126,8 @@ export function LandingPage({
       id: 'rx',
       title: 'Upload Prescription',
       subtitle: 'Share your prescription and get it delivered',
+      mobileSubtitle: 'Share your prescription for a verified quote.',
+      actionLabel: 'Upload now',
       targetNav: 'upload-rx' as NavItem,
       hint: 'Sign in or create an account to upload your prescription securely.',
       image: cardRxImg,
@@ -135,6 +138,8 @@ export function LandingPage({
       id: 'order',
       title: 'Order Medicines',
       subtitle: 'Get genuine medicines from verified pharmacies',
+      mobileSubtitle: 'Genuine medicines from trusted pharmacies.',
+      actionLabel: 'Order now',
       targetNav: 'pharmacies' as NavItem,
       hint: 'Sign in to browse verified partner pharmacies and order genuine medicines.',
       image: cardOrderImg,
@@ -145,6 +150,8 @@ export function LandingPage({
       id: 'delivery',
       title: 'Fast Home Delivery',
       subtitle: 'Safe, on-time delivery at your doorstep',
+      mobileSubtitle: 'Safe delivery to your doorstep.',
+      actionLabel: 'Track order',
       targetNav: 'orders' as NavItem,
       hint: 'Sign in to track live medicine deliveries to your doorstep.',
       image: mascotImg,
@@ -244,11 +251,14 @@ export function LandingPage({
           duration={0.55}
           trigger="mount"
         >
-          <h1 className="landing-hero-title">
-            Order Medicines Safely.
-            <br />
-            From Trusted Pharmacies.
-          </h1>
+          <div className="landing-mobile-hero-row">
+            <h1 className="landing-hero-title">
+              Order Medicines Safely.
+              <br />
+              From Trusted Pharmacies.
+            </h1>
+            <img className="landing-mobile-hero-mascot" src={mascotImg} alt="" aria-hidden="true" />
+          </div>
 
           <div className="landing-hero-actions">
             <button
@@ -266,6 +276,16 @@ export function LandingPage({
               <span className="landing-location-chevron">
                 <ChevronDown size={18} strokeWidth={2.2} />
               </span>
+            </button>
+
+            <button
+              type="button"
+              className="landing-mobile-search"
+              onClick={() => onOpenAuth('login', 'pharmacies', 'Sign in to search medicines from verified partner pharmacies.')}
+            >
+              <Search size={20} strokeWidth={2.2} />
+              <span>Search medicines</span>
+              <ArrowRight size={18} strokeWidth={2.2} />
             </button>
 
             <button
@@ -300,6 +320,7 @@ export function LandingPage({
         </AnimatedContent>
 
         <section className="landing-cards-section" aria-label="Core Pharmacy Services">
+          <h2 className="landing-mobile-services-title">Get started with ZiviPlus</h2>
           <div className="landing-cards-grid">
             {cards.map((card, index) => (
               <AnimatedContent
@@ -311,7 +332,7 @@ export function LandingPage({
                 className="landing-card-anim-wrap"
               >
                 <article
-                  className={`landing-feature-card${activeDot === index ? ' is-highlighted' : ''}`}
+                  className={`landing-feature-card landing-feature-card--${card.id}${activeDot === index ? ' is-highlighted' : ''}`}
                   onMouseEnter={() => setActiveDot(index)}
                   onClick={() => onOpenAuth('login', card.targetNav, card.hint)}
                   role="button"
@@ -325,7 +346,13 @@ export function LandingPage({
                 >
                   <div className="landing-feature-card-body">
                     <h2 className="landing-feature-card-title">{card.title}</h2>
-                    <p className="landing-feature-card-subtitle">{card.subtitle}</p>
+                    <p className="landing-feature-card-subtitle">
+                      <span className="landing-card-desktop-copy">{card.subtitle}</span>
+                      <span className="landing-card-mobile-copy">{card.mobileSubtitle}</span>
+                    </p>
+                    <span className="landing-feature-card-cta" aria-hidden="true">
+                      {card.actionLabel} <ArrowRight size={15} strokeWidth={2.4} />
+                    </span>
                     <span className="landing-feature-card-arrow" aria-hidden="true">
                       <ArrowRight size={19} strokeWidth={2.4} />
                     </span>

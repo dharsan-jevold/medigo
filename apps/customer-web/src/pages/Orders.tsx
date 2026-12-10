@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import type { Order, NavItem, TrackingRoute } from '../types';
-import { formatRequiredStatus, isOrderTrackable } from '../types';
+import { formatRequiredStatus, isOrderTrackable, isPaymentConfirmed, isAwaitingCustomerQuotationReview, needsCustomerPayment } from '../types';
 import { CustomerTrackingMap } from '../components/CustomerTrackingMap';
 import {
   Truck,
@@ -34,6 +34,11 @@ export interface OrdersProps {
   onNavigate: (nav: NavItem, param?: string) => void;
   onTrackOrder: (order: Order) => void;
   onViewReceipt: (order: Order) => void;
+  onReviewEstimate: (order: Order) => void;
+  onDecideEstimate: (orderId: string, estimateId: string, decision: 'APPROVED' | 'CANCELLED') => void;
+  onProceedToPayment: (order: Order) => void;
+  onCancelRequest: (orderId: string) => void;
+  busy: boolean;
   onReorder: (order: Order) => void;
   onRequestDeliveryCode: (orderId: string) => Promise<{ code: string; expiresAt: string }>;
   onRequestTrackingRoute: (orderId: string) => Promise<TrackingRoute>;
@@ -48,12 +53,17 @@ export const Orders: React.FC<OrdersProps> = ({
   onNavigate,
   onTrackOrder,
   onViewReceipt,
+  onReviewEstimate,
+  onDecideEstimate,
+  onProceedToPayment,
+  onCancelRequest,
+  busy,
   onReorder,
   onRequestDeliveryCode,
   onRequestTrackingRoute,
   onBack,
 }) => {
-  const [orderHistoryFilter, setOrderHistoryFilter] = useState<'ALL' | 'ACTIVE' | 'DELIVERED' | 'CANCELLED'>('ALL');
+  const [orderHistoryFilter, setOrderHistoryFilter] = useState<'ALL' | 'PENDING' | 'QUOTES' | 'UNPAID' | 'ACTIVE' | 'DELIVERED' | 'CANCELLED'>('ALL');
   const [deliveryCode, setDeliveryCode] = useState('');
   const [deliveryCodeExpiry, setDeliveryCodeExpiry] = useState<string>('');
   const [deliveryCodeError, setDeliveryCodeError] = useState('');
@@ -108,26 +118,36 @@ export const Orders: React.FC<OrdersProps> = ({
     return deliveryCode || '••••••';
   }, [deliveryCode]);
 
-  const confirmedOrders = useMemo(() => {
-    return orders.filter(
-      (o) =>
-        isOrderTrackable(o) ||
-        ['DELIVERED', 'FAILED_DELIVERY', 'REFUNDED', 'CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'UNAVAILABLE', 'PHARMACY_UNAVAILABLE'].includes(o.status)
-    );
-  }, [orders]);
-
-  const filteredOrders = useMemo(() => {
-    return confirmedOrders.filter((o) => {
-      if (orderHistoryFilter === 'ACTIVE') {
-        return isOrderTrackable(o) && !['DELIVERED', 'FAILED_DELIVERY', 'CANCELLED', 'REFUNDED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'UNAVAILABLE', 'PHARMACY_UNAVAILABLE'].includes(o.status);
-      }
-      if (orderHistoryFilter === 'DELIVERED') return o.status === 'DELIVERED';
-      if (orderHistoryFilter === 'CANCELLED') {
-        return ['CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'UNAVAILABLE', 'PHARMACY_UNAVAILABLE', 'FAILED_DELIVERY', 'REFUNDED'].includes(o.status);
-      }
+  const uniqueOrders = useMemo(() => {
+    const seenIds = new Set<string>();
+    const seenPublicIds = new Set<string>();
+    return orders.filter((order) => {
+      if (seenIds.has(order.id) || (order.publicId && seenPublicIds.has(order.publicId))) return false;
+      seenIds.add(order.id);
+      if (order.publicId) seenPublicIds.add(order.publicId);
       return true;
     });
-  }, [confirmedOrders, orderHistoryFilter]);
+  }, [orders]);
+
+  const getOrderGroup = (order: Order): Exclude<typeof orderHistoryFilter, 'ALL'> => {
+    if (order.status === 'DELIVERED') return 'DELIVERED';
+    const displayStatus = formatRequiredStatus(
+      order.status,
+      order.paymentStatus,
+      order.decisions?.[0]?.decision,
+      order.statusHistory?.[0]?.note,
+      order.prescriptionVerificationStatus
+    );
+    if (['CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'UNAVAILABLE', 'PHARMACY_UNAVAILABLE', 'FAILED_DELIVERY', 'REFUNDED', 'REFUND_PENDING'].includes(order.status) ||
+        ['Cancelled', 'Rejected', 'Rejected by Pharmacy', 'Estimate Rejected', 'Expired', 'Delivery Failed'].includes(displayStatus)) return 'CANCELLED';
+    if (isAwaitingCustomerQuotationReview(order)) return 'QUOTES';
+    if (needsCustomerPayment(order)) return 'UNPAID';
+    if (isPaymentConfirmed(order)) return 'ACTIVE';
+    return 'PENDING';
+  };
+
+  const quotationReadyCount = uniqueOrders.filter((order) => getOrderGroup(order) === 'QUOTES').length;
+  const filteredOrders = uniqueOrders.filter((order) => orderHistoryFilter === 'ALL' || getOrderGroup(order) === orderHistoryFilter);
 
   if (activeNav === 'order-tracking' && !effectiveTrackingOrder) {
     return (
@@ -155,11 +175,8 @@ export const Orders: React.FC<OrdersProps> = ({
                 View Request Details
               </button>
             ) : null}
-            <button type="button" className="btn-outline" style={{ width: 'auto' }} onClick={() => onNavigate('requests')}>
-              Go to My Requests
-            </button>
             <button type="button" className="btn-outline" style={{ width: 'auto' }} onClick={() => onNavigate('orders')}>
-              My Confirmed Orders
+              My Orders
             </button>
           </div>
         </div>
@@ -654,28 +671,39 @@ export const Orders: React.FC<OrdersProps> = ({
     );
   }
 
-  // DEFAULT VIEW: ORDER HISTORY LIST
+  // DEFAULT VIEW: ALL MEDICINE REQUESTS AND ORDERS
   return (
     <div>
       <div className="page-header-row">
         <div>
-          <h1 className="page-heading">Order History</h1>
+          <h1 className="page-heading">My Orders</h1>
           <p className="page-subheading">
-            Confirmed orders, ongoing deliveries, and past completed transactions with full receipts.
+            Follow your medicine requests, quotations, payments, and deliveries in one place.
           </p>
         </div>
+        <button type="button" className="btn-primary requests-new-btn" onClick={() => onNavigate('upload-rx')}>
+          + New Request
+        </button>
       </div>
 
-      {/* Order History Filter Tabs */}
+      {/* Order Filter Tabs */}
       <div className="orders-filter-row">
-        {['ALL', 'ACTIVE', 'DELIVERED', 'CANCELLED'].map((flt) => (
+        {[
+          { key: 'ALL', label: 'All Orders' },
+          { key: 'PENDING', label: 'Pending' },
+          { key: 'QUOTES', label: `Quotes (${quotationReadyCount})` },
+          { key: 'UNPAID', label: 'Unpaid' },
+          { key: 'ACTIVE', label: 'Active' },
+          { key: 'DELIVERED', label: 'Delivered' },
+          { key: 'CANCELLED', label: 'Cancelled' },
+        ].map((flt) => (
           <button
-            key={flt}
+            key={flt.key}
             type="button"
-            className={`category-tab-btn ${orderHistoryFilter === flt ? 'active' : ''}`}
-            onClick={() => setOrderHistoryFilter(flt as any)}
+            className={`category-tab-btn ${orderHistoryFilter === flt.key ? 'active' : ''}`}
+            onClick={() => setOrderHistoryFilter(flt.key as typeof orderHistoryFilter)}
           >
-            {flt === 'ALL' ? 'All Orders' : flt.charAt(0) + flt.slice(1).toLowerCase()}
+            {flt.label}
           </button>
         ))}
       </div>
@@ -687,15 +715,15 @@ export const Orders: React.FC<OrdersProps> = ({
             <Package size={28} />
           </div>
           <h3 className="empty-state-title">
-            {confirmedOrders.length === 0 ? 'No Confirmed Orders Yet' : 'No Orders in this Status'}
+            {uniqueOrders.length === 0 ? 'No Orders Yet' : 'No Orders in this Status'}
           </h3>
           <p className="empty-state-desc">
-            {confirmedOrders.length === 0
-              ? 'Once ZIVIPLUS Admin sends your final quotation, you accept it, and payment is confirmed, your confirmed orders and live tracking will appear here.'
+            {uniqueOrders.length === 0
+              ? 'Upload your prescription to receive a quotation and begin your order.'
               : 'Try changing the filter tabs above or place a new request.'}
           </p>
           <button type="button" className="btn-primary" style={{ width: 'auto', margin: '0 auto' }} onClick={() => onNavigate('upload-rx')}>
-            Upload Prescription to Order
+            + New Request
           </button>
         </div>
       ) : (
@@ -762,20 +790,36 @@ export const Orders: React.FC<OrdersProps> = ({
                 ))}
               </div>
 
-              {/* Actions */}
+              {/* Actions for the current request or order stage */}
               <div className="order-card-actions" style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                {(isOrderTrackable(ord) || ord.status === 'DELIVERED') && (
+                {getOrderGroup(ord) === 'QUOTES' && (
                   <button
                     type="button"
                     className="btn-primary"
                     style={{ padding: '8px 18px', width: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                    onClick={() => onTrackOrder(ord)}
+                    onClick={() => onReviewEstimate(ord)}
                   >
-                    <Truck size={14} />
-                    <span>{ord.status === 'DELIVERED' ? 'Delivery Completed (Details)' : 'Track Order & Follow-ups'}</span>
+                    <span>View Quote</span>
                   </button>
                 )}
-                <div className="order-card-secondary-actions" style={{ display: 'inline-flex', gap: 8 }}>
+                {getOrderGroup(ord) === 'QUOTES' && (
+                  <>
+                    <button type="button" className="btn-primary" disabled={busy} style={{ padding: '8px 18px', width: 'auto' }} onClick={() => onDecideEstimate(ord.id, ord.estimates?.[0]?.id || 'approved-quote', 'APPROVED')}>Accept</button>
+                    <button type="button" className="btn-danger-outline" disabled={busy} onClick={() => onDecideEstimate(ord.id, ord.estimates?.[0]?.id || 'approved-quote', 'CANCELLED')}>Reject</button>
+                  </>
+                )}
+                {getOrderGroup(ord) === 'UNPAID' && (
+                  <button type="button" className="btn-primary" style={{ padding: '8px 18px', width: 'auto' }} onClick={() => onProceedToPayment(ord)}>Pay Now</button>
+                )}
+                {getOrderGroup(ord) === 'ACTIVE' && isOrderTrackable(ord) && (
+                  <button type="button" className="btn-primary" style={{ padding: '8px 18px', width: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => onTrackOrder(ord)}>
+                    <Truck size={14} /> Track Order
+                  </button>
+                )}
+                {['PENDING', 'UNPAID', 'ACTIVE', 'CANCELLED'].includes(getOrderGroup(ord)) && (
+                  <button type="button" className="btn-outline" style={{ padding: '8px 16px', fontSize: 13 }} onClick={() => onNavigate('request-detail', ord.publicId)}>View Details</button>
+                )}
+                {(getOrderGroup(ord) === 'ACTIVE' || getOrderGroup(ord) === 'DELIVERED') && Boolean(ord.estimates?.[0]) && isPaymentConfirmed(ord) && (
                   <button
                     type="button"
                     className="btn-outline"
@@ -785,6 +829,8 @@ export const Orders: React.FC<OrdersProps> = ({
                     <Receipt size={14} />
                     <span>View Receipt</span>
                   </button>
+                )}
+                {getOrderGroup(ord) === 'DELIVERED' && (
                   <button
                     type="button"
                     className="btn-outline"
@@ -794,7 +840,10 @@ export const Orders: React.FC<OrdersProps> = ({
                     <RotateCcw size={14} />
                     <span>Reorder</span>
                   </button>
-                </div>
+                )}
+                {getOrderGroup(ord) === 'PENDING' && (
+                  <button type="button" className="btn-danger-outline" disabled={busy} onClick={() => onCancelRequest(ord.id)}>Cancel</button>
+                )}
               </div>
             </div>
             </AnimatedContent>

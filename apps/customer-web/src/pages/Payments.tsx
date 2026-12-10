@@ -8,16 +8,21 @@ import AnimatedContent from '../components/AnimatedContent';
 
 export interface PaymentsProps {
   orders: Order[];
+  selectedOrderId?: string;
   onReorder: (order: Order) => void;
   onNavigate: (nav: NavItem) => void;
 }
 
 export const Payments: React.FC<PaymentsProps> = ({
   orders,
+  selectedOrderId,
   onReorder,
   onNavigate,
 }) => {
-  const paidOrders = orders.filter((o) => Boolean(o.estimates?.[0]) && isPaymentConfirmed(o));
+  const paidOrders = orders.filter((o) =>
+    Boolean(o.estimates?.[0]) && isPaymentConfirmed(o) &&
+    (!selectedOrderId || o.id === selectedOrderId || o.publicId === selectedOrderId)
+  );
 
   return (
     <div>
@@ -28,6 +33,11 @@ export const Payments: React.FC<PaymentsProps> = ({
             Official tax invoices, digital pharmacy receipts, and completed payment records.
           </p>
         </div>
+        {selectedOrderId && (
+          <button type="button" className="btn-outline" onClick={() => onNavigate('payments')}>
+            View All Receipts
+          </button>
+        )}
       </div>
 
       {paidOrders.length === 0 ? (

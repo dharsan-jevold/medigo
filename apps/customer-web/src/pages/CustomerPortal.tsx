@@ -38,7 +38,6 @@ import {
   House,
   Building2,
   FileUp,
-  ClipboardList,
   Package,
   MapPin,
   Bell,
@@ -67,7 +66,6 @@ import {
   Moon,
   NavHomeIcon,
   NavShopIcon,
-  NavRequestsIcon,
   NavOrdersIcon,
   NavPaymentsIcon,
   NavSupportIcon,
@@ -140,7 +138,6 @@ function getPrimaryNavKey(nav: NavItem): NavItem | null {
     case 'request-review':
     case 'prescription-success':
     case 'checkout':
-      return 'requests';
     case 'orders':
     case 'order-tracking':
       return 'orders';
@@ -339,19 +336,65 @@ export default function CustomerPortal() {
     }
   }, [activeNav]);
 
-  const handleContentScroll = (e: React.UIEvent<HTMLElement>) => {
-    const currentScrollTop = e.currentTarget.scrollTop;
+  const navRafRef = useRef<number | null>(null);
+
+  const updateFloatingNavOnScroll = useCallback((rawScrollTop: number) => {
+    const currentScrollTop = Math.max(0, rawScrollTop);
+    const nextScrolled = currentScrollTop > 12;
+    setIsScrolled((prev) => (prev === nextScrolled ? prev : nextScrolled));
+
+    if (currentScrollTop <= 16) {
+      lastScrollTopRef.current = currentScrollTop;
+      setTopbarHidden((prev) => (prev ? false : prev));
+      return;
+    }
+
     const diff = currentScrollTop - lastScrollTopRef.current;
-    setIsScrolled(currentScrollTop > 12);
-    if (currentScrollTop <= 15) {
-      setTopbarHidden(false);
-    } else if (diff > 8 && currentScrollTop > 60) {
-      setTopbarHidden(true);
-    } else if (diff < -8) {
-      setTopbarHidden(false);
+    if (Math.abs(diff) < 12) {
+      return;
+    }
+
+    if (diff > 0 && currentScrollTop > 72) {
+      setTopbarHidden((prev) => (prev ? prev : true));
+    } else if (diff < 0) {
+      setTopbarHidden((prev) => (prev ? false : prev));
     }
     lastScrollTopRef.current = currentScrollTop;
+  }, []);
+
+  const handleContentScroll = (e: React.UIEvent<HTMLElement>) => {
+    const scrollTop = e.currentTarget.scrollTop;
+    if (navRafRef.current !== null) return;
+    navRafRef.current = window.requestAnimationFrame(() => {
+      navRafRef.current = null;
+      const liveScrollTop = mainViewportRef.current?.scrollTop ?? scrollTop;
+      updateFloatingNavOnScroll(liveScrollTop);
+    });
   };
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !token) return;
+    let ticking = false;
+    const onWindowScroll = () => {
+      if (ticking) return;
+      ticking = true;
+      window.requestAnimationFrame(() => {
+        ticking = false;
+        const viewportScroll = mainViewportRef.current?.scrollTop ?? 0;
+        if (viewportScroll <= 0) {
+          updateFloatingNavOnScroll(window.scrollY || window.pageYOffset || 0);
+        }
+      });
+    };
+    window.addEventListener('scroll', onWindowScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onWindowScroll);
+      if (navRafRef.current !== null) {
+        window.cancelAnimationFrame(navRafRef.current);
+        navRafRef.current = null;
+      }
+    };
+  }, [token, updateFloatingNavOnScroll]);
 
   // Track navigation history stack so Back can accurately return to the previous page
   const navHistoryRef = useRef<Array<{ nav: NavItem; param?: string }>>([]);
@@ -363,7 +406,8 @@ export default function CustomerPortal() {
     const param = typeof paramOrReplace === 'string' ? paramOrReplace : undefined;
     const replace = typeof paramOrReplace === 'boolean' ? paramOrReplace : !!maybeReplace;
     const prev = routeStateRef.current;
-    const nextNav = typeof navOrUpdater === 'function' ? navOrUpdater(prev.nav) : navOrUpdater;
+    const requestedNav = typeof navOrUpdater === 'function' ? navOrUpdater(prev.nav) : navOrUpdater;
+    const nextNav = requestedNav === 'requests' ? 'orders' : requestedNav;
 
     if (!replace && prev.nav !== nextNav) {
       navHistoryRef.current.push({ nav: prev.nav, param: prev.param });
@@ -465,7 +509,7 @@ export default function CustomerPortal() {
       medicines: 'Search Medicines',
       'upload-rx': 'Upload Prescription',
       'prescription-success': 'Prescription Submitted Successfully',
-      requests: 'My Requests',
+      requests: 'My Orders',
       'request-detail': 'Request Details',
       orders: 'My Orders',
       addresses: 'Addresses',
@@ -1079,7 +1123,7 @@ export default function CustomerPortal() {
     if (notif.targetNav && notif.targetNav !== 'order-tracking') {
       setActiveNav(notif.targetNav);
     } else {
-      setActiveNav('requests');
+      setActiveNav('orders');
     }
   }, [orders, token, setActiveNav]);
 
@@ -1905,7 +1949,7 @@ export default function CustomerPortal() {
         setActiveCheckoutOrder(null);
         setActiveEstimateOrder(null);
         setGlobalNotice('Quotation rejected. The request has been closed.');
-        setActiveNav('requests');
+        setActiveNav('orders');
       }
       if (token) {
         void refreshLiveState();
@@ -3406,20 +3450,12 @@ export default function CustomerPortal() {
       active: activePrimaryKey === 'dashboard',
     },
     {
-      key: 'requests',
-      label: 'Requests',
-      fullLabel: 'My Requests',
-      className: 'nav-requests',
-      icon: <NavRequestsIcon size={18} />,
-      badge: pendingActionCount > 0 ? pendingActionCount : undefined,
-      active: activePrimaryKey === 'requests',
-    },
-    {
       key: 'orders',
       label: 'Orders',
       fullLabel: 'My Orders',
       className: 'nav-orders',
       icon: <NavOrdersIcon size={18} />,
+      badge: pendingActionCount > 0 ? pendingActionCount : undefined,
       active: activePrimaryKey === 'orders',
     },
     {
@@ -3458,7 +3494,7 @@ export default function CustomerPortal() {
         onScroll={handleContentScroll}
       >
         {/* Sticky Floating Rounded Pill Horizontal Navbar */}
-        <div className={`medigo-floating-nav-wrap${isScrolled ? ' is-scrolled' : ''}`}>
+        <div className={`medigo-floating-nav-wrap${isScrolled ? ' is-scrolled' : ''}${topbarHidden ? ' is-hidden' : ''}`}>
           <header
             ref={floatingNavRef}
             className={`medigo-floating-nav${navbarEntering ? ' floating-nav--entering' : ''}`}
@@ -3868,8 +3904,8 @@ export default function CustomerPortal() {
             />
           )}
 
-          {/* VIEWS: REQUESTS, REQUEST-DETAIL, ESTIMATE-REVIEW */}
-          {(activeNav === 'requests' || activeNav === 'request-detail' || activeNav === 'estimate-review') && (
+          {/* Existing detail and quotation workflows for My Orders. */}
+          {(activeNav === 'request-detail' || activeNav === 'estimate-review') && (
             <Requests
               orders={orders}
               isAuthenticated={Boolean(token)}
@@ -3885,7 +3921,7 @@ export default function CustomerPortal() {
               checkoutNotes={checkoutNotes}
               busy={busy}
               onNavigate={setActiveNav}
-              onBack={() => handleBack("dashboard")}
+              onBack={() => setActiveNav('orders')}
               onOpenAddressManager={() => setAddressManagerModal(true)}
               onUpdateCartQuantity={updateCartQuantity}
               onSubmitMedicineRequest={submitMedicineRequest}
@@ -3942,8 +3978,16 @@ export default function CustomerPortal() {
                 setActiveNav('order-tracking', ord.publicId);
               }}
               onViewReceipt={(ord) => {
-                setActiveNav('payments');
+                setActiveNav('payments', ord.publicId);
               }}
+              onReviewEstimate={(ord) => {
+                setActiveEstimateOrder(ord);
+                setActiveNav('estimate-review', ord.publicId);
+              }}
+              onDecideEstimate={decideEstimate}
+              onProceedToPayment={handleProceedToPayment}
+              onCancelRequest={handleCancelRequest}
+              busy={busy}
               onReorder={handleReorder}
               onRequestDeliveryCode={(orderId) => request<{ code: string; expiresAt: string }>(`/customer/orders/${orderId}/delivery-code`, token, { method: 'POST', body: '{}' })}
               onRequestTrackingRoute={(orderId) => request<TrackingRoute>(`/orders/${orderId}/tracking-route`, token)}
@@ -3969,6 +4013,7 @@ export default function CustomerPortal() {
           {activeNav === 'payments' && (
             <Payments
               orders={orders}
+              selectedOrderId={routeState.param}
               onReorder={handleReorder}
               onNavigate={setActiveNav}
             />
@@ -4378,20 +4423,12 @@ export default function CustomerPortal() {
         </button>
         <button
           type="button"
-          className={`bottom-nav-item ${activeNav === 'requests' || activeNav === 'estimate-review' ? 'active' : ''}`}
-          onClick={() => setActiveNav('requests')}
-        >
-          <ClipboardList size={20} />
-          <span>Requests</span>
-          {pendingActionCount > 0 && <span className="bottom-nav-dot" />}
-        </button>
-        <button
-          type="button"
-          className={`bottom-nav-item ${activeNav === 'orders' || activeNav === 'order-tracking' ? 'active' : ''}`}
+          className={`bottom-nav-item ${activePrimaryKey === 'orders' ? 'active' : ''}`}
           onClick={() => setActiveNav('orders')}
         >
           <Package size={20} />
           <span>Orders</span>
+          {pendingActionCount > 0 && <span className="bottom-nav-dot" />}
         </button>
         <button
           type="button"
