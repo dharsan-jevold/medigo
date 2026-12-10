@@ -10,6 +10,32 @@ import {
 import { PostalCodeNearbyService, type PostalCodeLocation } from './postal-code-nearby.service';
 import { createHash } from 'crypto';
 import * as bcrypt from 'bcrypt';
+import { OnboardingDataService } from './onboarding-data.service';
+
+describe('admin document numbers',()=>{
+ const current=new OnboardingDataService(Buffer.alloc(32,1).toString('base64'));
+ const previous=new OnboardingDataService(Buffer.alloc(32,2).toString('base64'));
+ const unreadable=previous.encrypt('old-value');
+ it('keeps both admin lists readable when individual fields cannot be authenticated',async()=>{
+  const good=current.encrypt('readable');
+  const db:any={
+   pharmacy:{findMany:async()=>[{panNumberEncrypted:unreadable},{panNumberEncrypted:good}]},
+   deliveryPartner:{findMany:async()=>[{identityDocumentRefEncrypted:good,panNumberEncrypted:null,drivingLicenseRefEncrypted:unreadable}]}
+  };
+  const controller=new AppController(db,{} as any,{} as any,{} as any,current,{} as any);
+  expect(await controller.pharmacies()).toEqual([{panNumber:null},{panNumber:'readable'}]);
+  expect(await controller.partners()).toEqual([{
+   identityDocumentRef:'readable',panNumber:'',drivingLicenseRef:null,
+   hasIdentityDocumentUpload:false,hasPanDocumentUpload:false,hasDrivingLicenseUpload:false
+  }]);
+ });
+ it('requires manual verification when replacing an unreadable licence',async()=>{
+  const db:any={deliveryPartner:{findUnique:async()=>({drivingLicenseRefEncrypted:unreadable})}};
+  const controller=new AppController(db,{} as any,{} as any,{} as any,current,{} as any);
+  await expect(controller.updatePartner('partner',{drivingLicenseRef:'TN0120110123456'},{}))
+   .rejects.toThrow('manually checked');
+ });
+});
 describe('admin audit filters',()=>{
  it('searches audit fields and paginates within an inclusive date range',async()=>{
   const db:any={auditLog:{

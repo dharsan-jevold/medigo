@@ -846,13 +846,21 @@ export class AppController {
   throw new ServiceUnavailableException('The road route and arrival estimate are temporarily unavailable.');
  }
  }
+ private readAdminDocumentNumber(value:string|null):string|null{
+  try{
+   return this.onboardingData.decrypt(value);
+  }catch{
+   this.logger.warn('An encrypted document number is unreadable. Check ONBOARDING_DATA_KEY against the key used to save it.');
+   return null;
+  }
+ }
  private pharmacyForAdmin<T extends {panNumberEncrypted:string|null}>(pharmacy:T){
   const {panNumberEncrypted,...record}=pharmacy;
-  return {...record,panNumber:this.onboardingData.decrypt(panNumberEncrypted)};
+  return {...record,panNumber:this.readAdminDocumentNumber(panNumberEncrypted)};
  }
  private deliveryPartnerForAdmin<T extends {identityDocumentRefEncrypted:string|null;panNumberEncrypted:string|null;drivingLicenseRefEncrypted:string|null;identityDocumentFileKey?:string|null;panDocumentFileKey?:string|null;drivingLicenseFileKey?:string|null}>(partner:T){
   const {identityDocumentRefEncrypted,panNumberEncrypted,drivingLicenseRefEncrypted,identityDocumentFileKey,panDocumentFileKey,drivingLicenseFileKey,...record}=partner;
-  return {...record,identityDocumentRef:this.onboardingData.decrypt(identityDocumentRefEncrypted),panNumber:this.onboardingData.decrypt(panNumberEncrypted),drivingLicenseRef:this.onboardingData.decrypt(drivingLicenseRefEncrypted),hasIdentityDocumentUpload:Boolean(identityDocumentFileKey),hasPanDocumentUpload:Boolean(panDocumentFileKey),hasDrivingLicenseUpload:Boolean(drivingLicenseFileKey)};
+  return {...record,identityDocumentRef:this.readAdminDocumentNumber(identityDocumentRefEncrypted),panNumber:this.readAdminDocumentNumber(panNumberEncrypted),drivingLicenseRef:this.readAdminDocumentNumber(drivingLicenseRefEncrypted),hasIdentityDocumentUpload:Boolean(identityDocumentFileKey),hasPanDocumentUpload:Boolean(panDocumentFileKey),hasDrivingLicenseUpload:Boolean(drivingLicenseFileKey)};
  }
  private async issueSessionToken(claims:{sub:string;[key:string]:unknown},req:any,rememberMe=false,db:PrismaService|Prisma.TransactionClient=this.db){
   const sessionId=randomBytes(32).toString('hex');
@@ -5685,7 +5693,8 @@ export class AppController {
   if(!partner)throw new NotFoundException('Delivery partner not found');
   if(dto.identityDocumentRef!==undefined||dto.identityDocumentType!==undefined){
    const type=dto.identityDocumentType||partner.identityDocumentType||'';
-   const reference=dto.identityDocumentRef??this.onboardingData.decrypt(partner.identityDocumentRefEncrypted);
+   const reference=dto.identityDocumentRef??this.readAdminDocumentNumber(partner.identityDocumentRefEncrypted);
+   if(reference===null)throw new BadRequestException('Re-enter the identity-document number to update its type.');
    if(!validIdentityDocumentNumber(type,reference))throw new BadRequestException('Enter an identity-document number in the correct format for the selected document type.');
   }
   if(dto.drivingLicenseRef!==undefined&&!validDrivingLicenseNumber(dto.drivingLicenseRef))throw new BadRequestException('Enter a driving-licence number with a valid state code, RTO code, and licence number.');
@@ -5697,8 +5706,7 @@ export class AppController {
   }
   if(!((dto.drivingLicenseRef||partner.drivingLicenseRefEncrypted)))throw new BadRequestException('A driving licence is required for delivery.');
   const submittedLicense=dto.drivingLicenseRef?.toUpperCase();
-  const existingLicense=partner.drivingLicenseRefEncrypted?this.onboardingData.decrypt(partner.drivingLicenseRefEncrypted):'';
-  const licenseChanged=submittedLicense!==undefined&&submittedLicense!==existingLicense;
+  const licenseChanged=submittedLicense!==undefined&&submittedLicense!==this.readAdminDocumentNumber(partner.drivingLicenseRefEncrypted);
   if(licenseChanged&&!dto.drivingLicenseVerified)throw new BadRequestException('Confirm that the updated driving licence has been manually checked before saving.');
   return this.db.$transaction(async tx=>{
    const current=await tx.deliveryPartner.findUnique({where:{id},select:{contactEmail:true}});
