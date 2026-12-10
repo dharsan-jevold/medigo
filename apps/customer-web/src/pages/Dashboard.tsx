@@ -71,7 +71,7 @@ export interface DashboardProps {
   pharmacies?: Pharmacy[];
   selectedPharmacy?: Pharmacy;
   selectedAddress?: Address | null;
-  onNavigate: (nav: NavItem) => void;
+  onNavigate: (nav: NavItem, param?: string) => void;
   onSelectCategory?: (category: string) => void;
   onOpenAddressManager: () => void;
   onReviewEstimate: (order: Order) => void;
@@ -613,7 +613,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 <button
                   type="button"
                   className="dashboard-how-step-card themed-card"
-                  onClick={() => onNavigate('requests')}
+                  onClick={() => onNavigate('orders')}
                 >
                   <span className="dashboard-how-step-icon" aria-hidden="true">
                     <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
@@ -753,7 +753,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                             <button
                               type="button"
                               className="btn-outline dashboard-order-action-btn"
-                              onClick={() => onNavigate('requests')}
+                              onClick={() => onNavigate('request-detail', ord.publicId)}
                             >
                               View
                             </button>

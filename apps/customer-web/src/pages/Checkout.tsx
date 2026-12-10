@@ -101,8 +101,8 @@ export const Checkout: React.FC<CheckoutProps> = ({
             <button type="button" className="btn-primary" onClick={() => onNavigate('upload-rx')}>
               Upload Valid Prescription
             </button>
-            <button type="button" className="btn-outline" onClick={() => onNavigate('requests')}>
-              View Requests
+            <button type="button" className="btn-outline" onClick={() => onNavigate('orders')}>
+              View My Orders
             </button>
           </div>
         </div>
@@ -131,7 +131,7 @@ export const Checkout: React.FC<CheckoutProps> = ({
             Your prescription is marked as "Verification Required". Payment cannot proceed until authorized pharmacy personnel establish the validity of the document and issue an approved estimate.
           </p>
           <div style={{ display: 'flex', justifyContent: 'center', gap: 14 }}>
-            <button type="button" className="btn-primary" onClick={() => onNavigate('requests')}>
+            <button type="button" className="btn-primary" onClick={() => onNavigate('orders')}>
               Check Request Status
             </button>
           </div>
@@ -178,9 +178,9 @@ export const Checkout: React.FC<CheckoutProps> = ({
               type="button"
               className="btn-outline"
               style={{ width: 'auto', padding: '11px 24px' }}
-              onClick={() => onNavigate('requests')}
+              onClick={() => onNavigate('orders')}
             >
-              Back to My Requests
+              Back to My Orders
             </button>
           </div>
         </div>
@@ -271,9 +271,9 @@ export const Checkout: React.FC<CheckoutProps> = ({
               type="button"
               className={medicineCart.length > 0 ? 'btn-outline' : 'btn-primary'}
               style={{ width: 'auto', padding: '11px 24px' }}
-              onClick={() => onNavigate('requests')}
+              onClick={() => onNavigate('orders')}
             >
-              View My Requests
+              View My Orders
             </button>
             <button
               type="button"
@@ -326,7 +326,7 @@ export const Checkout: React.FC<CheckoutProps> = ({
   return (
     <div style={{ width: '100%', margin: 0 }}>
       <div style={{ marginBottom: 12, fontSize: 13, color: 'var(--color-text-muted)' }}>
-        <span style={{ cursor: 'pointer', color: 'var(--color-primary)' }} onClick={() => onNavigate('requests')}>My Requests</span> / <span>{order.publicId}</span> / <strong>Payment</strong>
+        <span style={{ cursor: 'pointer', color: 'var(--color-primary)' }} onClick={() => onNavigate('orders')}>My Orders</span> / <span>{order.publicId}</span> / <strong>Payment</strong>
       </div>
 
       <div className="page-header-row">
@@ -545,9 +545,9 @@ export const Checkout: React.FC<CheckoutProps> = ({
               type="button"
               className="btn-outline"
               style={{ width: '100%', marginTop: 10, padding: '9px 16px', fontSize: 13 }}
-              onClick={() => onNavigate('requests')}
+              onClick={() => onNavigate('orders')}
             >
-              Back to Requests
+              Back to Orders
             </button>
           </div>
         </div>
