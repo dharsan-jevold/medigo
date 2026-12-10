@@ -1,7 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import type { Pharmacy, Address, NavItem } from '../types';
-import pharmacyShopIcon from '../assets/pharmacy-shop.png';
-import deliveryTruckExact from '../assets/delivery-truck-exact.png';
 import {
   Building2,
   MapPin,
@@ -14,6 +12,7 @@ import {
   ArrowRight,
   Phone,
 } from '../components/Icons';
+import AnimatedContent from '../components/AnimatedContent';
 
 export interface PharmaciesProps {
   pharmacies: Pharmacy[];
@@ -79,22 +78,6 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
 
     return (
       <div style={{ width: '100%', margin: 0 }}>
-        {/* Navigation Breadcrumb */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20, flexWrap: 'wrap', gap: 10 }}>
-          <div style={{ fontSize: 13.5, color: 'var(--color-text-muted)' }}>
-            <span
-              style={{ cursor: 'pointer', color: 'var(--color-primary)', fontWeight: 600 }}
-              onClick={() => { if (onBack) onBack(); else onNavigate('pharmacies'); }}
-            >
-              ← All Pharmacies
-            </span>{' '}
-            / <strong>{detailPharm.name}</strong>
-          </div>
-          <span className="status-badge status-CONFIRMED" style={{ fontSize: 12, padding: '4px 12px' }}>
-            ● Verified Partner Pharmacy
-          </span>
-        </div>
-
         {/* Pharmacy Details Hero Banner */}
         <div
           style={{
@@ -182,7 +165,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
                 Delivery Speed
               </div>
               <div style={{ fontSize: 15, fontWeight: 700, color: isExpress ? 'var(--color-success-text)' : 'var(--color-text-primary)', display: 'flex', alignItems: 'center', gap: 6 }}>
-                <img src={deliveryTruckExact} alt="Delivery Truck" style={{ width: 18, height: 11, objectFit: 'contain' }} />
+                <Truck size={16} color={isExpress ? 'var(--color-success-text)' : 'var(--color-primary)'} />
                 <span>{isExpress ? 'Express 30-min Delivery' : 'Standard 45–60 min Delivery'}</span>
               </div>
             </div>
@@ -205,7 +188,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
             About {detailPharm.name}
           </h3>
           <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
-            {detailPharm.name} is a verified licensed dispensing partner in our network. All prescriptions submitted to MediGo are reviewed by MediGo Admin, who assigns fulfillment to the nearest qualified pharmacy partner.
+            {detailPharm.name} is a verified licensed dispensing partner in our network. All prescriptions submitted to ZIVIPLUS are reviewed by ZIVIPLUS Admin, who assigns fulfillment to the nearest qualified pharmacy partner.
           </p>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
             <button
@@ -223,7 +206,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
               onClick={() => onNavigate('upload-rx')}
             >
               <FileUp size={16} />
-              <span>Upload Prescription to MediGo</span>
+              <span>Upload Prescription to ZIVIPLUS</span>
             </button>
           </div>
         </div>
@@ -238,7 +221,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
         <div>
           <h1 className="page-heading">Our Partner Medical Shops</h1>
           <p className="page-subheading">
-            Verified licensed partner pharmacies in our dispensing network. Prescriptions are submitted directly to MediGo Admin for compliance review and assigned fulfillment.
+            Verified licensed partner pharmacies in our dispensing network. Prescriptions are submitted directly to ZIVIPLUS Admin for compliance review and assigned fulfillment.
           </p>
         </div>
       </div>
@@ -296,12 +279,12 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
         <input
           type="search"
           className="form-input"
-          style={{ flex: 1, minWidth: 260 }}
+          style={{ flex: 1, minWidth: 'min(100%, 240px)' }}
           placeholder="Search pharmacy by name or locality…"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
         />
-        <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
+        <div className="pharmacies-area-tabs" style={{ paddingBottom: 2 }}>
           {uniqueAreas.map((area) => (
             <button
               key={area}
@@ -316,22 +299,30 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
       </div>
 
       {/* Pharmacy Cards Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 18 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))', gap: 18 }}>
         {filteredPharmacies.map((pharm) => {
           const isSelected = selectedPharmacyId === pharm.id;
           const isExpress = selectedAddress && selectedAddress.area.toLowerCase() === pharm.area.toLowerCase();
 
           return (
-            <div key={pharm.id} className="pharmacy-card-modern">
+            <AnimatedContent
+              key={`${areaFilter}-${pharm.id}`}
+              className="pharmacy-card-modern"
+              distance={18}
+              duration={0.46}
+              ease="power2.out"
+              threshold={0.02}
+              trigger="scroll"
+              once
+            >
               <div>
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14, marginBottom: 14 }}>
                   <div
                     style={{
-                      width: 36,
-                      height: 36,
-                      borderRadius: 10,
-                      backgroundColor: '#E8F5EE',
-                      border: '1px solid #D1FAE5',
+                      width: 48,
+                      height: 48,
+                      borderRadius: 12,
+                      backgroundColor: 'var(--color-primary-light)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -343,7 +334,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
                     {pharm.logoUrl ? (
                       <img src={pharm.logoUrl} alt={pharm.name} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
                     ) : (
-                      <img src={pharmacyShopIcon} alt={pharm.name} style={{ width: 20, height: 20, objectFit: 'contain' }} />
+                      <Building2 size={24} />
                     )}
                   </div>
                   <div>
@@ -404,7 +395,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
                       gap: 6,
                     }}
                   >
-                    <img src={deliveryTruckExact} alt="Delivery Truck" style={{ width: 16, height: 10, objectFit: 'contain' }} />
+                    <Truck size={13} color={isExpress ? 'var(--color-success-text)' : 'var(--color-text-secondary)'} />
                     <span>{isExpress ? 'Express 30-min Delivery Area' : 'Standard 45–60 min Delivery'}</span>
                   </div>
                 </div>
@@ -425,14 +416,16 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
                   View Partner Details
                 </button>
               </div>
-            </div>
+            </AnimatedContent>
           );
         })}
       </div>
       {!filteredPharmacies.length && (
-        <p className="muted">
-          No active pharmacies are listed for {areaFilter === 'All' ? 'this location' : areaFilter}. Choose another area or update your delivery address.
-        </p>
+        <div className="empty-state-card" role="status">
+          <h3 className="empty-state-title">{searchQuery.trim() ? "No matching pharmacies" : "No active pharmacies in this area"}</h3>
+          <p className="empty-state-desc">{searchQuery.trim() ? <>No pharmacies match “{searchQuery.trim()}”. Try another keyword.</> : "Choose another area or update your delivery address."}</p>
+          {searchQuery.trim() && <button type="button" className="btn btn-secondary" onClick={() => setSearchQuery("")}>Clear search</button>}
+        </div>
       )}
     </div>
   );

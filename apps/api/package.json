@@ -10,6 +10,7 @@
         "start:worker": "node dist/src/worker.js",
         "test": "jest --runInBand",
         "prisma:generate": "prisma generate",
+        "data:build-india-pincodes": "node scripts/build-india-pincode-centroids.mjs",
         "prisma:cleanup:delivery-demo": "ts-node prisma/cleanup-delivery-demo.ts",
         "preprisma:migrate": "node ../../scripts/ensure-db.mjs",
         "prisma:migrate": "prisma migrate dev",

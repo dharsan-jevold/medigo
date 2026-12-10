@@ -1,12 +1,17 @@
 {
   "expo": {
-    "name": "MediGo Delivery",
+    "name": "ZIVIPLUS Delivery",
     "slug": "medigo-delivery",
     "version": "0.1.0",
+    "icon": "./assets/medigo-mascot-transparent.png",
     "orientation": "portrait",
     "scheme": "medigo-delivery",
     "android": {
       "package": "com.medigo.delivery",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/medigo-mascot-transparent.png",
+        "backgroundColor": "#E8F5ED"
+      },
       "permissions": [
         "android.permission.POST_NOTIFICATIONS"
       ],
@@ -16,8 +21,8 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "MediGo uses location only while you are completing an assigned delivery.",
-          "locationAlwaysAndWhenInUsePermission": "MediGo shares your location with authorized dispatchers only during an active delivery.",
+          "locationWhenInUsePermission": "ZIVIPLUS uses location only while you are completing an assigned delivery.",
+          "locationAlwaysAndWhenInUsePermission": "ZIVIPLUS shares your location with authorized dispatchers only during an active delivery.",
           "isAndroidBackgroundLocationEnabled": true,
           "isAndroidForegroundServiceEnabled": true
         }

@@ -102,13 +102,13 @@ export default function AdminSignInPage({
 
   return (
     <main className="admin-auth-page">
-      <section className="admin-branding-panel" aria-label="About MediGo">
-        <div className="admin-brand-header" aria-label="MediGo">
+      <section className="admin-branding-panel" aria-label="About ZIVIPLUS">
+        <div className="admin-brand-header" aria-label="ZIVIPLUS">
           <div className="admin-brand-icon-wrap">
             <img src={medigoLogo} alt="" className="admin-brand-mascot" />
           </div>
           <div className="admin-brand-text">
-            <span className="admin-brand-title">MediGo</span>
+            <span className="admin-brand-title">ZIVIPLUS</span>
             <span className="admin-brand-subtitle">CARE, DELIVERED</span>
           </div>
         </div>
@@ -123,7 +123,7 @@ export default function AdminSignInPage({
             everyone.
           </h1>
           <p className="admin-hero-description">
-            From trusted pharmacies to your doorstep, MediGo brings every
+            From trusted pharmacies to your doorstep, ZIVIPLUS brings every
             step of care together.
           </p>
         </div>
@@ -156,7 +156,7 @@ export default function AdminSignInPage({
 
       <section className="admin-form-panel" aria-label="Sign in">
         <div className="admin-login-card">
-          <p className="admin-card-brand-sub">MEDIGO PORTAL</p>
+          <p className="admin-card-brand-sub">ZIVIPLUS PORTAL</p>
           <h2 className="admin-card-heading">Welcome back</h2>
           <p className="admin-card-subtitle">{resetOpen ? 'Recover access to your admin account.' : 'Sign in to continue to your account.'}</p>
 

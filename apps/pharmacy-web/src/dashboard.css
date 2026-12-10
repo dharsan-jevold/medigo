@@ -6478,6 +6478,19 @@ tbody tr:hover { background: #f8fafc; }
   margin-bottom: 8px;
 }
 
+.pharmacy-demand-list {
+  max-height: 260px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+  scrollbar-width: thin;
+}
+
+.pharmacy-demand-list .pharmacy-demand-row:last-child {
+  margin-bottom: 0;
+}
+
 .pharmacy-demand-row-left {
   display: flex;
   align-items: center;
@@ -6683,6 +6696,260 @@ button.pharmacy-status-pill-box:hover {
 .pharmacy-status-badge-pct.amber {
   background: #FEF3C7;
   color: #D97706;
+}
+
+/* Compact, fluid layout for the pharmacy dashboard */
+.pharmacy-main-content > .pharmacy-dashboard {
+  max-width: 1600px;
+  padding: 14px 24px 24px;
+  gap: 12px;
+}
+
+.pharmacy-dashboard .pharmacy-page-header {
+  align-items: center;
+}
+
+.pharmacy-dashboard .pharmacy-page-header h1 {
+  font-size: 24px;
+}
+
+.pharmacy-dashboard .pharmacy-queue-cards-grid,
+.pharmacy-dashboard .pharmacy-kpi-grid-4,
+.pharmacy-dashboard .pharmacy-status-pills-grid {
+  gap: 10px;
+}
+
+.pharmacy-dashboard .pharmacy-queue-card,
+.pharmacy-dashboard .pharmacy-kpi-card-v2 {
+  padding: 12px 16px;
+}
+
+.pharmacy-dashboard .pharmacy-queue-card strong {
+  margin-top: 8px;
+}
+
+.pharmacy-dashboard .pharmacy-kpi-header-v2 {
+  margin-bottom: 6px;
+}
+
+.pharmacy-dashboard .pharmacy-kpi-value {
+  font-size: 28px;
+  margin-bottom: 8px;
+}
+
+.pharmacy-dashboard .pharmacy-middle-grid {
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.35fr);
+  gap: 12px;
+}
+
+.pharmacy-dashboard .pharmacy-card-v2,
+.pharmacy-dashboard .pharmacy-status-bottom-card {
+  min-width: 0;
+  padding: 14px 16px;
+}
+
+.pharmacy-dashboard .pharmacy-card-header-v2,
+.pharmacy-dashboard .pharmacy-status-bottom-header {
+  margin-bottom: 10px;
+}
+
+.pharmacy-dashboard .pharmacy-demand-row {
+  padding: 6px 9px;
+  margin-bottom: 5px;
+}
+
+.pharmacy-dashboard .pharmacy-chart-container-v2 {
+  height: 240px;
+  min-height: 220px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pharmacy-dashboard .pharmacy-status-pills-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.pharmacy-dashboard .pharmacy-status-pill-box {
+  min-width: 0;
+  padding: 10px 12px;
+}
+
+@media (max-width: 1100px) {
+  .pharmacy-main-content > .pharmacy-dashboard {
+    padding-right: 18px;
+    padding-left: 18px;
+  }
+
+  .pharmacy-dashboard .pharmacy-kpi-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .pharmacy-main-content > .pharmacy-dashboard {
+    padding: 12px 14px 20px;
+    gap: 10px;
+  }
+
+  .pharmacy-dashboard .pharmacy-page-header {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .pharmacy-dashboard .pharmacy-preset-group {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .pharmacy-dashboard .pharmacy-preset-btn {
+    min-width: 0;
+    padding: 7px 3px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .pharmacy-dashboard .pharmacy-queue-cards-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pharmacy-dashboard .pharmacy-middle-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pharmacy-dashboard .pharmacy-status-pills-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pharmacy-dashboard .pharmacy-card-header-v2 {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+}
+
+/* Prescription filters: single-surface search and theme-aware date controls */
+.pharmacy-prescription-requests-view .pharmacy-search-input-wrap {
+  min-height: 42px;
+  padding: 0 12px;
+  gap: 10px;
+  border: 1px solid #d8e3dc;
+  border-radius: 11px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(20, 44, 31, 0.04);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+.pharmacy-prescription-requests-view .pharmacy-search-input-wrap:focus-within {
+  border-color: #35a77b;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(53, 167, 123, 0.13);
+}
+
+.pharmacy-prescription-requests-view .pharmacy-search-input-wrap input {
+  min-width: 0;
+  height: 38px;
+  padding: 0;
+  border: 0 !important;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #17251d;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.pharmacy-prescription-requests-view .pharmacy-search-input-wrap input:focus {
+  outline: 0;
+}
+
+.pharmacy-prescription-requests-view .pharmacy-search-input-wrap input::placeholder {
+  color: #89978f;
+  opacity: 1;
+}
+
+.pharmacy-prescription-requests-view .pharmacy-date-picker-input {
+  width: 156px;
+  min-width: 0;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid #d8e3dc;
+  border-radius: 10px;
+  background: #fff;
+  color: #26372f;
+  color-scheme: light;
+  font-size: 12px;
+  font-weight: 550;
+  box-shadow: 0 1px 2px rgba(20, 44, 31, 0.035);
+}
+
+.pharmacy-prescription-requests-view .pharmacy-date-picker-input:focus {
+  border-color: #35a77b;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(53, 167, 123, 0.13);
+}
+
+.pharmacy-prescription-requests-view .pharmacy-date-picker-input::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.72;
+}
+
+.pharmacy-dark .pharmacy-prescription-requests-view .pharmacy-search-input-wrap {
+  border-color: #3a3a3e;
+  background: #101012 !important;
+  box-shadow: none;
+}
+
+.pharmacy-dark .pharmacy-prescription-requests-view .pharmacy-search-input-wrap:focus-within {
+  border-color: #e6b800;
+  background: #101012 !important;
+  box-shadow: 0 0 0 3px rgba(255, 197, 10, 0.14);
+}
+
+.pharmacy-dark .pharmacy-prescription-requests-view .pharmacy-search-input-wrap input {
+  color: #f4f4f5 !important;
+}
+
+.pharmacy-dark .pharmacy-prescription-requests-view .pharmacy-search-input-wrap input::placeholder {
+  color: #929298 !important;
+}
+
+.pharmacy-dark .pharmacy-prescription-requests-view .pharmacy-date-picker-input {
+  border-color: #3a3a3e !important;
+  background: #101012 !important;
+  color: #f4f4f5 !important;
+  color-scheme: dark;
+  box-shadow: none;
+}
+
+.pharmacy-dark .pharmacy-prescription-requests-view .pharmacy-date-picker-input:focus {
+  border-color: #e6b800 !important;
+  background: #101012 !important;
+  box-shadow: 0 0 0 3px rgba(255, 197, 10, 0.14) !important;
+}
+
+.pharmacy-dark .pharmacy-prescription-requests-view .pharmacy-date-picker-input::-webkit-calendar-picker-indicator {
+  filter: invert(1);
+  opacity: 0.82;
+}
+
+@media (max-width: 760px) {
+  .pharmacy-prescription-requests-view .pharmacy-date-picker-input {
+    width: auto;
+    flex: 1 1 0;
+  }
+}
+
+@media (max-width: 420px) {
+  .pharmacy-dashboard .pharmacy-kpi-grid-4 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pharmacy-dashboard .pharmacy-status-bottom-header {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
 }
 
 /* Page 2: Prescription Requests & Orders Spec */
@@ -8915,6 +9182,21 @@ body:has(.pharmacy-dark),
   border: 1px solid #cbd5e1;
 }
 
+.estimate-qty-input,
+.estimate-price-input {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.estimate-qty-input::-webkit-outer-spin-button,
+.estimate-qty-input::-webkit-inner-spin-button,
+.estimate-price-input::-webkit-outer-spin-button,
+.estimate-price-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+  appearance: none;
+}
+
 .estimate-qty-input {
   width: 85px;
   padding: 4px 8px;
@@ -9442,6 +9724,37 @@ body:has(.pharmacy-dark),
   color: #FFFFFF;
 }
 
+.pharmacy-bill-toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:15px 20px;border-bottom:1px solid #e8edf1;background:#fbfdfc}
+.pharmacy-bill-toolbar>div{display:grid;gap:4px;min-width:0}
+.pharmacy-bill-toolbar strong{color:#20372b;font-size:13px}
+.pharmacy-bill-toolbar span{color:#718078;font-size:11px}
+.pharmacy-btn-primary{min-height:38px;padding:8px 15px;border:1px solid #0ca678;border-radius:9px;background:#10b981;color:#fff;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+.pharmacy-btn-primary:hover:not(:disabled){background:#059669}
+.pharmacy-btn-primary:disabled{opacity:.5;cursor:not-allowed}
+.pharmacy-bill-modal-backdrop{position:fixed;inset:0;z-index:12000;display:grid;place-items:center;padding:18px;background:rgba(12,24,18,.6);backdrop-filter:blur(4px)}
+.pharmacy-bill-modal{display:grid;gap:16px;width:min(100%,920px);max-height:calc(100vh - 36px);overflow:auto;padding:22px;border:1px solid #e1e9e3;border-radius:16px;background:#fff;color:#20372b;box-shadow:0 24px 80px rgba(10,30,18,.28)}
+.pharmacy-bill-modal-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.pharmacy-bill-modal-heading>div{display:grid;gap:5px;min-width:0}
+.pharmacy-bill-modal-heading p{margin:0;color:#14845e;font-size:10px;font-weight:800;letter-spacing:.09em}
+.pharmacy-bill-modal-heading h2{margin:0;color:#183328;font-size:20px}
+.pharmacy-bill-modal-heading span{color:#718078;font-size:12px}
+.pharmacy-bill-modal-table-wrap{max-height:min(48vh,440px);overflow:auto;border:1px solid #e7ece8;border-radius:10px}
+.pharmacy-bill-modal-table-wrap .pharmacy-table-v2{min-width:700px}
+.pharmacy-bill-modal-table-wrap td small{display:block;margin-top:4px;color:#79877f;font-size:10px}
+.pharmacy-bill-modal-footer{display:flex;align-items:center;justify-content:space-between;gap:14px;padding-top:4px}
+.pharmacy-bill-modal-footer>div{display:grid;gap:3px}
+.pharmacy-bill-modal-footer>div span{color:#718078;font-size:11px}
+.pharmacy-bill-modal-footer>div strong{color:#183328;font-size:16px}
+.pharmacy-dark .pharmacy-bill-toolbar{background:#111113;border-color:#28282b}
+.pharmacy-dark .pharmacy-bill-toolbar strong,.pharmacy-dark .pharmacy-bill-modal-heading h2,.pharmacy-dark .pharmacy-bill-modal-footer>div strong{color:#f4f4f5}
+.pharmacy-dark .pharmacy-bill-toolbar span,.pharmacy-dark .pharmacy-bill-modal-heading span{color:#a1a1aa}
+.pharmacy-dark .pharmacy-bill-modal{border-color:#2e2e32;background:#111113;color:#f4f4f5}
+.pharmacy-dark .pharmacy-bill-modal-table-wrap{border-color:#2b2b2f}
+.pharmacy-dark .pharmacy-bill-modal-table-wrap .pharmacy-table-v2 th{background:#171719;color:#a1a1aa;border-color:#2b2b2f}
+.pharmacy-dark .pharmacy-bill-modal-table-wrap .pharmacy-table-v2 td{background:#111113;color:#e4e4e7;border-color:#2b2b2f}
+.pharmacy-dark .pharmacy-bill-modal-table-wrap td small,.pharmacy-dark .pharmacy-bill-modal-footer>div span{color:#a1a1aa}
+@media(max-width:620px){.pharmacy-bill-toolbar{align-items:stretch;flex-direction:column;padding:13px}.pharmacy-bill-toolbar .pharmacy-btn-primary{width:100%}.pharmacy-bill-modal{padding:16px}.pharmacy-bill-modal-heading h2{font-size:17px}.pharmacy-bill-modal-footer{align-items:stretch;flex-direction:column}.pharmacy-bill-modal-footer .pharmacy-btn-primary{width:100%}}
+
 .pharmacy-dark .sidebar .brand-logo, .pharmacy-dark .brand-logo { background: transparent !important; border-color: transparent !important; }
 
 /* Status view redesign dark mode support */
@@ -9561,4 +9874,454 @@ body:has(.pharmacy-dark),
 }
 .pharmacy-dark .pharmacy-dropdown-check {
   color: #34D399;
+}
+
+/* Final theme and responsive overrides for prescription filters */
+.pharmacy-prescription-requests-view .pharmacy-search-input-wrap {
+  min-height: 42px;
+  padding: 0 12px;
+  gap: 10px;
+  border: 1px solid #d8e3dc;
+  border-radius: 11px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(20, 44, 31, 0.04);
+}
+
+.pharmacy-prescription-requests-view .pharmacy-search-input-wrap:focus-within {
+  border-color: #35a77b;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(53, 167, 123, 0.13);
+}
+
+.pharmacy-prescription-requests-view .pharmacy-search-input-wrap input {
+  min-width: 0;
+  height: 38px;
+  padding: 0;
+  border: 0 !important;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #17251d;
+  font-size: 13px;
+}
+
+.pharmacy-prescription-requests-view .pharmacy-search-input-wrap input::placeholder {
+  color: #89978f;
+  opacity: 1;
+}
+
+.pharmacy-prescription-requests-view .pharmacy-date-picker-input {
+  width: 156px;
+  min-width: 0;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid #d8e3dc;
+  border-radius: 10px;
+  background: #fff;
+  color: #26372f;
+  color-scheme: light;
+  font-size: 12px;
+  font-weight: 550;
+  box-shadow: 0 1px 2px rgba(20, 44, 31, 0.035);
+}
+
+.pharmacy-prescription-requests-view .pharmacy-date-picker-input:focus {
+  border-color: #35a77b;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(53, 167, 123, 0.13);
+}
+
+.pharmacy-prescription-requests-view .pharmacy-date-picker-input::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.72;
+}
+
+.pharmacy-dark .pharmacy-prescription-requests-view .pharmacy-search-input-wrap {
+  border-color: #3a3a3e;
+  background: #101012 !important;
+  box-shadow: none;
+}
+
+.pharmacy-dark .pharmacy-prescription-requests-view .pharmacy-search-input-wrap:focus-within {
+  border-color: #e6b800;
+  background: #101012 !important;
+  box-shadow: 0 0 0 3px rgba(255, 197, 10, 0.14);
+}
+
+.pharmacy-dark .pharmacy-prescription-requests-view .pharmacy-search-input-wrap input {
+  color: #f4f4f5 !important;
+}
+
+.pharmacy-dark .pharmacy-prescription-requests-view .pharmacy-search-input-wrap input::placeholder {
+  color: #929298 !important;
+}
+
+.pharmacy-dark .pharmacy-prescription-requests-view .pharmacy-date-picker-input {
+  border-color: #3a3a3e !important;
+  background: #101012 !important;
+  color: #f4f4f5 !important;
+  color-scheme: dark;
+  box-shadow: none;
+}
+
+.pharmacy-dark .pharmacy-prescription-requests-view .pharmacy-date-picker-input:focus {
+  border-color: #e6b800 !important;
+  background: #101012 !important;
+  box-shadow: 0 0 0 3px rgba(255, 197, 10, 0.14) !important;
+}
+
+.pharmacy-dark .pharmacy-prescription-requests-view .pharmacy-date-picker-input::-webkit-calendar-picker-indicator {
+  filter: invert(1);
+  opacity: 0.82;
+}
+
+@media (max-width: 760px) {
+  .pharmacy-prescription-requests-view .pharmacy-date-picker-input {
+    width: auto;
+    flex: 1 1 0;
+  }
+}
+
+/* Compact layout for prescription requests and orders */
+.pharmacy-main-content > .pharmacy-prescription-requests-view {
+  max-width: 1600px;
+  padding: 14px 24px 24px;
+  gap: 12px;
+}
+
+.pharmacy-prescription-requests-view .pharmacy-page-header {
+  align-items: center;
+}
+
+.pharmacy-prescription-requests-view .pharmacy-page-header h1 {
+  font-size: 24px;
+}
+
+.pharmacy-prescription-requests-view .pharmacy-primary-action-btn {
+  padding: 8px 14px;
+}
+
+.pharmacy-prescription-requests-view .pharmacy-quick-filters {
+  flex-wrap: wrap;
+  overflow: visible;
+  gap: 6px;
+  padding: 0;
+}
+
+.pharmacy-prescription-requests-view .pharmacy-quick-filter-pill {
+  padding: 5px 10px;
+  font-size: 11.5px;
+}
+
+.pharmacy-prescription-requests-view .pharmacy-filters-bar {
+  padding: 10px 12px;
+}
+
+.pharmacy-prescription-requests-view .pharmacy-filters-top-row {
+  gap: 10px;
+}
+
+.pharmacy-prescription-requests-view .pharmacy-search-input-wrap {
+  max-width: 520px;
+  min-width: 200px;
+  padding: 5px 10px;
+}
+
+.pharmacy-prescription-requests-view .pharmacy-status-filter-field {
+  flex-basis: 220px;
+  min-width: 190px;
+}
+
+.pharmacy-prescription-requests-view .pharmacy-custom-dropdown-trigger,
+.pharmacy-prescription-requests-view .pharmacy-date-picker-input {
+  height: 36px;
+}
+
+.pharmacy-prescription-requests-view .pharmacy-table-header-strip {
+  padding: 12px 18px;
+}
+
+.pharmacy-prescription-requests-view .pharmacy-table-v2 th {
+  padding: 10px 16px;
+}
+
+.pharmacy-prescription-requests-view .pharmacy-table-v2 td {
+  padding: 11px 16px;
+}
+
+@media (max-width: 900px) {
+  .pharmacy-main-content > .pharmacy-prescription-requests-view {
+    padding-right: 18px;
+    padding-left: 18px;
+  }
+
+  .pharmacy-prescription-requests-view .pharmacy-search-input-wrap {
+    max-width: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .pharmacy-main-content > .pharmacy-prescription-requests-view {
+    padding: 12px 14px 20px;
+    gap: 10px;
+  }
+
+  .pharmacy-prescription-requests-view .pharmacy-page-header {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .pharmacy-prescription-requests-view .pharmacy-primary-action-btn {
+    align-self: flex-start;
+  }
+
+  .pharmacy-prescription-requests-view .pharmacy-quick-filters {
+    gap: 6px;
+  }
+
+  .pharmacy-prescription-requests-view .pharmacy-filters-top-row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .pharmacy-prescription-requests-view .pharmacy-search-input-wrap,
+  .pharmacy-prescription-requests-view .pharmacy-status-filter-field,
+  .pharmacy-prescription-requests-view .pharmacy-date-pickers-wrap {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    flex-basis: auto;
+    box-sizing: border-box;
+  }
+
+  .pharmacy-prescription-requests-view .pharmacy-date-picker-input {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .pharmacy-prescription-requests-view .pharmacy-table-header-strip {
+    padding: 11px 14px;
+  }
+
+  .pharmacy-prescription-requests-view .pharmacy-table-v2 {
+    min-width: 680px;
+  }
+}
+
+.pharmacy-prescription-requests-view .pharmacy-search-input-wrap {
+  min-height: 42px;
+  padding: 0 12px;
+  gap: 10px;
+  border-radius: 11px;
+  box-shadow: 0 1px 2px rgba(20, 44, 31, 0.04);
+}
+
+.pharmacy-prescription-requests-view .pharmacy-search-input-wrap input {
+  height: 38px;
+  padding: 0;
+  border: 0 !important;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: 13px;
+}
+
+.pharmacy-prescription-requests-view .pharmacy-date-picker-input {
+  height: 38px !important;
+  color-scheme: light;
+}
+
+.pharmacy-dark .pharmacy-prescription-requests-view .pharmacy-date-picker-input {
+  color-scheme: dark;
+}
+
+.pharmacy-dark .pharmacy-prescription-requests-view .pharmacy-date-picker-input::-webkit-calendar-picker-indicator {
+  filter: brightness(0) invert(1) !important;
+  opacity: 1 !important;
+  cursor: pointer;
+}
+
+/* Financial filters use one aligned row with consistent field sizing */
+.pharmacy-financials-view .pharmacy-filters-bar {
+  padding: 12px 14px;
+  border-radius: 12px;
+}
+
+.pharmacy-financials-view .pharmacy-filters-top-row {
+  display: grid;
+  grid-template-columns: minmax(240px, 1.2fr) minmax(180px, 0.9fr) minmax(190px, 0.95fr) minmax(340px, 1.35fr);
+  align-items: end;
+  gap: 12px;
+}
+
+.pharmacy-financials-view .pharmacy-search-input-wrap {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  gap: 10px;
+  border: 1px solid #d8e3dc;
+  border-radius: 10px;
+  background: #fff;
+  color: #87968d;
+  box-shadow: 0 1px 2px rgba(20, 44, 31, 0.035);
+}
+
+.pharmacy-financials-view .pharmacy-search-input-wrap:focus-within {
+  border-color: #35a77b;
+  box-shadow: 0 0 0 3px rgba(53, 167, 123, 0.12);
+}
+
+.pharmacy-financials-view .pharmacy-search-input-wrap input {
+  min-width: 0;
+  height: 42px;
+  padding: 0;
+  border: 0 !important;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #17251d;
+  font-size: 13px;
+}
+
+.pharmacy-financials-view .pharmacy-search-input-wrap input::placeholder {
+  color: #89978f;
+  opacity: 1;
+}
+
+.pharmacy-financials-view .pharmacy-status-filter-field {
+  width: 100%;
+  min-width: 0;
+  flex: none;
+  gap: 5px;
+}
+
+.pharmacy-financials-view .pharmacy-status-filter-field label {
+  color: #64766c;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+}
+
+.pharmacy-financials-view .pharmacy-status-filter-select {
+  width: 100%;
+  height: 44px;
+  min-width: 0;
+  padding: 0 12px;
+  border: 1px solid #d8e3dc;
+  border-radius: 10px;
+  background-color: #fff;
+  color: #26372f;
+  font-size: 13px;
+  font-weight: 550;
+  outline: none;
+  box-shadow: 0 1px 2px rgba(20, 44, 31, 0.035);
+}
+
+.pharmacy-financials-view .pharmacy-status-filter-select:focus {
+  border-color: #35a77b;
+  box-shadow: 0 0 0 3px rgba(53, 167, 123, 0.12);
+}
+
+.pharmacy-financials-view .pharmacy-date-pickers-wrap {
+  width: 100%;
+  min-width: 0;
+  gap: 8px;
+}
+
+.pharmacy-financials-view .pharmacy-date-picker-input {
+  width: 0;
+  min-width: 0;
+  height: 44px;
+  flex: 1 1 0;
+  padding: 0 10px;
+  border-color: #d8e3dc;
+  border-radius: 10px;
+  background: #fff;
+  color: #26372f;
+  color-scheme: light;
+  font-size: 12px;
+  box-shadow: 0 1px 2px rgba(20, 44, 31, 0.035);
+}
+
+.pharmacy-financials-view .pharmacy-date-picker-input:focus {
+  border-color: #35a77b;
+  box-shadow: 0 0 0 3px rgba(53, 167, 123, 0.12);
+}
+
+.pharmacy-financials-view .pharmacy-clear-dates-btn {
+  flex: none;
+  min-height: 38px;
+  border-radius: 8px;
+}
+
+.pharmacy-dark .pharmacy-financials-view .pharmacy-search-input-wrap,
+.pharmacy-dark .pharmacy-financials-view .pharmacy-status-filter-select,
+.pharmacy-dark .pharmacy-financials-view .pharmacy-date-picker-input {
+  border-color: #3a3a3e !important;
+  background-color: #101012 !important;
+  color: #f4f4f5 !important;
+  color-scheme: dark;
+}
+
+.pharmacy-dark .pharmacy-financials-view .pharmacy-search-input-wrap input {
+  color: #f4f4f5 !important;
+}
+
+.pharmacy-dark .pharmacy-financials-view .pharmacy-search-input-wrap input::placeholder {
+  color: #929298 !important;
+}
+
+.pharmacy-dark .pharmacy-financials-view .pharmacy-status-filter-field label {
+  color: #a1a1aa;
+}
+
+.pharmacy-dark .pharmacy-financials-view .pharmacy-search-input-wrap:focus-within,
+.pharmacy-dark .pharmacy-financials-view .pharmacy-status-filter-select:focus,
+.pharmacy-dark .pharmacy-financials-view .pharmacy-date-picker-input:focus {
+  border-color: #e6b800 !important;
+  box-shadow: 0 0 0 3px rgba(255, 197, 10, 0.14) !important;
+}
+
+.pharmacy-dark .pharmacy-financials-view .pharmacy-date-picker-input::-webkit-calendar-picker-indicator {
+  filter: brightness(0) invert(1);
+  opacity: 1;
+  cursor: pointer;
+}
+
+.pharmacy-dark .pharmacy-financials-view .pharmacy-clear-dates-btn {
+  border-color: #3a3a3e;
+  background: #18181b;
+  color: #e4e4e7;
+}
+
+@media (max-width: 1100px) {
+  .pharmacy-financials-view .pharmacy-filters-top-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pharmacy-financials-view .pharmacy-date-pickers-wrap {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 620px) {
+  .pharmacy-financials-view .pharmacy-filters-top-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .pharmacy-financials-view .pharmacy-date-pickers-wrap {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 760px) {
+  .pharmacy-prescription-requests-view .pharmacy-date-picker-input {
+    width: auto !important;
+    flex: 1 1 0;
+  }
 }

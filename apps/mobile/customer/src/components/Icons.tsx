@@ -1,13 +1,58 @@
-import React from 'react';
+import React, { useContext } from 'react';
+import { DarkMode, useIconColor } from './Appearance';
 import { View, Text, StyleSheet } from 'react-native';
 
 interface IconProps {
   size?: number;
   color?: string;
+  filled?: boolean;
 }
 
-export function House({ size = 18, color = '#146C43' }: IconProps) {
+export function House({ size = 18, color: baseColor = '#146C43', filled = false }: IconProps) {
+  const color = useIconColor(baseColor);
+  const dark = useContext(DarkMode);
   const s = size;
+  if (filled) {
+    return (
+      <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
+        {/* Solid Filled Roof */}
+        <View
+          style={{
+            width: 0,
+            height: 0,
+            borderLeftWidth: s * 0.48,
+            borderRightWidth: s * 0.48,
+            borderBottomWidth: s * 0.38,
+            borderLeftColor: 'transparent',
+            borderRightColor: 'transparent',
+            borderBottomColor: color,
+          }}
+        />
+        {/* Solid Filled House Body with arched doorway cutout */}
+        <View
+          style={{
+            width: s * 0.72,
+            height: s * 0.46,
+            backgroundColor: color,
+            borderBottomLeftRadius: 3,
+            borderBottomRightRadius: 3,
+            alignItems: 'center',
+            justifyContent: 'flex-end',
+          }}
+        >
+          <View
+            style={{
+              width: s * 0.24,
+              height: s * 0.27,
+              backgroundColor: dark ? '#141715' : '#FFFFFF',
+              borderTopLeftRadius: s * 0.12,
+              borderTopRightRadius: s * 0.12,
+            }}
+          />
+        </View>
+      </View>
+    );
+  }
   return (
     <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
       {/* Roof */}
@@ -41,7 +86,104 @@ export function House({ size = 18, color = '#146C43' }: IconProps) {
   );
 }
 
-export function Building2({ size = 18, color = '#146C43' }: IconProps) {
+export function Storefront({ size = 22, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
+  const s = size;
+  return (
+    <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
+      {/* Awning Top */}
+      <View
+        style={{
+          width: s * 0.84,
+          height: s * 0.26,
+          borderWidth: 1.6,
+          borderColor: color,
+          borderTopLeftRadius: 3,
+          borderTopRightRadius: 3,
+          flexDirection: 'row',
+          justifyContent: 'space-evenly',
+          alignItems: 'center',
+        }}
+      >
+        <View style={{ width: 1.3, height: '100%', backgroundColor: color }} />
+        <View style={{ width: 1.3, height: '100%', backgroundColor: color }} />
+      </View>
+      {/* Shop Body */}
+      <View
+        style={{
+          width: s * 0.74,
+          height: s * 0.5,
+          borderWidth: 1.6,
+          borderTopWidth: 0,
+          borderColor: color,
+          borderBottomLeftRadius: 2,
+          borderBottomRightRadius: 2,
+          alignItems: 'center',
+          justifyContent: 'flex-end',
+        }}
+      >
+        <View
+          style={{
+            width: s * 0.34,
+            height: s * 0.26,
+            borderWidth: 1.4,
+            borderBottomWidth: 0,
+            borderColor: color,
+            borderTopLeftRadius: 2,
+            borderTopRightRadius: 2,
+          }}
+        />
+      </View>
+    </View>
+  );
+}
+
+export function CloudRx({ size = 22, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
+  const dark = useContext(DarkMode);
+  const surfaceBg = dark ? '#141715' : '#FFFFFF';
+  const s = size;
+  return (
+    <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
+      {/* Cloud Outline Pill Base */}
+      <View
+        style={{
+          width: s * 0.94,
+          height: s * 0.64,
+          borderRadius: s * 0.32,
+          borderWidth: 1.6,
+          borderColor: color,
+          alignItems: 'center',
+          justifyContent: 'center',
+          marginTop: s * 0.1,
+        }}
+      >
+        {/* Top Cloud Bump seamlessly covering base border line */}
+        <View
+          style={{
+            position: 'absolute',
+            top: -s * 0.18,
+            left: s * 0.18,
+            width: s * 0.44,
+            height: s * 0.26,
+            borderTopLeftRadius: s * 0.22,
+            borderTopRightRadius: s * 0.22,
+            borderWidth: 1.6,
+            borderBottomWidth: 0,
+            borderColor: color,
+            backgroundColor: surfaceBg,
+          }}
+        />
+        <Text style={{ fontSize: s * 0.35, fontWeight: '900', color, letterSpacing: -0.4, lineHeight: s * 0.4 }}>
+          Rx
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+export function Building2({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View style={{ width: s, height: s, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 1 }}>
@@ -81,7 +223,8 @@ export function Building2({ size = 18, color = '#146C43' }: IconProps) {
   );
 }
 
-export function Pill({ size = 18, color = '#146C43' }: IconProps) {
+export function Pill({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
@@ -104,7 +247,8 @@ export function Pill({ size = 18, color = '#146C43' }: IconProps) {
   );
 }
 
-export function Search({ size = 18, color = '#146C43' }: IconProps) {
+export function Search({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
@@ -132,7 +276,8 @@ export function Search({ size = 18, color = '#146C43' }: IconProps) {
   );
 }
 
-export function FileText({ size = 18, color = '#146C43' }: IconProps) {
+export function FileText({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View
@@ -154,7 +299,8 @@ export function FileText({ size = 18, color = '#146C43' }: IconProps) {
   );
 }
 
-export function FileUp({ size = 18, color = '#146C43' }: IconProps) {
+export function FileUp({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
@@ -175,7 +321,8 @@ export function FileUp({ size = 18, color = '#146C43' }: IconProps) {
   );
 }
 
-export function ClipboardList({ size = 18, color = '#146C43' }: IconProps) {
+export function ClipboardList({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
@@ -199,7 +346,8 @@ export function ClipboardList({ size = 18, color = '#146C43' }: IconProps) {
   );
 }
 
-export function Package({ size = 18, color = '#146C43' }: IconProps) {
+export function Package({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
@@ -220,7 +368,8 @@ export function Package({ size = 18, color = '#146C43' }: IconProps) {
   );
 }
 
-export function MapPin({ size = 18, color = '#146C43' }: IconProps) {
+export function MapPin({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
@@ -254,7 +403,8 @@ export function MapPin({ size = 18, color = '#146C43' }: IconProps) {
   );
 }
 
-export function CreditCard({ size = 18, color = '#146C43' }: IconProps) {
+export function CreditCard({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View
@@ -275,7 +425,8 @@ export function CreditCard({ size = 18, color = '#146C43' }: IconProps) {
   );
 }
 
-export function Bell({ size = 18, color = '#146C43' }: IconProps) {
+export function Bell({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
@@ -296,7 +447,8 @@ export function Bell({ size = 18, color = '#146C43' }: IconProps) {
   );
 }
 
-export function MessageCircle({ size = 18, color = '#146C43' }: IconProps) {
+export function MessageCircle({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
@@ -317,7 +469,8 @@ export function MessageCircle({ size = 18, color = '#146C43' }: IconProps) {
   );
 }
 
-export function Settings({ size = 18, color = '#146C43' }: IconProps) {
+export function Settings({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
@@ -338,7 +491,8 @@ export function Settings({ size = 18, color = '#146C43' }: IconProps) {
   );
 }
 
-export function UserRound({ size = 18, color = '#146C43' }: IconProps) {
+export function UserRound({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
@@ -359,7 +513,8 @@ export function UserRound({ size = 18, color = '#146C43' }: IconProps) {
   );
 }
 
-export function AlertTriangle({ size = 18, color = '#B7791F' }: IconProps) {
+export function AlertTriangle({ size = 18, color: baseColor = '#B7791F' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
@@ -384,7 +539,8 @@ export function AlertTriangle({ size = 18, color = '#B7791F' }: IconProps) {
   );
 }
 
-export function CheckCircle2({ size = 18, color = '#146C43' }: IconProps) {
+export function CheckCircle2({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View
@@ -403,11 +559,13 @@ export function CheckCircle2({ size = 18, color = '#146C43' }: IconProps) {
   );
 }
 
-export function Check({ size = 18, color = '#146C43' }: IconProps) {
+export function Check({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   return <View style={{ width: size * 0.52, height: size * 0.28, borderLeftWidth: 2, borderBottomWidth: 2, borderColor: color, transform: [{ rotate: '-45deg' }], marginTop: -size * 0.08 }} />;
 }
 
-export function Truck({ size = 18, color = '#146C43' }: IconProps) {
+export function Truck({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View style={{ width: s, height: s, justifyContent: 'center', alignItems: 'center' }}>
@@ -435,7 +593,8 @@ export function Truck({ size = 18, color = '#146C43' }: IconProps) {
   );
 }
 
-export function Clock({ size = 18, color = '#66716B' }: IconProps) {
+export function Clock({ size = 18, color: baseColor = '#66716B' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View
@@ -455,37 +614,44 @@ export function Clock({ size = 18, color = '#66716B' }: IconProps) {
   );
 }
 
-export function ArrowRight({ size = 16, color = '#146C43' }: IconProps) {
+export function ArrowRight({ size = 16, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   return <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
     <View style={{ width: size * 0.62, height: 1.8, backgroundColor: color, borderRadius: 1 }} />
     <View style={{ position: 'absolute', right: size * 0.1, width: size * 0.42, height: size * 0.42, borderTopWidth: 1.8, borderRightWidth: 1.8, borderColor: color, transform: [{ rotate: '45deg' }] }} />
   </View>;
 }
 
-export function ChevronRight({ size = 16, color = '#66716B' }: IconProps) {
+export function ChevronRight({ size = 16, color: baseColor = '#66716B' }: IconProps) {
+  const color = useIconColor(baseColor);
   return <Text style={{ fontSize: size, fontWeight: '700', color, lineHeight: size }}>›</Text>;
 }
 
-export function ChevronDown({ size = 14, color = '#66716B' }: IconProps) {
+export function ChevronDown({ size = 14, color: baseColor = '#66716B' }: IconProps) {
+  const color = useIconColor(baseColor);
   return <Text style={{ fontSize: size * 0.85, fontWeight: '800', color, lineHeight: size }}>▼</Text>;
 }
 
-export function Plus({ size = 16, color = '#146C43' }: IconProps) {
+export function Plus({ size = 16, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   return <Text style={{ fontSize: size, fontWeight: '800', color, lineHeight: size }}>+</Text>;
 }
 
-export function Minus({ size = 16, color = '#146C43' }: IconProps) {
+export function Minus({ size = 16, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   return <Text style={{ fontSize: size, fontWeight: '800', color, lineHeight: size }}>−</Text>;
 }
 
-export function X({ size = 16, color = '#66716B' }: IconProps) {
+export function X({ size = 16, color: baseColor = '#66716B' }: IconProps) {
+  const color = useIconColor(baseColor);
   return <View style={{ width: size * 0.65, height: size * 0.65, alignItems: 'center', justifyContent: 'center' }}>
     <View style={{ width: size * 0.85, height: 2, backgroundColor: color, transform: [{ rotate: '45deg' }] }} />
     <View style={{ position: 'absolute', width: size * 0.85, height: 2, backgroundColor: color, transform: [{ rotate: '-45deg' }] }} />
   </View>;
 }
 
-export function ShieldCheck({ size = 18, color = '#146C43' }: IconProps) {
+export function ShieldCheck({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
@@ -509,7 +675,8 @@ export function ShieldCheck({ size = 18, color = '#146C43' }: IconProps) {
   );
 }
 
-export function Phone({ size = 18, color = '#146C43' }: IconProps) {
+export function Phone({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
     <View style={{ width: s * 0.34, height: s * 0.82, borderWidth: 1.7, borderColor: color, borderRadius: s * 0.08, transform: [{ rotate: '-35deg' }] }} />
@@ -518,11 +685,13 @@ export function Phone({ size = 18, color = '#146C43' }: IconProps) {
   </View>;
 }
 
-export function RotateCcw({ size = 16, color = '#146C43' }: IconProps) {
+export function RotateCcw({ size = 16, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   return <Text style={{ fontSize: size, fontWeight: '700', color, lineHeight: size }}>↻</Text>;
 }
 
-export function Receipt({ size = 18, color = '#146C43' }: IconProps) {
+export function Receipt({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View
@@ -544,7 +713,8 @@ export function Receipt({ size = 18, color = '#146C43' }: IconProps) {
   );
 }
 
-export function Menu({ size = 18, color = '#146C43' }: IconProps) {
+export function Menu({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View style={{ width: s, height: s, justifyContent: 'space-around', paddingVertical: 2 }}>
@@ -555,7 +725,8 @@ export function Menu({ size = 18, color = '#146C43' }: IconProps) {
   );
 }
 
-export function MedicalCross({ size = 20, color = '#146C43' }: IconProps) {
+export function MedicalCross({ size = 20, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
@@ -565,11 +736,13 @@ export function MedicalCross({ size = 20, color = '#146C43' }: IconProps) {
   );
 }
 
-export function LogOut({ size = 16, color = '#66716B' }: IconProps) {
+export function LogOut({ size = 16, color: baseColor = '#66716B' }: IconProps) {
+  const color = useIconColor(baseColor);
   return <Text style={{ fontSize: size, color, lineHeight: size }}>⎋</Text>;
 }
 
-export function ShoppingBag({ size = 18, color = '#146C43' }: IconProps) {
+export function ShoppingBag({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
@@ -579,7 +752,8 @@ export function ShoppingBag({ size = 18, color = '#146C43' }: IconProps) {
   );
 }
 
-export function Thermometer({ size = 18, color = '#146C43' }: IconProps) {
+export function Thermometer({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
@@ -589,7 +763,8 @@ export function Thermometer({ size = 18, color = '#146C43' }: IconProps) {
   );
 }
 
-export function Wind({ size = 18, color = '#146C43' }: IconProps) {
+export function Wind({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View style={{ width: s, height: s, justifyContent: 'center', gap: 3 }}>
@@ -600,7 +775,8 @@ export function Wind({ size = 18, color = '#146C43' }: IconProps) {
   );
 }
 
-export function Activity({ size = 18, color = '#146C43' }: IconProps) {
+export function Activity({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View style={{ width: s, height: s, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
@@ -613,7 +789,8 @@ export function Activity({ size = 18, color = '#146C43' }: IconProps) {
   );
 }
 
-export function Heart({ size = 18, color = '#146C43' }: IconProps) {
+export function Heart({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return <View style={{ width: s * 0.8, height: s * 0.8, transform: [{ rotate: '45deg' }] }}>
     <View style={{ position: 'absolute', width: s * 0.5, height: s * 0.5, backgroundColor: color, borderTopLeftRadius: s * 0.3, top: s * 0.3, left: 0 }} />
@@ -621,7 +798,8 @@ export function Heart({ size = 18, color = '#146C43' }: IconProps) {
   </View>;
 }
 
-export function Bandage({ size = 18, color = '#146C43' }: IconProps) {
+export function Bandage({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
@@ -643,7 +821,8 @@ export function Bandage({ size = 18, color = '#146C43' }: IconProps) {
   );
 }
 
-export function Sparkles({ size = 18, color = '#146C43' }: IconProps) {
+export function Sparkles({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
     <View style={{ width: 2, height: s * 0.85, backgroundColor: color, borderRadius: 1 }} />
@@ -652,7 +831,8 @@ export function Sparkles({ size = 18, color = '#146C43' }: IconProps) {
   </View>;
 }
 
-export function Eye({ size = 18, color = '#66716B' }: IconProps) {
+export function Eye({ size = 18, color: baseColor = '#66716B' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
@@ -673,7 +853,8 @@ export function Eye({ size = 18, color = '#66716B' }: IconProps) {
   );
 }
 
-export function EyeOff({ size = 18, color = '#66716B' }: IconProps) {
+export function EyeOff({ size = 18, color: baseColor = '#66716B' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
@@ -703,7 +884,8 @@ export function EyeOff({ size = 18, color = '#66716B' }: IconProps) {
   );
 }
 
-export function Navigation({ size = 18, color = '#146C43' }: IconProps) {
+export function Navigation({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
@@ -714,7 +896,8 @@ export function Navigation({ size = 18, color = '#146C43' }: IconProps) {
   );
 }
 
-export function PawPrint({ size = 18, color = '#146C43' }: IconProps) {
+export function PawPrint({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
     <View style={{ position: 'absolute', width: s * 0.55, height: s * 0.38, borderRadius: s * 0.3, backgroundColor: color, bottom: s * 0.08 }} />
@@ -725,7 +908,8 @@ export function PawPrint({ size = 18, color = '#146C43' }: IconProps) {
   </View>;
 }
 
-export function Star({ size = 18, color = '#146C43' }: IconProps) {
+export function Star({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
     <View style={{ width: s * 0.62, height: s * 0.62, backgroundColor: color, transform: [{ rotate: '45deg' }] }} />
@@ -734,7 +918,8 @@ export function Star({ size = 18, color = '#146C43' }: IconProps) {
   </View>;
 }
 
-export function BellOff({ size = 18, color = '#146C43' }: IconProps) {
+export function BellOff({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
     <View style={{ width: s * 0.62, height: s * 0.58, borderWidth: 1.6, borderColor: color, borderTopLeftRadius: s * 0.3, borderTopRightRadius: s * 0.3, borderBottomLeftRadius: 2, borderBottomRightRadius: 2 }} />
@@ -743,7 +928,8 @@ export function BellOff({ size = 18, color = '#146C43' }: IconProps) {
   </View>;
 }
 
-export function Trash2({ size = 18, color = '#DC2626' }: IconProps) {
+export function Trash2({ size = 18, color: baseColor = '#DC2626' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
@@ -757,7 +943,8 @@ export function Trash2({ size = 18, color = '#DC2626' }: IconProps) {
   );
 }
 
-export function Camera({ size = 18, color = '#FFFFFF' }: IconProps) {
+export function Camera({ size = 18, color: baseColor = '#FFFFFF' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
@@ -769,7 +956,8 @@ export function Camera({ size = 18, color = '#FFFFFF' }: IconProps) {
   );
 }
 
-export function Mail({ size = 18, color = '#146C43' }: IconProps) {
+export function Mail({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
   const s = size;
   return (
     <View style={{ width: s, height: s * 0.75, borderWidth: 1.5, borderColor: color, borderRadius: 2, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>

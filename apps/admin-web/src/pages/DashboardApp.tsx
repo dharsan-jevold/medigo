@@ -1,3 +1,4 @@
+import { requestErrorMessage, requestFetch } from "../../../shared-assets/request-state";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import AdminOperations from './AdminOperations';
 import AdminSignInPage from './AdminSignInPage';
@@ -264,14 +265,14 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
   if (!(options.body instanceof FormData)) headers.set('content-type', 'application/json');
   if (token) headers.set('authorization', `Bearer ${token}`);
-  const response = await fetch(`${apiUrl}${path}`, { ...options, headers });
-  if (response.status === 401 && token) {
+  const response = await requestFetch(`${apiUrl}${path}`, { ...options, headers });
+  if (response.status === 401 && token && storedAuthItem('medigo-token') === token && !path.startsWith('/auth/')) {
     clearStoredAuth();
     sessionStorage.setItem(sessionExpiredStorageKey, 'Your session expired. Please sign in again.');
     window.location.reload();
   }
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(Array.isArray(body.message) ? body.message.join(', ') : body.message || 'Request failed');
+  if (!response.ok) throw new Error(requestErrorMessage(response.status, body.message));
   return body as T;
 }
 
@@ -357,18 +358,18 @@ function PartnerRegistrationForm({ onBack }: { onBack: () => void }) {
 
   if (submitted) {
     return <section className="login-card partner-register-card">
-      <img className="brand-logo brand-logo-login" src={medigoLogo} alt="MediGo" />
+      <img className="brand-logo brand-logo-login" src={medigoLogo} alt="ZIVIPLUS" />
       <p className="eyebrow">APPLICATION RECEIVED</p>
       <h1>Thanks for registering</h1>
-      <p className="muted">Your details are awaiting MediGo admin approval. We’ll send an email when your registration is approved.</p>
+      <p className="muted">Your details are awaiting ZIVIPLUS admin approval. We’ll send an email when your registration is approved.</p>
       <button type="button" className="primary" onClick={onBack}>Back to sign in</button>
     </section>;
   }
 
   return <form className="login-card partner-register-card" onSubmit={submit}>
-    <img className="brand-logo brand-logo-login" src={medigoLogo} alt="MediGo" />
+    <img className="brand-logo brand-logo-login" src={medigoLogo} alt="ZIVIPLUS" />
     <p className="eyebrow">PARTNER ONBOARDING</p>
-    <h1>Register with MediGo</h1>
+    <h1>Register with ZIVIPLUS</h1>
     <label>Partner type<select name="role" value={role} onChange={(event) => { const value = event.currentTarget.value; if (value === 'PHARMACY' || value === 'DELIVERY') setRole(value); }}><option value="PHARMACY">Pharmacy</option><option value="DELIVERY">Delivery partner</option></select></label>
     <label>{role === 'PHARMACY' ? 'Owner / contact name' : 'Full name'}<input name="name" autoComplete="name" required minLength={2} maxLength={120} /></label>
     {role === 'PHARMACY' && <>
@@ -421,8 +422,11 @@ function DashboardApp({ application }: { application: Role }) {
   const [pharmacyNotificationsOpen, setPharmacyNotificationsOpen] = useState(false);
   const [pharmacyReadVersion, setPharmacyReadVersion] = useState(0);
   const adminNotificationMenuRef = useRef<HTMLDivElement>(null);
+  const adminNotificationTriggerRef = useRef<HTMLButtonElement>(null);
   const notificationLoadSequenceRef = useRef(0);
   const pharmacyNotificationMenuRef = useRef<HTMLDivElement>(null);
+  const pharmacyNotificationTriggerRef = useRef<HTMLButtonElement>(null);
+  const adminSidebarToggleRef = useRef<HTMLButtonElement>(null);
   const [notificationError, setNotificationError] = useState('');
   const [notificationNotice, setNotificationNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -573,7 +577,10 @@ function DashboardApp({ application }: { application: Role }) {
       }
     };
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setNotificationsOpen(false);
+      if (event.key === 'Escape') {
+        setNotificationsOpen(false);
+        adminNotificationTriggerRef.current?.focus();
+      }
     };
     document.addEventListener('pointerdown', closeOnOutsideClick);
     document.addEventListener('keydown', closeOnEscape);
@@ -591,7 +598,10 @@ function DashboardApp({ application }: { application: Role }) {
       }
     };
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setPharmacyNotificationsOpen(false);
+      if (event.key === 'Escape') {
+        setPharmacyNotificationsOpen(false);
+        pharmacyNotificationTriggerRef.current?.focus();
+      }
     };
     document.addEventListener('pointerdown', closeOnOutsideClick);
     document.addEventListener('keydown', closeOnEscape);
@@ -604,7 +614,10 @@ function DashboardApp({ application }: { application: Role }) {
   useEffect(() => {
     if (application !== 'ADMIN' || !adminSidebarOpen) return;
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setAdminSidebarOpen(false);
+      if (event.key === 'Escape') {
+        setAdminSidebarOpen(false);
+        adminSidebarToggleRef.current?.focus();
+      }
     };
     document.addEventListener('keydown', closeOnEscape);
     return () => document.removeEventListener('keydown', closeOnEscape);
@@ -763,6 +776,9 @@ function DashboardApp({ application }: { application: Role }) {
           break;
         case 'DeliveryEarningsDispute':
           navigateToPage('Delivery disputes', { disputeId: notification.resourceId });
+          break;
+        case 'PharmacyBill':
+          navigateToPage('Pharmacy Settlements');
           break;
       }
     } catch (cause) {
@@ -942,7 +958,7 @@ function DashboardApp({ application }: { application: Role }) {
       <main className="login-wrap">
         {registrationOpen
           ? <PartnerRegistrationForm onBack={() => setRegistrationOpen(false)} />
-          : <div className="login-card"><form className="partner-sign-in-form" onSubmit={login}><img className="brand-logo brand-logo-login" src={medigoLogo} alt="MediGo" /><p className="eyebrow">MEDIGO OPERATIONS</p><h1>Pharmacy sign in</h1><label>Email<input name="email" type="email" autoComplete="username" required /></label><label>Password<input name="password" type="password" autoComplete="current-password" required /></label>{error && <p className="error">{error}</p>}<button className="primary">Sign in</button></form><button type="button" className="quiet partner-register-link" onClick={() => setRegistrationOpen(true)}>Register as a pharmacy or delivery partner</button></div>}
+          : <div className="login-card"><form className="partner-sign-in-form" onSubmit={login}><img className="brand-logo brand-logo-login" src={medigoLogo} alt="ZIVIPLUS" /><p className="eyebrow">ZIVIPLUS OPERATIONS</p><h1>Pharmacy sign in</h1><label>Email<input name="email" type="email" autoComplete="username" required /></label><label>Password<input name="password" type="password" autoComplete="current-password" required /></label>{error && <p className="error">{error}</p>}<button className="primary">Sign in</button></form><button type="button" className="quiet partner-register-link" onClick={() => setRegistrationOpen(true)}>Register as a pharmacy or delivery partner</button></div>}
       </main>
     );
   };
@@ -977,11 +993,13 @@ function DashboardApp({ application }: { application: Role }) {
     localStorage.setItem(pharmacyReadNotificationsKey(email), JSON.stringify([...readIds]));
     setPharmacyReadVersion((version) => version + 1);
   }
-  return <div className={'dashboard-shell ' + (application === 'PHARMACY' ? `pharmacy-shell${sidebarOpen ? '' : ' pharmacy-sidebar-closed'}${sidebarCollapsed ? ' pharmacy-sidebar-collapsed' : ''}${pharmacyDarkMode ? ' pharmacy-dark' : ''}` : application === 'ADMIN' ? `admin-mobile-navigation${adminSidebarOpen ? ' is-open' : ''}${adminDarkMode ? ' admin-dark' : ''}` : '')}>
+  return <>
+    <a className="admin-skip-link" href="#admin-main-content">Skip to main content</a>
+    <div className={'dashboard-shell ' + (application === 'PHARMACY' ? `pharmacy-shell${sidebarOpen ? '' : ' pharmacy-sidebar-closed'}${sidebarCollapsed ? ' pharmacy-sidebar-collapsed' : ''}${pharmacyDarkMode ? ' pharmacy-dark' : ''}` : application === 'ADMIN' ? `admin-mobile-navigation${adminSidebarOpen ? ' is-open' : ''}${adminDarkMode ? ' admin-dark' : ''}` : '')}>
     {application === 'ADMIN' && adminSidebarOpen && <button type="button" className="admin-sidebar-backdrop" aria-label="Close navigation menu" onClick={() => setAdminSidebarOpen(false)} />}
-    <aside className="sidebar" id={application === 'ADMIN' ? 'admin-sidebar-navigation' : undefined}>
+    <aside className="sidebar" id={application === 'ADMIN' ? 'admin-sidebar-navigation' : undefined} aria-label={application === 'ADMIN' ? 'Admin navigation' : 'Pharmacy navigation'}>
       <div className="pharmacy-brand-row">
-        <a className="brand"><img className="brand-logo" src={medigoLogo} alt="" /><span>MediGo<small>OPERATIONS</small></span></a>
+        <a className="brand"><img className="brand-logo" src={medigoLogo} alt="" /><span>ZIVIPLUS<small>OPERATIONS</small></span></a>
         {application === 'ADMIN' && <button type="button" className="admin-sidebar-close admin-close-button" aria-label="Close navigation menu" onClick={() => setAdminSidebarOpen(false)}><InlineIcon name="close" size={20} /></button>}
         {application === 'PHARMACY' && <button className="pharmacy-sidebar-mode-toggle" aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}>
           <span aria-hidden="true">{sidebarCollapsed ? '⇥' : '⇤'}</span>
@@ -1028,9 +1046,9 @@ function DashboardApp({ application }: { application: Role }) {
         <button className="nav pharmacy-sign-out" aria-label={application === 'PHARMACY' && sidebarCollapsed ? 'Sign out' : undefined} data-tooltip={application === 'PHARMACY' && sidebarCollapsed ? 'Sign out' : undefined} onClick={() => void signOut()}>{application === 'PHARMACY' && <span className="pharmacy-nav-icon" aria-hidden="true">↪</span>}<span className="pharmacy-nav-label">Sign out</span></button>
       </div>
     </aside>
-    <main className="main">
+    <main className="main" id="admin-main-content" tabIndex={-1}>
       <header className="topbar">
-        {application === 'ADMIN' && <button type="button" className="admin-sidebar-toggle admin-close-button" aria-label={adminSidebarOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={adminSidebarOpen} aria-controls="admin-sidebar-navigation" onClick={() => setAdminSidebarOpen((open) => !open)}><InlineIcon name={adminSidebarOpen ? 'close' : 'menu'} size={20} /></button>}
+        {application === 'ADMIN' && <button ref={adminSidebarToggleRef} type="button" className="admin-sidebar-toggle admin-close-button" aria-label={adminSidebarOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={adminSidebarOpen} aria-controls="admin-sidebar-navigation" onClick={() => setAdminSidebarOpen((open) => !open)}><InlineIcon name={adminSidebarOpen ? 'close' : 'menu'} size={20} /></button>}
         {application === 'PHARMACY' && <button className="pharmacy-sidebar-menu-toggle" aria-label={sidebarOpen ? 'Close sidebar' : 'Open sidebar'} title={sidebarOpen ? 'Close sidebar' : 'Open sidebar'} onClick={() => setSidebarOpen((open) => !open)}><InlineIcon name="menu" size={18} /></button>}
         {application === 'ADMIN' ? <nav className="breadcrumbs" aria-label="Breadcrumb">
           <button className="breadcrumb-link" onClick={() => navigateToPage('Dashboard')}>Home</button>
@@ -1072,11 +1090,11 @@ function DashboardApp({ application }: { application: Role }) {
             <InlineIcon name={pharmacyDarkMode ? 'sun' : 'moon'} size={16} />
           </button>}
           {application === 'PHARMACY' && <div className="notification-menu" ref={pharmacyNotificationMenuRef}>
-            <button className="notification-trigger pharmacy-notification-trigger" aria-expanded={pharmacyNotificationsOpen} aria-label={pharmacyUnreadCount ? `Open notifications, ${pharmacyUnreadCount} unread` : 'Open notifications'} onClick={() => setPharmacyNotificationsOpen((open) => !open)}>
+            <button ref={pharmacyNotificationTriggerRef} className="notification-trigger pharmacy-notification-trigger" aria-expanded={pharmacyNotificationsOpen} aria-haspopup="dialog" aria-label={pharmacyUnreadCount ? `Open notifications, ${pharmacyUnreadCount} unread` : 'Open notifications'} onClick={() => setPharmacyNotificationsOpen((open) => !open)}>
               <svg className="notification-bell" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
               {pharmacyUnreadCount > 0 && <span className="notification-count">{pharmacyUnreadCount > 99 ? '99+' : pharmacyUnreadCount}</span>}
             </button>
-            {pharmacyNotificationsOpen && <div className="notification-popover pharmacy-notification-popover">
+            {pharmacyNotificationsOpen && <div className="notification-popover pharmacy-notification-popover" role="dialog" aria-label="Notifications">
               <div className="notification-heading"><strong>Notifications</strong><button className="text-button" disabled={!pharmacyUnreadCount} onClick={markAllPharmacyNotificationsRead}>Mark all as read</button></div>
               {pharmacyNotifications.length ? pharmacyNotifications.map((notification) => <button className={'notification-item' + (readPharmacyNotificationIds.has(notification.id) ? '' : ' unread')} key={`${notification.order.id}-${notification.id}`} onClick={() => { markPharmacyNotificationRead(notification.id); setPharmacyNotificationsOpen(false); navigateToPage('Order List'); void openOrder(notification.order.id); }}>
                 <strong>{formatOrderStatus(notification.toStatus)}</strong><span>{notification.order.publicId}</span><time>{new Date(notification.createdAt).toLocaleString()}</time>
@@ -1084,12 +1102,12 @@ function DashboardApp({ application }: { application: Role }) {
             </div>}
           </div>}
           {application === 'ADMIN' && <div className="notification-menu" ref={adminNotificationMenuRef}>
-            <button className="notification-trigger" aria-expanded={notificationsOpen} aria-label={unreadCount ? 'Open notifications, ' + unreadCount + ' unread' : 'Open notifications'} onClick={() => { const willOpen = !notificationsOpen; setNotificationsOpen(willOpen); if (willOpen) { setNotificationNotice(''); void loadNotifications(); } }}>
+            <button ref={adminNotificationTriggerRef} className="notification-trigger" aria-expanded={notificationsOpen} aria-haspopup="dialog" aria-label={unreadCount ? 'Open notifications, ' + unreadCount + ' unread' : 'Open notifications'} onClick={() => { const willOpen = !notificationsOpen; setNotificationsOpen(willOpen); if (willOpen) { setNotificationNotice(''); void loadNotifications(); } }}>
               <svg className="notification-bell" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
               <span className="notification-trigger-label">Notifications</span>
               {unreadCount > 0 && <span className="notification-count">{unreadCount > 99 ? '99+' : unreadCount}</span>}
             </button>
-            {notificationsOpen && <div className="notification-popover">
+            {notificationsOpen && <div className="notification-popover" role="dialog" aria-label="Notifications">
               <div className="notification-heading">
                 <strong>Notifications</strong>
                 <div className="notification-heading-actions">
@@ -1157,8 +1175,8 @@ function DashboardApp({ application }: { application: Role }) {
           <button type="button" className="primary" onClick={() => navigateToPage('Dashboard')}>Go to dashboard</button>
         </section>
           : selected ? <OrderDetails key={selected.id} application={application} darkMode={application === 'ADMIN' && adminDarkMode} order={selected} pharmacies={pharmacies} serviceAreas={serviceAreas} mutate={mutate} back={backFromOrder} download={downloadPrescription} onError={(message) => setError(message)} />
-          : application === 'ADMIN' && ['Manage pharmacy access', 'Manage delivery access'].includes(page) ? <PartnerAccessRequests role={page === 'Manage pharmacy access' ? 'PHARMACY' : 'DELIVERY'} registrations={registrations} onReview={reviewRegistration} onVerifyDocuments={verifyRegistrationDocuments} onOpenDocument={openRegistrationDocument} />
-          : application === 'ADMIN' && page === 'Dashboard' ? <AdminDashboardPage metrics={metrics} pharmacies={pharmacies.length} deliveryPartners={partners.length} navigate={navigateToPage} openOrders={openOrdersFromOverview} loadTopMedicines={loadTopMedicines} serviceAreas={serviceAreas} orders={orders} total={orderFilters.total} openOrder={openOrder} />
+          : application === 'ADMIN' && ['Manage pharmacy access', 'Manage delivery access'].includes(page) ? <PartnerAccessRequests role={page === 'Manage pharmacy access' ? 'PHARMACY' : 'DELIVERY'} registrations={registrations} onReview={reviewRegistration} onVerifyDocuments={verifyRegistrationDocuments} onOpenDocument={openRegistrationDocument} actionError={error} actionNotice={notice} />
+          : application === 'ADMIN' && page === 'Dashboard' ? <AdminDashboardPage metrics={metrics} workflowCounts={adminWorkflowCounts} pharmacies={pharmacies.length} deliveryPartners={partners.length} navigate={navigateToPage} openOrders={openOrdersFromOverview} loadTopMedicines={loadTopMedicines} serviceAreas={serviceAreas} orders={orders} total={orderFilters.total} openOrder={openOrder} />
           : application === 'ADMIN' && page === 'Orders' ? <AdminOrdersPage navigate={navigateToPage} counts={adminWorkflowCounts} />
           : application === 'ADMIN' && page === 'Financials' ? <AdminFinancialsPage request={request} navigate={navigateToPage} overview={financialOverview} onOverviewChange={setFinancialOverview} />
           : application === 'ADMIN' && page === 'Masters' ? <AdminMastersPage navigate={navigateToPage} />
@@ -1174,7 +1192,8 @@ function DashboardApp({ application }: { application: Role }) {
           : <PharmacyWorkspacePage page={page} orders={orders} accountEmail={session.user.email} openOrder={openOrder} onViewOrders={() => navigateToPage('Order List')} />}
       </section>
     </main>
-  </div>;
+    </div>
+  </>;
 }
 
 function PartnerAccessRequests({
@@ -1183,17 +1202,29 @@ function PartnerAccessRequests({
   onReview,
   onVerifyDocuments,
   onOpenDocument,
+  actionError,
+  actionNotice,
 }: {
   role: 'PHARMACY' | 'DELIVERY';
   registrations: Registration[];
   onReview: (id: string, decision: 'approve' | 'reject') => Promise<void>;
   onVerifyDocuments: (id: string) => Promise<void>;
   onOpenDocument: (id: string, documentType: 'identity' | 'pan' | 'driving-license') => Promise<void>;
+  actionError: string;
+  actionNotice: string;
 }) {
   const requests = registrations.filter((registration) => registration.role === role);
   const label = role === 'PHARMACY' ? 'pharmacy' : 'delivery partner';
   const applicationId = new URLSearchParams(window.location.search).get('applicationId');
   const [query, setQuery] = useState('');
+  const [pendingAction, setPendingAction] = useState<string | null>(null);
+  const [activeRequestId, setActiveRequestId] = useState<string | null>(null);
+  async function runAction(id: string, action: string, callback: () => Promise<void>) {
+    if (pendingAction) return;
+    setActiveRequestId(id);
+    setPendingAction(`${id}/${action}`);
+    try { await callback(); } finally { setPendingAction(null); }
+  }
   const normalizedQuery = query.trim().toLowerCase();
   const visibleRequests = requests.filter((item) => [
     item.name,
@@ -1214,9 +1245,11 @@ function PartnerAccessRequests({
 
   return <section className="panel partner-access-panel">
     <header className="partner-access-heading">
-      <div><span className="eyebrow">PARTNER ONBOARDING</span><h2>{label === 'pharmacy' ? 'Pharmacy access requests' : 'Delivery partner access requests'}</h2><p className="muted">Review and decide who can join the MediGo {label} network.</p></div>
+      <div><span className="eyebrow">PARTNER ONBOARDING</span><h2>{label === 'pharmacy' ? 'Pharmacy access requests' : 'Delivery partner access requests'}</h2><p className="muted">Review and decide who can join the ZIVIPLUS {label} network.</p></div>
       <span className="partner-access-count">{requests.length} pending</span>
     </header>
+    {!pendingAction && actionNotice && <p className="success" role="status">{actionNotice}</p>}
+    {!pendingAction && actionError && !requests.some((item) => item.id === activeRequestId) && <p className="error" role="alert">{actionError}</p>}
     {requests.length ? <>
       <div className="partner-access-toolbar">
         <label htmlFor="partner-access-search">Find an application</label>
@@ -1236,10 +1269,12 @@ function PartnerAccessRequests({
         {role === 'DELIVERY' ? item.documentsVerifiedAt ? 'Documents verified' : documentsUploaded ? 'Ready for verification' : 'Documents incomplete' : item.licenseRef ? 'License provided' : 'License pending · optional'}
       </span>
       <div className="partner-access-actions">
-        {role === 'DELIVERY' && !item.documentsVerifiedAt && <button className="quiet" disabled={!documentsUploaded} title={!documentsUploaded ? 'All three documents must be uploaded before verification.' : undefined} onClick={() => void onVerifyDocuments(item.id)}>Verify documents</button>}
-        <button className="primary" disabled={role === 'DELIVERY' && !item.documentsVerifiedAt} title={role === 'DELIVERY' && !item.documentsVerifiedAt ? 'Review and verify all three documents before approval.' : undefined} onClick={() => void onReview(item.id, 'approve')}>Approve</button>
-        <button className="quiet" onClick={() => void onReview(item.id, 'reject')}>Decline</button>
+        {role === 'DELIVERY' && !item.documentsVerifiedAt && <button className="quiet" disabled={!documentsUploaded || !!pendingAction} title={!documentsUploaded ? 'All three documents must be uploaded before verification.' : undefined} onClick={() => void runAction(item.id, 'verify', () => onVerifyDocuments(item.id))}>{pendingAction === `${item.id}/verify` ? 'Verifying…' : 'Verify documents'}</button>}
+        <button className="primary" disabled={!!pendingAction || (role === 'DELIVERY' && !item.documentsVerifiedAt)} aria-describedby={role === 'DELIVERY' && !item.documentsVerifiedAt ? `approval-help-${item.id}` : undefined} onClick={() => void runAction(item.id, 'approve', () => onReview(item.id, 'approve'))}>{pendingAction === `${item.id}/approve` ? 'Approving…' : 'Approve'}</button>
+        <button className="quiet" disabled={!!pendingAction} onClick={() => void runAction(item.id, 'reject', () => onReview(item.id, 'reject'))}>{pendingAction === `${item.id}/reject` ? 'Declining…' : 'Decline'}</button>
       </div>
+      {role === 'DELIVERY' && !item.documentsVerifiedAt && <p className="partner-access-action-feedback" id={`approval-help-${item.id}`}>{documentsUploaded ? 'Review the uploaded identity, PAN, and driving licence below, then select Verify documents to enable approval.' : 'Approval requires all three documents. The applicant must finish uploading them first.'}</p>}
+      {activeRequestId === item.id && !pendingAction && actionError && <p className="partner-access-action-feedback error" role="alert">{actionError}</p>}
       <details className="partner-access-review" open={item.id === applicationId}>
         <summary>Review application details <span>Submitted {new Date(item.createdAt).toLocaleDateString()}</span></summary>
         <div className="partner-access-review-grid">
@@ -1523,8 +1558,8 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll }: { orders: Or
       <article className="pharmacy-panel pharmacy-recent-orders">
         <header><div><h2>Recent orders</h2><p>Latest orders assigned to your pharmacy</p></div><button onClick={onViewAll}>View all</button></header>
         <div className="table-wrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Requested items</th><th>Status</th><th>Created</th></tr></thead><tbody>
-          {filteredOrders.slice(0, 5).map((order) => <tr key={order.id} onClick={() => openOrder(order.id)}>
-            <td><button className="text-button">{order.publicId}</button></td>
+          {filteredOrders.slice(0, 5).map((order) => <tr key={order.id}>
+            <td><button type="button" className="text-button" onClick={() => openOrder(order.id)}>{order.publicId}</button></td>
             <td>{order.customer?.name || order.customer?.phone || 'Customer'}</td>
             <td>{order.items?.[0]?.description || 'Prescription'}</td>
             <td><span className={`status status-${order.status.toLowerCase()}`}>{order.status.replaceAll('_', ' ')}</span></td>
@@ -1587,7 +1622,7 @@ function PharmacyWorkspacePage({ page, orders, accountEmail, openOrder }: {
       <header><div><h2>Settings & user roles</h2><p>Signed-in workspace account</p></div></header>
       <div className="workspace-setting"><span>Email address</span><strong>{accountEmail}</strong></div>
       <div className="workspace-setting"><span>Workspace role</span><strong>Pharmacy</strong></div>
-      <p className="workspace-note">Pharmacy access and user roles are managed by your MediGo administrator. Contact your administrator if this account needs an access change.</p>
+      <p className="workspace-note">Pharmacy access and user roles are managed by your ZIVIPLUS administrator. Contact your administrator if this account needs an access change.</p>
     </section>}
   </div>;
 }
@@ -1944,7 +1979,7 @@ function OrderDetails({ application, darkMode, order, pharmacies, serviceAreas, 
             <span>Retail total</span><strong>{formatMoney(defaultRetail)}</strong>
           </div>
           <div className="admin-quotation-breakdown-item discount">
-            <span>MediGo discount · {mediGoDiscountPercent.toFixed(2)}%</span><strong>−{formatMoney(mediGoDiscountAmount)}</strong>
+            <span>ZIVIPLUS discount · {mediGoDiscountPercent.toFixed(2)}%</span><strong>−{formatMoney(mediGoDiscountAmount)}</strong>
           </div>
           <div className="admin-quotation-breakdown-item settlement">
             <span>Pharmacy subtotal after discount</span><strong>{formatMoney(defaultPartnerPrice)}</strong>

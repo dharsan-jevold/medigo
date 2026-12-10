@@ -1,0 +1,6 @@
+D:\projects\ak\medigo\node_modules\react-native-maps\android\src\main\jni\CMakeLists.txt
+D:\projects\ak\medigo\node_modules\react-native-reanimated\Common\NativeView\CMakeLists.txt
+D:\projects\ak\medigo\node_modules\react-native-safe-area-context\android\src\main\jni\CMakeLists.txt
+D:\projects\ak\medigo\node_modules\react-native-svg\android\src\main\jni\CMakeLists.txt
+D:\projects\ak\medigo\node_modules\react-native-worklets\android\build\generated\source\codegen\jni\CMakeLists.txt
+D:\projects\ak\medigo\node_modules\react-native\ReactAndroid\cmake-utils\default-app-setup\CMakeLists.txt

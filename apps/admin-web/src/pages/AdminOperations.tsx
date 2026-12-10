@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { confirmAction } from "../../../shared-assets/confirm-action";
+import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react';
 import { formatOrderStatus, orderStatuses } from '../services/order-statuses';
 import { InlineIcon } from '../components/InlineIcon';
 import { exportPharmacyFinancialsExcel, exportPharmacyFinancialsPdf } from '../utils/pharmacyFinancialExport';
+import { useModalAccessibility } from '../components/useModalAccessibility';
 
 type Request = <T>(path: string, options?: RequestInit) => Promise<T>;
 type PharmacySettlementMethod = 'BANK_TRANSFER' | 'CASH';
@@ -119,6 +121,13 @@ type ServiceAreaRecord = {
   pharmacies: Array<{ pharmacy: ServiceAreaChoice }>;
   deliveryPartners: Array<{ deliveryPartner: ServiceAreaChoice }>;
 };
+type ServiceZoneRecord = {
+  id: string; name: string; anchorPostalCode: string; active: boolean; postalCodes: string[];
+  serviceAreas: ServiceAreaRecord[]; isLegacy?: boolean;
+};
+type NearbyPostalCode = {
+  postalCode: string; locality: string; city: string; state: string; distanceKm: number; isOrigin: boolean; alreadyConfigured: boolean;
+};
 type RefundRecord = {
   id: string; publicId: string; status: string; paymentStatus: string | null; paymentMethod: string | null;
   paymentRef: string | null; refundStatus: string | null; refundAmount: string | number | null;
@@ -135,6 +144,7 @@ const adminCancelableOrderStatuses = new Set([
 ]);
 
 const inputClass = 'admin-input';
+const maxNearbyPinBatch = 100;
 function identityDocumentPattern(type: string) {
   if (type === 'AADHAAR') return '[2-9][0-9]{11}';
   if (type === 'VOTER_ID') return '[A-Za-z]{3}[0-9]{7}';
@@ -196,13 +206,51 @@ export default function AdminOperations({
   return null;
 }
 
+function ServiceAreaAssignmentPicker({
+  title,
+  records,
+  selectedIds,
+  onToggle,
+  activeOnly = false,
+  recommendedIds = [],
+}: {
+  title: string;
+  records: Array<{ id: string; name: string; active?: boolean }>;
+  selectedIds: string[];
+  onToggle: (id: string) => void;
+  activeOnly?: boolean;
+  recommendedIds?: string[];
+}) {
+  const recommended = new Set(recommendedIds);
+  const orderedRecords = [...records].sort((left, right) => Number(recommended.has(right.id)) - Number(recommended.has(left.id))
+    || left.name.localeCompare(right.name));
+  return <fieldset className="service-area-assignment">
+    <legend>{title}</legend>
+    {orderedRecords.length ? <div className="service-area-assignment-list">{orderedRecords.map((record) => <label key={record.id}>
+      <input type="checkbox" checked={selectedIds.includes(record.id)} disabled={activeOnly && record.active === false} onChange={() => onToggle(record.id)} />
+      <span>{record.name}{recommended.has(record.id) ? ' · registered for selected PIN' : ''}{record.active === false ? ' · inactive' : ''}</span>
+    </label>)}</div> : <p className="muted">No records available.</p>}
+  </fieldset>;
+}
+
 function ServiceAreaManagement({ request }: { request: Request }) {
   const [areas, setAreas] = useState<ServiceAreaRecord[]>([]);
+  const [zones, setZones] = useState<ServiceZoneRecord[]>([]);
   const [pharmacies, setPharmacies] = useState<DirectoryRecord[]>([]);
   const [partners, setPartners] = useState<DirectoryRecord[]>([]);
-  const [draft, setDraft] = useState<{ id?: string; name: string; city: string; locality: string; postalCode: string; active: boolean; pharmacyIds: string[]; deliveryPartnerIds: string[] } | null>(null);
+  const [draft, setDraft] = useState<{ id?: string; name: string; active: boolean; pharmacyIds: string[]; deliveryPartnerIds: string[] } | null>(null);
+  const [lookupPostalCode, setLookupPostalCode] = useState('');
+  const [nearbyPostalCodes, setNearbyPostalCodes] = useState<NearbyPostalCode[]>([]);
+  const [selectedNearbyPostalCodes, setSelectedNearbyPostalCodes] = useState<string[]>([]);
+  const nearbyQueryRef = useRef(0);
+  const [nearbyPharmacyIds, setNearbyPharmacyIds] = useState<string[]>([]);
+  const [nearbyDeliveryPartnerIds, setNearbyDeliveryPartnerIds] = useState<string[]>([]);
+  const [nearbyLoading, setNearbyLoading] = useState(false);
+  const [nearbyError, setNearbyError] = useState('');
+  const [nearbyNotice, setNearbyNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [deletingZoneId, setDeletingZoneId] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -210,12 +258,14 @@ function ServiceAreaManagement({ request }: { request: Request }) {
     setLoading(true);
     setError('');
     try {
-      const [areaRows, pharmacyRows, partnerRows] = await Promise.all([
+      const [areaRows, zoneRows, pharmacyRows, partnerRows] = await Promise.all([
         request<ServiceAreaRecord[]>('/admin/service-areas'),
+        request<ServiceZoneRecord[]>('/admin/service-zones'),
         request<DirectoryRecord[]>('/admin/pharmacies'),
         request<DirectoryRecord[]>('/admin/delivery-partners'),
       ]);
       setAreas(areaRows);
+      setZones(zoneRows);
       setPharmacies(pharmacyRows);
       setPartners(partnerRows);
     } catch (cause) {
@@ -229,90 +279,313 @@ function ServiceAreaManagement({ request }: { request: Request }) {
   function startCreate() {
     setError('');
     setNotice('');
-    setDraft({ name: '', city: '', locality: '', postalCode: '', active: true, pharmacyIds: [], deliveryPartnerIds: [] });
+    nearbyQueryRef.current += 1;
+    setLookupPostalCode('');
+    setNearbyPostalCodes([]);
+    setSelectedNearbyPostalCodes([]);
+    setNearbyPharmacyIds([]);
+    setNearbyDeliveryPartnerIds([]);
+    setNearbyError('');
+    setNearbyNotice('');
+    setDraft({ name: '', active: true, pharmacyIds: [], deliveryPartnerIds: [] });
   }
-  function startEdit(area: ServiceAreaRecord) {
+  function startEdit(zone: ServiceZoneRecord) {
     setError('');
     setNotice('');
-    setDraft({
-      id: area.id, name: area.name, city: area.city, locality: area.locality, postalCode: area.postalCode, active: area.active,
-      pharmacyIds: area.pharmacies.map(({ pharmacy }) => pharmacy.id),
-      deliveryPartnerIds: area.deliveryPartners.map(({ deliveryPartner }) => deliveryPartner.id),
-    });
+    nearbyQueryRef.current += 1;
+    setDraft({id:zone.id,name:zone.name,active:zone.active,
+      pharmacyIds:[...new Set(zone.serviceAreas.flatMap(area=>area.pharmacies.map(({pharmacy})=>pharmacy.id)))],
+      deliveryPartnerIds:[...new Set(zone.serviceAreas.flatMap(area=>area.deliveryPartners.map(({deliveryPartner})=>deliveryPartner.id)))]});
+    setLookupPostalCode(zone.anchorPostalCode);
+    setSelectedNearbyPostalCodes(zone.postalCodes);
+    setNearbyError('');
+    setNearbyNotice('');
+    void findNearbyPostalCodes(zone.anchorPostalCode,zone.id,zone.postalCodes);
   }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!draft || busy) return;
-    setBusy(true);
+    if (nearbyLoading) return;
     setError('');
     setNotice('');
+    if (!draft.name.trim()) {
+      setError('Enter a zone name.');
+      return;
+    }
+    if (!selectedNearbyPostalCodes.length || !nearbyPharmacyIds.length || !nearbyDeliveryPartnerIds.length) {
+      setError(!selectedNearbyPostalCodes.length
+        ? 'Select at least one PIN code for this zone.'
+        : 'Select at least one pharmacy and one delivery partner.');
+      return;
+    }
+    setBusy(true);
     try {
-      const { id, ...body } = draft;
-      const saved = await request<ServiceAreaRecord>(id ? `/admin/service-areas/${id}` : '/admin/service-areas', {
-        method: id ? 'PATCH' : 'POST',
-        body: JSON.stringify(body),
-      });
-      setNotice(`${saved.name} service area ${id ? 'updated' : 'created'}.`);
+      if (!draft.id) {
+        const postalCodes = nearbyPostalCodes
+          .filter((candidate) => selectedNearbyPostalCodes.includes(candidate.postalCode) && !candidate.alreadyConfigured)
+          .map((candidate) => candidate.postalCode);
+        const created = await request<ServiceZoneRecord>('/admin/service-areas/extend-nearby', {
+          method: 'POST',
+          body: JSON.stringify({
+            zoneName: draft.name,
+            originPostalCode: lookupPostalCode,
+            postalCodes,
+            pharmacyIds: nearbyPharmacyIds,
+            deliveryPartnerIds: nearbyDeliveryPartnerIds,
+          }),
+        });
+        setNotice(`${created.name} created with ${created.postalCodes.length} PIN code${created.postalCodes.length === 1 ? '' : 's'}.`);
+      } else {
+        const saved = await request<ServiceZoneRecord>(`/admin/service-zones/${draft.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            name: draft.name,
+            active: draft.active,
+            postalCodes: selectedNearbyPostalCodes,
+            pharmacyIds: nearbyPharmacyIds,
+            deliveryPartnerIds: nearbyDeliveryPartnerIds,
+          }),
+        });
+        setNotice(`${saved.name} updated with ${saved.postalCodes.length} PIN code${saved.postalCodes.length === 1 ? '' : 's'}.`);
+      }
       setDraft(null);
       await load();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not save service area.');
+      setError(cause instanceof Error ? cause.message : 'Could not save service zone.');
     } finally {
       setBusy(false);
     }
   }
-  async function toggleActive(area: ServiceAreaRecord) {
+  async function toggleActive(zone: ServiceZoneRecord) {
     setError('');
     setNotice('');
     try {
-      await request(`/admin/service-areas/${area.id}`, { method: 'PATCH', body: JSON.stringify({ active: !area.active }) });
-      setNotice(`${area.name} ${area.active ? 'deactivated' : 'activated'}.`);
+      await request(`/admin/service-zones/${zone.id}`, { method: 'PATCH', body: JSON.stringify({ active: !zone.active }) });
+      setNotice(`${zone.name} ${zone.active ? 'deactivated' : 'activated'}.`);
       await load();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not update service area.');
+      setError(cause instanceof Error ? cause.message : 'Could not update service zone.');
     }
   }
-  function toggleAssignment(field: 'pharmacyIds' | 'deliveryPartnerIds', id: string) {
-    setDraft((current) => {
-      if (!current) return current;
-      const ids = current[field];
-      return { ...current, [field]: ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id] };
-    });
+  async function deleteZone(zone: ServiceZoneRecord) {
+    if (deletingZoneId) return;
+    const target = 'service zone';
+    const pinCount = `${zone.postalCodes.length} PIN code${zone.postalCodes.length === 1 ? '' : 's'}`;
+    if (!(await confirmAction(
+      `Delete ${target} "${zone.name}"? This permanently removes coverage for ${pinCount}, along with all pharmacy and delivery-partner assignments. This cannot be undone.`,
+      { title: `Delete ${target}?`, confirmLabel: 'Delete', variant: 'danger' },
+    ))) return;
+    setError('');
+    setNotice('');
+    setDeletingZoneId(zone.id);
+    try {
+      await request(`/admin/service-zones/${encodeURIComponent(zone.id)}`, { method: 'DELETE' });
+      setDraft((current) => current?.id === zone.id ? null : current);
+      setNotice(`${zone.name} deleted; coverage for ${pinCount} and its assignments were removed.`);
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : `Could not delete ${target}.`);
+    } finally {
+      setDeletingZoneId('');
+    }
   }
-  function assignmentPicker(title: string, field: 'pharmacyIds' | 'deliveryPartnerIds', records: Array<{ id: string; name: string; active?: boolean }>) {
-    return <fieldset className="service-area-assignment">
-      <legend>{title}</legend>
-      {records.length ? <div className="service-area-assignment-list">{records.map((record) => <label key={record.id}>
-        <input type="checkbox" checked={draft?.[field].includes(record.id) || false} onChange={() => toggleAssignment(field, record.id)} />
-        <span>{record.name}{record.active === false ? ' · inactive' : ''}</span>
-      </label>)}</div> : <p className="muted">No records available.</p>}
-    </fieldset>;
+  function toggleNearbyAssignment(field: 'pharmacyIds' | 'deliveryPartnerIds', id: string) {
+    const update = field === 'pharmacyIds' ? setNearbyPharmacyIds : setNearbyDeliveryPartnerIds;
+    update((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
   }
+  async function findNearbyPostalCodes(postalCode: string, zoneId?: string, currentPostalCodes: string[] = []) {
+    const queryId = ++nearbyQueryRef.current;
+    setNearbyError('');
+    setNearbyNotice('');
+    setNearbyPostalCodes([]);
+    if (!zoneId) {
+      setSelectedNearbyPostalCodes([]);
+      setNearbyPharmacyIds([]);
+      setNearbyDeliveryPartnerIds([]);
+    }
+    setNearbyLoading(true);
+    try {
+      const zoneQuery = zoneId ? `&zoneId=${encodeURIComponent(zoneId)}` : '';
+      const result = await request<{ data: NearbyPostalCode[] }>(`/admin/service-areas/nearby-pincodes?postalCode=${encodeURIComponent(postalCode)}${zoneQuery}`);
+      if (queryId !== nearbyQueryRef.current) return;
+      setNearbyPostalCodes(result.data);
+      const origin = result.data.find((candidate) => candidate.isOrigin);
+      const selectedPins = zoneId
+        ? currentPostalCodes.filter((currentPostalCode) => result.data.some((candidate) => candidate.postalCode === currentPostalCode && !candidate.alreadyConfigured))
+        : origin && !origin.alreadyConfigured ? [origin.postalCode] : [];
+      setSelectedNearbyPostalCodes(selectedPins);
+      if (zoneId) return;
+      const sourceAreas = areas.filter((area) => area.active && selectedPins.includes(area.postalCode));
+      setNearbyPharmacyIds([...new Set(sourceAreas.flatMap((area) => area.pharmacies
+        .filter(({ pharmacy }) => pharmacy.active !== false)
+        .map(({ pharmacy }) => pharmacy.id)))]);
+      const registeredPartnerIds = partners
+        .filter((partner) => partner.active && selectedPins.includes(partner.postalCode || ''))
+        .map((partner) => partner.id);
+      const assignedPartnerIds = sourceAreas.flatMap((area) => area.deliveryPartners
+        .filter(({ deliveryPartner }) => deliveryPartner.active !== false)
+        .map(({ deliveryPartner }) => deliveryPartner.id));
+      setNearbyDeliveryPartnerIds([...new Set([...registeredPartnerIds, ...assignedPartnerIds])]);
+      if (origin?.locality) {
+        setDraft((current) => current && !current.id && !current.name.trim()
+          ? { ...current, name: `${origin.locality} Zone`.slice(0, 120) }
+          : current);
+      }
+      if (!result.data.some((candidate) => !candidate.isOrigin)) setNearbyNotice('No additional PIN codes were found within 10 km.');
+    } catch (cause) {
+      if (queryId === nearbyQueryRef.current) {
+        setNearbyError(cause instanceof Error ? cause.message : 'Could not find nearby PIN codes.');
+      }
+    } finally {
+      if (queryId === nearbyQueryRef.current) setNearbyLoading(false);
+    }
+  }
+  const selectedPinCodes = new Set(selectedNearbyPostalCodes);
+  const recommendedDeliveryPartnerIds = [...new Set([
+    ...partners
+      .filter((partner) => partner.active && selectedPinCodes.has(partner.postalCode || ''))
+      .map((partner) => partner.id),
+    ...areas
+      .filter((area) => area.active && selectedPinCodes.has(area.postalCode))
+      .flatMap((area) => area.deliveryPartners
+        .filter(({ deliveryPartner }) => deliveryPartner.active !== false)
+        .map(({ deliveryPartner }) => deliveryPartner.id)),
+  ])];
+  const zoneEditor = draft && <form className="admin-editor onboarding-form partner-edit-simple service-area-form" onSubmit={(event) => void save(event)}>
+    <header className="onboarding-header">
+      <div><p className="eyebrow">SERVICE AREA MANAGEMENT</p><h3>{draft.id ? 'Edit service zone' : 'Create service zone'}</h3><p className="muted">Update the coverage area and assigned service partners below.</p></div>
+      <button type="button" className="onboarding-close admin-close-button" aria-label="Close service zone editor" onClick={() => setDraft(null)}>×</button>
+    </header>
+    <div className="onboarding-form-body">
+      <section className="onboarding-step-panel">
+        <div className="onboarding-section-heading"><span>01</span><div><h4>Zone details</h4><p>Set the zone name, anchor PIN, and availability.</p></div></div>
+        <div className="onboarding-fields">
+          <label>Zone name<input className={inputClass} required minLength={2} maxLength={120} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
+          <label>Starting PIN code<input
+              className={inputClass}
+              inputMode="numeric"
+              pattern="[0-9]{6}"
+              maxLength={6}
+              required
+              value={lookupPostalCode}
+              readOnly={Boolean(draft.id)}
+              onChange={(event) => {
+                const postalCode = event.target.value.replace(/\D/g, '').slice(0, 6);
+                setLookupPostalCode(postalCode);
+                setError('');
+                setNearbyError('');
+                setNearbyNotice('');
+                setNearbyPostalCodes([]);
+                setSelectedNearbyPostalCodes([]);
+                setNearbyPharmacyIds([]);
+                setNearbyDeliveryPartnerIds([]);
+                if (/^\d{6}$/.test(postalCode)) {
+                  void findNearbyPostalCodes(postalCode);
+                } else {
+                  nearbyQueryRef.current += 1;
+                  setNearbyLoading(false);
+                }
+              }}
+          /></label>
+          {draft.id && <label className="onboarding-checkbox"><input type="checkbox" checked={draft.active} onChange={(event) => setDraft({ ...draft, active: event.target.checked })} /><span>Zone is active</span></label>}
+        </div>
+      </section>
+      <section className="onboarding-step-panel">
+        <div className="onboarding-section-heading"><span>02</span><div><h4>PIN code coverage</h4><p>Manage the PINs served by this zone. PINs already assigned to another zone cannot be selected.</p></div></div>
+        {nearbyLoading && <p className="muted" role="status">Finding nearby PIN codes…</p>}
+        {nearbyError && <p className="error" role="alert">{nearbyError}</p>}
+        {nearbyNotice && <p className="muted" role="status">{nearbyNotice}</p>}
+        {nearbyPostalCodes.length > 0 && <>
+          <p className="muted" aria-live="polite">
+            {selectedNearbyPostalCodes.length} PIN codes in this zone. Choose more nearby PINs or remove ones you don’t serve.
+          </p>
+          <div className="service-area-nearby-list">
+            {nearbyPostalCodes.map((candidate) => <label className={candidate.alreadyConfigured ? 'service-area-nearby-option configured' : 'service-area-nearby-option'} key={candidate.postalCode}>
+              <input
+                type="checkbox"
+                checked={candidate.alreadyConfigured || selectedNearbyPostalCodes.includes(candidate.postalCode)}
+                disabled={candidate.alreadyConfigured || busy
+                  || (!selectedNearbyPostalCodes.includes(candidate.postalCode) && selectedNearbyPostalCodes.length >= maxNearbyPinBatch)}
+                onChange={() => setSelectedNearbyPostalCodes((current) => current.includes(candidate.postalCode)
+                  ? current.filter((postalCode) => postalCode !== candidate.postalCode)
+                  : [...current, candidate.postalCode])}
+              />
+              <span className="service-area-nearby-location">
+                <strong>{candidate.postalCode} · {candidate.isOrigin ? 'Starting PIN' : `${candidate.distanceKm.toFixed(1)} km`}</strong>
+                <small>Area: {candidate.locality} · City: {candidate.city}</small>
+              </span>
+              <span className="service-area-nearby-distance">{candidate.alreadyConfigured ? 'In another zone' : candidate.isOrigin ? 'Starting area' : 'Nearby'}</span>
+            </label>)}
+          </div>
+        </>}
+        <p className="service-area-nearby-attribution">Distances are approximate straight-line measurements from GeoNames PIN-code centroids, not road distances or postal boundaries. Verify coverage before adding. Location data: <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">GeoNames</a>, licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>.</p>
+      </section>
+      {nearbyPostalCodes.length > 0 && <section className="onboarding-step-panel">
+        <div className="onboarding-section-heading"><span>03</span><div><h4>Service partners</h4><p>Choose the pharmacies and delivery partners assigned to this zone.</p></div></div>
+        <div className="service-area-assignment-grid">
+          <ServiceAreaAssignmentPicker
+            title="Pharmacies for this zone"
+            records={pharmacies}
+            selectedIds={nearbyPharmacyIds}
+            onToggle={(id) => toggleNearbyAssignment('pharmacyIds', id)}
+            activeOnly
+          />
+          <ServiceAreaAssignmentPicker
+            title="Delivery partners for this zone"
+            records={partners}
+            selectedIds={nearbyDeliveryPartnerIds}
+            onToggle={(id) => toggleNearbyAssignment('deliveryPartnerIds', id)}
+            activeOnly
+            recommendedIds={recommendedDeliveryPartnerIds}
+          />
+        </div>
+      </section>}
+    </div>
+    <footer className="onboarding-footer">
+      <button type="button" className="quiet" onClick={() => setDraft(null)}>Cancel</button>
+      <div className="onboarding-footer-actions">
+        <button type="submit" className="primary" disabled={busy || nearbyLoading || selectedNearbyPostalCodes.length === 0}>
+          {busy ? 'Saving…' : draft.id ? 'Save zone changes' : `Create zone with ${selectedNearbyPostalCodes.length || 0} PIN codes`}
+        </button>
+      </div>
+    </footer>
+  </form>;
   return <section className="workspace service-area-management">
     {error && <p className="error" role="alert">{error}</p>}
     {notice && <p className="success" role="status">{notice}</p>}
-    {!draft && <div className="service-area-toolbar"><span>{areas.length} service areas configured</span><button type="button" className="primary" onClick={startCreate}>Add service area</button></div>}
-    {draft && <form className="service-area-form panel" onSubmit={(event) => void save(event)}>
-      <header><div><h3>{draft.id ? 'Edit service area' : 'Create service area'}</h3><p>Choose the network members serving this location.</p></div><button type="button" className="quiet admin-close-action" onClick={() => setDraft(null)}>Close</button></header>
-      <div className="service-area-fields">
-        <label>Area name<input className={inputClass} required minLength={2} maxLength={120} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
-        <label>City<input className={inputClass} required minLength={2} maxLength={100} value={draft.city} onChange={(event) => setDraft({ ...draft, city: event.target.value })} /></label>
-        <label>Locality<input className={inputClass} required minLength={2} maxLength={100} value={draft.locality} onChange={(event) => setDraft({ ...draft, locality: event.target.value })} /></label>
-        <label>PIN code<input className={inputClass} required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={draft.postalCode} onChange={(event) => setDraft({ ...draft, postalCode: event.target.value.replace(/\D/g, '').slice(0, 6) })} /></label>
-      </div>
-      <div className="service-area-assignment-grid">
-        {assignmentPicker('Pharmacies', 'pharmacyIds', pharmacies)}
-        {assignmentPicker('Delivery partners', 'deliveryPartnerIds', partners)}
-      </div>
-      <div className="actions"><button type="button" className="quiet" onClick={() => setDraft(null)}>Cancel</button><button className="primary" disabled={busy}>{busy ? 'Saving…' : draft.id ? 'Save changes' : 'Create service area'}</button></div>
-    </form>}
-    {loading ? <p className="muted" role="status">Loading service areas…</p> : areas.length ? <div className="service-area-list">{areas.map((area) => <article className="service-area-card panel" key={area.id}>
-      <div className="service-area-card-heading"><div><span className="service-area-location">{area.city} · {area.postalCode}</span><h3>{area.name}</h3><p>{area.locality}</p></div><span className={`service-area-state${area.active ? ' active' : ''}`}>{area.active ? 'Active' : 'Inactive'}</span></div>
-      <div className="service-area-assigned-summary">
-        <span><strong>{area.pharmacies.length}</strong> pharmacies</span><span><strong>{area.deliveryPartners.length}</strong> delivery partners</span>
-      </div>
-      <div className="service-area-card-actions"><button type="button" className="quiet" onClick={() => startEdit(area)}>Edit coverage</button><button type="button" className="quiet" onClick={() => void toggleActive(area)}>{area.active ? 'Deactivate' : 'Activate'}</button></div>
-    </article>)}</div> : <p className="panel muted empty">No service areas have been configured yet.</p>}
+    {!draft && <div className="service-area-toolbar"><span>{zones.length} service zones configured</span><button type="button" className="primary" onClick={startCreate}>Create service zone</button></div>}
+    {draft && !draft.id && zoneEditor}
+    {loading ? <p className="muted" role="status">Loading service zones…</p> : zones.length ? <div className="service-area-list">{zones.map((zone) => {
+      const zoneAreas = zone.serviceAreas.filter((area) => zone.postalCodes.includes(area.postalCode));
+      const pharmacyIds = [...new Set(zoneAreas.flatMap((area) => area.pharmacies.map(({ pharmacy }) => pharmacy.id)))];
+      const deliveryPartnerIds = [...new Set(zoneAreas.flatMap((area) => area.deliveryPartners.map(({ deliveryPartner }) => deliveryPartner.id)))];
+      const cities = [...new Set(zoneAreas.map((area) => area.city))];
+      return <Fragment key={zone.id}>
+        {draft?.id === zone.id ? zoneEditor : <article className="service-area-card panel">
+        <div className="service-area-card-heading">
+          <div>
+            <span className="service-area-location">{zone.postalCodes.length} PIN codes · Anchor {zone.anchorPostalCode}</span>
+            <h3>{zone.name}</h3>
+            <p>{cities.join(', ') || 'No city details available'}</p>
+          </div>
+          <span className={`service-area-state${zone.active ? ' active' : ''}`}>{zone.active ? 'Active' : 'Inactive'}</span>
+        </div>
+        <div className="service-area-zone-pins">
+          {zoneAreas.map((area) => <span key={area.id}><strong>{area.postalCode}</strong><small>Area: {area.locality} · City: {area.city}</small></span>)}
+        </div>
+        <div className="service-area-assigned-summary">
+          <span><strong>{pharmacyIds.length}</strong> pharmacies</span><span><strong>{deliveryPartnerIds.length}</strong> delivery partners</span>
+        </div>
+        <div className="service-area-card-actions">
+          <button type="button" className="quiet" onClick={() => startEdit(zone)}>Edit zone</button>
+          <button type="button" className="quiet" onClick={() => void toggleActive(zone)}>{zone.active ? 'Deactivate' : 'Activate'}</button>
+          <button type="button" className="quiet service-area-delete" disabled={Boolean(deletingZoneId)} onClick={() => void deleteZone(zone)}>
+            {deletingZoneId === zone.id ? 'Deleting…' : 'Delete zone'}
+          </button>
+        </div>
+        </article>}
+      </Fragment>;
+    })}</div> : <p className="panel muted empty">No service zones have been configured yet.</p>}
   </section>;
 }
 
@@ -417,9 +690,27 @@ function RefundCancellationManagement({ request }: { request: Request }) {
         ['all', 'All', orders.length],
         ['open', 'Open orders', openOrders.length],
         ['cancelled', 'Cancelled / rejected', cancelledOrders.length],
-      ] as const).map(([value, label, count]) => <button key={value} type="button" role="tab" aria-selected={filter === value} className={filter === value ? 'active' : ''} onClick={() => setFilter(value)}>{label}<span>{count}</span></button>)}
+      ] as const).map(([value, label, count], index, tabs) => <button
+        key={value}
+        id={`refund-tab-${value}`}
+        type="button"
+        role="tab"
+        aria-selected={filter === value}
+        aria-controls="refund-tab-panel"
+        tabIndex={filter === value ? 0 : -1}
+        className={filter === value ? 'active' : ''}
+        onClick={() => setFilter(value)}
+        onKeyDown={(event) => {
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+          event.preventDefault();
+          const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+          const nextValue = tabs[nextIndex][0];
+          setFilter(nextValue);
+          document.getElementById(`refund-tab-${nextValue}`)?.focus();
+        }}
+      >{label}<span>{count}</span></button>)}
     </div>}
-    {loading ? <p className="muted" role="status">Loading cancellation records…</p> : visibleOrders.length ? <div className="refund-order-list">{visibleOrders.map((order) => {
+    {loading ? <p className="muted" role="status">Loading cancellation records…</p> : visibleOrders.length ? <div id="refund-tab-panel" role="tabpanel" aria-labelledby={`refund-tab-${filter}`} className="refund-order-list">{visibleOrders.map((order) => {
       const draft = drafts[order.id] || { amount: '', reference: '', note: '' };
       const isPaid = order.paymentStatus === 'PAID';
       const canCancel = adminCancelableOrderStatuses.has(order.status);
@@ -688,6 +979,8 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
   const [otpBusy, setOtpBusy] = useState(false);
   const [otpCode, setOtpCode] = useState('');
   const [currentEmail, setCurrentEmail] = useState('');
+  const duplicateNoticeRef = useRef<HTMLElement>(null);
+  useModalAccessibility(Boolean(duplicateNotice), () => setDuplicateNotice(''), duplicateNoticeRef);
   const [emailVerification, setEmailVerification] = useState<{ email: string; token: string; sent: boolean }>({ email: '', token: '', sent: false });
   const [registrationDocuments, setRegistrationDocuments] = useState<{ identity: File | null; pan: File | null; drivingLicense: File | null }>({ identity: null, pan: null, drivingLicense: null });
   const [identityDocumentType, setIdentityDocumentType] = useState('');
@@ -993,7 +1286,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
   }
 
   async function verifyPharmacyLicense(record: DirectoryRecord) {
-    if (!window.confirm(`Confirm that you checked ${record.name}'s pharmacy license with an official source?`)) return;
+    if (!(await confirmAction(`Confirm that you checked ${record.name}'s pharmacy license with an official source?`))) return;
     setError('');
     try {
       await request(`/admin/pharmacies/${encodeURIComponent(record.id)}/verify-license`, { method: 'POST' });
@@ -1038,7 +1331,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
             {!isSimpleProfileEdit && !isCreatePage && <p className="onboarding-note"><span className="onboarding-secure-icon" aria-hidden="true"><InlineIcon name="check" size={14} /></span> Sensitive identity numbers are encrypted before storage. New delivery partner applications require PDF, JPG, or PNG document scans up to 5 MB each. Payout details can be added later if needed.</p>}
             {pharmacy ? <>
               <section className="onboarding-step-panel" data-onboarding-step="0" hidden={!isSimpleProfileEdit && formStep !== 0}>
-                <div className="onboarding-section-heading"><span>01</span><div><h4>Business and contact</h4><p>Tell us how this pharmacy will appear in the MediGo network.</p></div></div>
+                <div className="onboarding-section-heading"><span>01</span><div><h4>Business and contact</h4><p>Tell us how this pharmacy will appear in the ZIVIPLUS network.</p></div></div>
                 <div className="onboarding-fields">
                   <label>Outlet name<input className={inputClass} name="name" required maxLength={160} defaultValue={editor === 'new' ? '' : editor.name} /></label>
                   <label>Legal business name<input className={inputClass} name="legalName" required maxLength={160} defaultValue={editor === 'new' ? '' : editor.legalName || ''} /></label>
@@ -1187,7 +1480,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
         })}
       </tbody></table>{!busy && records.length === 0 && <p className="muted empty">No {page.toLowerCase()} found.</p>}{busy && <p className="muted">Loading…</p>}</div>}
       {duplicateNotice && <div className="registration-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setDuplicateNotice(''); }}>
-        <section className="registration-dialog" role="alertdialog" aria-modal="true" aria-labelledby="registration-dialog-title" aria-describedby="registration-dialog-message">
+        <section ref={duplicateNoticeRef} className="registration-dialog" role="alertdialog" aria-modal="true" aria-labelledby="registration-dialog-title" aria-describedby="registration-dialog-message" tabIndex={-1}>
           <span className="registration-dialog-icon" aria-hidden="true">!</span>
           <p className="eyebrow">REGISTRATION CHECK</p>
           <h2 id="registration-dialog-title">This contact is already in use</h2>
@@ -1382,7 +1675,7 @@ function MedicineCatalog({ request, navigate }: { request: Request; navigate: (p
   }
 
   async function softDelete(medicine: Medicine) {
-    if (!window.confirm(`Are you sure you want to remove "${medicine.name}"? This will soft delete and deactivate it.`)) return;
+    if (!(await confirmAction(`Are you sure you want to remove "${medicine.name}"? This will soft delete and deactivate it.`))) return;
     setError('');
     try {
       await request(`/admin/medicines/${medicine.id}`, {
@@ -2038,7 +2331,7 @@ function PrescriptionManagement({
                 <div className="admin-ops-quotation-total" style={{ fontSize: 14, fontWeight: 700 }}>
                   Pharmacy price: <span className="admin-ops-quotation-price" style={{ fontSize: 16 }}>₹{pharmacySubtotal.toFixed(2)}</span>
                   <span className="admin-ops-quotation-subtext" style={{ display: 'block', marginTop: 4, fontSize: 12 }}>
-                    MediGo discount ({discountPercent.toFixed(2)}%): −₹{partnerDiscount.toFixed(2)} · Pharmacy settlement: ₹{partnerSettlement.toFixed(2)}
+                    ZIVIPLUS discount ({discountPercent.toFixed(2)}%): −₹{partnerDiscount.toFixed(2)} · Pharmacy settlement: ₹{partnerSettlement.toFixed(2)}
                   </span>
                 </div>
               </div>
@@ -2118,7 +2411,7 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
   const [selectedPharmacyId, setSelectedPharmacyId] = useState<string | null>(null);
   const [pharmacyDetail, setPharmacyDetail] = useState<any>(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<'orders' | 'history'>('orders');
+  const [activeTab, setActiveTab] = useState<'orders' | 'history' | 'bills'>('orders');
   const [detailFilters, setDetailFilters] = useState({
     status: 'ALL',
     method: 'ALL',
@@ -2139,6 +2432,8 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
     notes: string;
   }>({ method: 'BANK_TRANSFER', reference: '', notes: '' });
   const [settlingOrderId, setSettlingOrderId] = useState('');
+  const [billModal, setBillModal] = useState<any>(null);
+  const [settlingBillId, setSettlingBillId] = useState('');
   const [showSettlementModal, setShowSettlementModal] = useState(false);
   const [payoutSubmitting, setPayoutSubmitting] = useState(false);
   const [payoutForm, setPayoutForm] = useState<{
@@ -2158,6 +2453,12 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
   });
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const orderSettlementModalRef = useRef<HTMLElement>(null);
+  const billModalRef = useRef<HTMLElement>(null);
+  const settlementModalRef = useRef<HTMLElement>(null);
+  useModalAccessibility(Boolean(orderSettlementModal), () => setOrderSettlementModal(null), orderSettlementModalRef, Boolean(settlingOrderId));
+  useModalAccessibility(Boolean(billModal), () => setBillModal(null), billModalRef, Boolean(settlingBillId));
+  useModalAccessibility(showSettlementModal, () => setShowSettlementModal(false), settlementModalRef, payoutSubmitting);
 
   useEffect(() => {
     if (!notice) return;
@@ -2236,13 +2537,16 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
   }, []);
 
   useEffect(() => {
-    if (!orderSettlementModal) return;
+    if (!orderSettlementModal && !billModal) return;
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !settlingOrderId) setOrderSettlementModal(null);
+      if (event.key === 'Escape' && !settlingOrderId && !settlingBillId) {
+        setOrderSettlementModal(null);
+        setBillModal(null);
+      }
     };
     window.addEventListener('keydown', closeOnEscape);
     return () => window.removeEventListener('keydown', closeOnEscape);
-  }, [orderSettlementModal, settlingOrderId]);
+  }, [orderSettlementModal, billModal, settlingOrderId, settlingBillId]);
 
   function openPharmacy(pharmacyId: string) {
     setError('');
@@ -2266,6 +2570,48 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
       customerName: ord.customer?.name || ord.customer?.phone || 'Customer',
       amount,
     });
+  }
+
+  function openBill(bill: any) {
+    setError('');
+    setOrderSettlementForm({ method: 'BANK_TRANSFER', reference: '', notes: '' });
+    setBillModal(bill);
+  }
+
+  async function settleBill(bill: any) {
+    const method = orderSettlementForm.method;
+    const settlementReference = orderSettlementForm.reference.trim();
+    if (method !== 'CASH' && (!settlementReference || settlementReference.length < 3)) {
+      setError('Enter the bank transfer reference to settle this bill.');
+      return;
+    }
+    setSettlingBillId(bill.id);
+    setError('');
+    setNotice('');
+    try {
+      await request(`/admin/pharmacy-bills/${bill.id}/settle`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          method,
+          settlementReference: settlementReference || undefined,
+          notes: orderSettlementForm.notes.trim() || undefined,
+        }),
+      });
+      setNotice(`Bill ${bill.billNumber} was marked as settled.`);
+      setBillModal(null);
+      setOrderSettlementForm({ method: 'BANK_TRANSFER', reference: '', notes: '' });
+      if (selectedPharmacyId) {
+        await Promise.all([
+          loadPharmacyDetail(selectedPharmacyId, detailFilters),
+          loadDirectory(dirSearch, dirStatus),
+        ]);
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Failed to settle pharmacy bill');
+    } finally {
+      setSettlingBillId('');
+    }
   }
 
   async function settlePharmacy(orderId: string) {
@@ -2374,7 +2720,9 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
       dueCount: 0,
       pendingCount: 0,
     };
-    const ordersList = pharmacyDetail?.orders || [];
+    const allOrdersList = pharmacyDetail?.orders || [];
+    const ordersList = allOrdersList.filter((order: any) => !order.pharmacyBillId && order.pharmacySettlementStatus !== 'SETTLED');
+    const billsList = pharmacyDetail?.bills || [];
     const historyList = pharmacyDetail?.settlementHistory || [];
     const hasActiveFilters = Boolean(
       detailFilters.status !== 'ALL' ||
@@ -2389,7 +2737,7 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
       exportPharmacyFinancialsExcel({
         pharmacy,
         summary,
-        orders: ordersList,
+        orders: allOrdersList,
         settlementHistory: historyList,
         filters: detailFilters,
       });
@@ -2400,7 +2748,7 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
       exportPharmacyFinancialsPdf({
         pharmacy,
         summary,
-        orders: ordersList,
+        orders: allOrdersList,
         settlementHistory: historyList,
         filters: detailFilters,
       });
@@ -2595,7 +2943,14 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
             className={activeTab === 'orders' ? 'primary' : 'quiet'}
             onClick={() => setActiveTab('orders')}
           >
-            Orders &amp; Settlements ({ordersList.length})
+            Unbilled Orders ({ordersList.length})
+          </button>
+          <button
+            type="button"
+            className={activeTab === 'bills' ? 'primary' : 'quiet'}
+            onClick={() => setActiveTab('bills')}
+          >
+            Bills ({billsList.length})
           </button>
           <button
             type="button"
@@ -2678,6 +3033,38 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
               </div>
             )}
           </section>
+        ) : activeTab === 'bills' ? (
+          <section className="financial-panel">
+            <header className="financial-panel-heading">
+              <div>
+                <h2>Pharmacy bills</h2>
+                <p>Each bill groups its orders and is settled once as a single payment.</p>
+              </div>
+            </header>
+            {detailLoading && !pharmacyDetail ? (
+              <p className="muted empty">Loading pharmacy bills...</p>
+            ) : billsList.length ? (
+              <div className="table-wrap financial-table-wrap">
+                <table className="financial-table financial-pharmacy-bills-table">
+                  <thead><tr><th>Bill</th><th>Orders</th><th>Total</th><th>Status</th><th>Created</th><th>Action</th></tr></thead>
+                  <tbody>
+                    {billsList.map((bill: any) => (
+                      <tr key={bill.id}>
+                        <td><strong>{bill.billNumber}</strong></td>
+                        <td>{bill.orders?.length || 0} orders</td>
+                        <td><strong>{formatINR(bill.totalAmount)}</strong></td>
+                        <td><span className={`financial-status ${bill.status === 'SETTLED' ? 'paid' : 'pending'}`}>{bill.status === 'SETTLED' ? 'Paid' : 'Awaiting payment'}</span></td>
+                        <td>{new Date(bill.createdAt).toLocaleDateString()}</td>
+                        <td><button type="button" className="quiet financial-open-bill-button" onClick={() => openBill(bill)}>Open bill</button></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="muted empty">No bills have been submitted by this pharmacy.</p>
+            )}
+          </section>
         ) : (
           <section className="financial-panel">
             <header className="financial-panel-heading">
@@ -2754,7 +3141,7 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
           <div className="financial-settlement-modal-backdrop" onMouseDown={(event) => {
             if (event.target === event.currentTarget && !settlingOrderId) setOrderSettlementModal(null);
           }}>
-            <section className="financial-settlement-modal" role="dialog" aria-modal="true" aria-labelledby="financial-settle-order-title">
+            <section ref={orderSettlementModalRef} className="financial-settlement-modal" role="dialog" aria-modal="true" aria-labelledby="financial-settle-order-title" tabIndex={-1}>
               <header className="financial-settlement-modal-heading">
                 <div>
                   <p className="financial-overview-eyebrow">PHARMACY PAYMENT</p>
@@ -2767,7 +3154,7 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
                 <span><small>Customer</small><strong>{orderSettlementModal.customerName}</strong></span>
                 <span><small>Pharmacy amount due</small><strong>{formatINR(orderSettlementModal.amount)}</strong></span>
               </div>
-              <p className="financial-settlement-modal-help">Complete payment outside MediGo, then record the method and reference here.</p>
+              <p className="financial-settlement-modal-help">Complete payment outside ZIVIPLUS, then record the method and reference here.</p>
               {error && <p className="error" role="alert">{error}</p>}
               <form className="financial-settlement-modal-form" onSubmit={(event) => {
                 event.preventDefault();
@@ -2794,6 +3181,74 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
           </div>
         )}
 
+        {billModal && (
+          <div className="financial-settlement-modal-backdrop" onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !settlingBillId) setBillModal(null);
+          }}>
+            <section ref={billModalRef} className="financial-settlement-modal financial-bill-modal" role="dialog" aria-modal="true" aria-labelledby="financial-bill-title" tabIndex={-1}>
+              <header className="financial-settlement-modal-heading">
+                <div>
+                  <p className="financial-overview-eyebrow">PHARMACY BILL</p>
+                  <h2 id="financial-bill-title">{billModal.billNumber}</h2>
+                  <p>{pharmacy?.name || 'Pharmacy'} · Created {new Date(billModal.createdAt).toLocaleString()}</p>
+                </div>
+                <button type="button" className="quiet" disabled={Boolean(settlingBillId)} onClick={() => setBillModal(null)}>Close</button>
+              </header>
+              <div className="financial-bill-order-list">
+                <table className="financial-table">
+                  <thead><tr><th>Order</th><th>Order details</th><th>Payment</th><th>Amount</th></tr></thead>
+                  <tbody>
+                    {(billModal.orders || []).map((order: any) => (
+                      <tr key={order.id}>
+                        <td><button type="button" className="text-button" onClick={() => { setBillModal(null); openOrder(order.id); }}>{order.publicId}</button></td>
+                        <td>{order.items?.length ? order.items.map((item: any) => `${item.description} × ${item.quantity}`).join(', ') : formatOrderStatus(order.status)}</td>
+                        <td>{order.paymentStatus || 'PAID'}</td>
+                        <td><strong>{formatINR(order.pharmacySettlementAmount ?? order.partnerPrice ?? 0)}</strong></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="financial-settlement-modal-summary">
+                <span><small>Orders in bill</small><strong>{billModal.orders?.length || 0}</strong></span>
+                <span><small>Bill total</small><strong>{formatINR(billModal.totalAmount)}</strong></span>
+              </div>
+              {billModal.status === 'SETTLED' ? (
+                <div className="financial-bill-paid-note">
+                  <strong>Bill settled</strong>
+                  <span>{financialMethodLabel(billModal.method || 'BANK_TRANSFER')}{billModal.reference ? ` · ${billModal.reference}` : ''}{billModal.settledAt ? ` · ${new Date(billModal.settledAt).toLocaleString()}` : ''}</span>
+                </div>
+              ) : (
+                <>
+                  <p className="financial-settlement-modal-help">Record the single payment for this bill. All listed orders will be settled together and removed from individual settlement.</p>
+                  {error && <p className="error" role="alert">{error}</p>}
+                  <form className="financial-settlement-modal-form" onSubmit={(event) => {
+                    event.preventDefault();
+                    void settleBill(billModal);
+                  }}>
+                    <label>Payment method
+                      <select className="admin-input" value={orderSettlementForm.method} onChange={(event) => setOrderSettlementForm((current) => ({ ...current, method: event.target.value as PharmacySettlementMethod, reference: '' }))}>
+                        <option value="BANK_TRANSFER">Bank transfer</option>
+                        <option value="CASH">Cash</option>
+                      </select>
+                    </label>
+                    <label>{orderSettlementForm.method === 'CASH' ? 'Cash receipt number (optional)' : 'Bank / UTR reference'}
+                      <input className="admin-input" maxLength={120} required={orderSettlementForm.method !== 'CASH'} value={orderSettlementForm.reference} onChange={(event) => setOrderSettlementForm((current) => ({ ...current, reference: event.target.value }))} placeholder={orderSettlementForm.method === 'CASH' ? 'Optional receipt number' : 'Enter bank transfer reference'} />
+                    </label>
+                    <label>Notes (optional)
+                      <textarea className="admin-input" rows={2} maxLength={500} value={orderSettlementForm.notes} onChange={(event) => setOrderSettlementForm((current) => ({ ...current, notes: event.target.value }))} placeholder="Add a note if needed" />
+                    </label>
+                    <footer className="financial-settlement-modal-actions">
+                      <button type="button" className="quiet" disabled={Boolean(settlingBillId)} onClick={() => setBillModal(null)}>Cancel</button>
+                      <button type="submit" className="primary" disabled={Boolean(settlingBillId) || (orderSettlementForm.method !== 'CASH' && orderSettlementForm.reference.trim().length < 3)}>{settlingBillId ? 'Recording...' : `Settle ${formatINR(billModal.totalAmount)}`}</button>
+                    </footer>
+                  </form>
+                </>
+              )}
+            </section>
+          </div>
+        )}
+
         {showSettlementModal && (() => {
           const modalTotalDue = Number(summary.currentBalanceDue ?? summary.dueAmount ?? 0);
           const payingVal = Number(payoutForm.amountPaid || 0);
@@ -2804,11 +3259,13 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
               onClick={() => setShowSettlementModal(false)}
             >
               <section
+                ref={settlementModalRef}
                 className="financial-payout-modal"
                 role="dialog"
                 aria-modal="true"
                 aria-label="Record Pharmacy Settlement"
                 onClick={(e) => e.stopPropagation()}
+                tabIndex={-1}
               >
                 <header className="financial-payout-modal-heading">
                   <div>
@@ -3241,6 +3698,8 @@ function DeliverySettlementManagement({ request }: { request: Request }) {
   const [references, setReferences] = useState<Record<string, string>>({});
   const [failureReasons, setFailureReasons] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState('');
+  const payoutModalRef = useRef<HTMLElement>(null);
+  useModalAccessibility(Boolean(selectedEarning), () => setSelectedEarning(null), payoutModalRef, Boolean(busyId));
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [error, setError] = useState('');
@@ -3401,7 +3860,7 @@ function DeliverySettlementManagement({ request }: { request: Request }) {
     {selectedEarning && <div className="financial-settlement-modal-backdrop" onMouseDown={(event) => {
       if (event.target === event.currentTarget && !busyId) setSelectedEarning(null);
     }}>
-      <section className="financial-settlement-modal" role="dialog" aria-modal="true" aria-labelledby="delivery-settlement-title">
+      <section ref={payoutModalRef} className="financial-settlement-modal" role="dialog" aria-modal="true" aria-labelledby="delivery-settlement-title" tabIndex={-1}>
         <header className="financial-settlement-modal-heading">
           <div>
             <p className="financial-overview-eyebrow">DELIVERY PARTNER PAYMENT</p>
@@ -3414,7 +3873,7 @@ function DeliverySettlementManagement({ request }: { request: Request }) {
           <span><small>Amount due</small><strong>{formatINR(selectedEarning.amount)}</strong></span>
           <span><small>Payout status</small><strong>Due</strong></span>
         </div>
-        <p className="financial-settlement-modal-help">Complete the payment outside MediGo, then choose the method and record its reference if available.</p>
+        <p className="financial-settlement-modal-help">Complete the payment outside ZIVIPLUS, then choose the method and record its reference if available.</p>
         {error && <p className="error" role="alert">{error}</p>}
         <form className="financial-settlement-modal-form" onSubmit={(event) => void recordPayout(event)}>
           <label>Payment method

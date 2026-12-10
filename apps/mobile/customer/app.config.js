@@ -25,7 +25,13 @@ module.exports = ({ config }) => ({
   },
   plugins: [
     ...(config.plugins || []),
-    ['expo-build-properties', { android: { usesCleartextTraffic: process.env.NODE_ENV !== 'production' } }],
+    ['expo-build-properties', {
+      android: {
+        usesCleartextTraffic: process.env.NODE_ENV !== 'production',
+        // Room creates WorkManager's generated database by reflection at startup.
+        extraProguardRules: '-keep class androidx.work.impl.WorkDatabase_Impl { public <init>(); }',
+      },
+    }],
     './plugins/withGradleWrapperTimeout',
     ['./plugins/withApiNetworkSecurity', { apiUrl }],
   ],

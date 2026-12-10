@@ -15,7 +15,7 @@ export default function AdminAuditLogPage({ request }: { request: Request }) {
   const [to, setTo] = useState('');
   const [page, setPage] = useState(1);
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(true);
   const requestSequence = useRef(0);
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const firstResult = total ? (page - 1) * pageSize + 1 : 0;
@@ -97,7 +97,11 @@ export default function AdminAuditLogPage({ request }: { request: Request }) {
         {events.map((event) => <tr key={event.id}><td>{event.action.replaceAll('_', ' ')}</td><td>{event.resourceType}</td><td>{event.resourceId || '—'}</td><td>{event.actorId || 'System'}</td><td>{new Date(event.createdAt).toLocaleString()}</td></tr>)}
       </tbody></table>
       {busy && <p className="muted" role="status">Loading audit events…</p>}
-      {!busy && events.length === 0 && <p className="muted empty">{search || from || to ? 'No audit events match these filters.' : 'No audit events found.'}</p>}
+      {!busy && !error && events.length === 0 && <div className="muted empty" role="status">
+        <strong>{search || from || to ? "No matching audit events" : "No audit events yet"}</strong>
+        <p>{search ? <>No events match “{search}”. Try another keyword.</> : from || to ? "Try a different date range." : "Recorded actions will appear here."}</p>
+        {(search || from || to) && <button type="button" className="quiet" onClick={clearFilters}>Clear filters</button>}
+      </div>}
     </div>
     <div className="admin-pagination admin-audit-pagination">
       <span className="muted">Page <strong>{page}</strong> of {pageCount}</span>

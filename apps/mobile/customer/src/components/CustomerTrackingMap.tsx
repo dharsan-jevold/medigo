@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { DarkMode, Text, View } from './Appearance';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
 import type { Order, TrackingRoute } from '../App';
 
@@ -29,6 +29,7 @@ function formatDuration(seconds: number): string {
 }
 
 export function CustomerTrackingMap({ order, mapsConfigured, onRequestRoute }: Props) {
+  const dark = React.useContext(DarkMode);
   const map = useRef<MapView>(null);
   const requestRoute = useRef(onRequestRoute);
   const [route, setRoute] = useState<TrackingRoute | null>(null);
@@ -126,6 +127,7 @@ export function CustomerTrackingMap({ order, mapsConfigured, onRequestRoute }: P
 
       {showMap ? (
         <MapView
+          userInterfaceStyle={dark ? 'dark' : 'light'}
           ref={map}
           provider={PROVIDER_GOOGLE}
           style={{ height: 300, width: '100%' }}

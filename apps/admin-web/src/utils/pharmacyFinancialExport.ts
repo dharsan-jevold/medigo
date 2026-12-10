@@ -94,7 +94,7 @@ export function exportPharmacyFinancialsExcel(data: PharmacyFinancialExportInput
   const wb = XLSX.utils.book_new();
 
   const summaryRows = [
-    ['MediGo Pharmacy Financial Statement'],
+    ['ZIVIPLUS Pharmacy Financial Statement'],
     ['Pharmacy Name', pharmacy.name],
     ['Location', [pharmacy.area, pharmacy.city].filter(Boolean).join(', ') || '-'],
     ['Phone', pharmacy.phone || '-'],
@@ -158,7 +158,7 @@ export function exportPharmacyFinancialsExcel(data: PharmacyFinancialExportInput
   XLSX.utils.book_append_sheet(wb, historySheet, 'Settlement History');
 
   const dateTag = new Date().toISOString().slice(0, 10);
-  XLSX.writeFile(wb, `medigo-${slugifyName(pharmacy.name)}-financials-${dateTag}.xlsx`);
+  XLSX.writeFile(wb, `ziviplus-${slugifyName(pharmacy.name)}-financials-${dateTag}.xlsx`);
 }
 
 export function exportPharmacyFinancialsPdf(data: PharmacyFinancialExportInput) {
@@ -167,7 +167,7 @@ export function exportPharmacyFinancialsPdf(data: PharmacyFinancialExportInput) 
 
   doc.setFontSize(16);
   doc.setTextColor(15, 23, 42);
-  doc.text(`MediGo · Pharmacy Financial Statement`, 40, 42);
+  doc.text(`ZIVIPLUS · Pharmacy Financial Statement`, 40, 42);
 
   doc.setFontSize(11);
   doc.setTextColor(51, 65, 85);
@@ -259,6 +259,6 @@ export function exportPharmacyFinancialsPdf(data: PharmacyFinancialExportInput) 
   });
 
   const dateTag = new Date().toISOString().slice(0, 10);
-  doc.save(`medigo-${slugifyName(pharmacy.name)}-financials-${dateTag}.pdf`);
+  doc.save(`ziviplus-${slugifyName(pharmacy.name)}-financials-${dateTag}.pdf`);
 }
 

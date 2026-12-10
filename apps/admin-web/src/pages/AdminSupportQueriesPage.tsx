@@ -182,10 +182,30 @@ export default function AdminSupportQueriesPage({ request, apiUrl }: { request: 
       <h2>{section === 'customers' ? 'Customer queries' : 'Delivery partner queries'}</h2>
     </header>}
     {section && !queryId && <div className="support-status-tabs" role="tablist" aria-label="Filter support queries by resolution status">
-      <button type="button" role="tab" aria-selected={statusGroup === 'unresolved'} className={statusGroup === 'unresolved' ? 'active' : ''} onClick={() => selectStatusGroup('unresolved')}>Unresolved <span>{(section === 'customers' ? customers : partners).filter((query) => query.status.toUpperCase() !== 'RESOLVED').length}</span></button>
-      <button type="button" role="tab" aria-selected={statusGroup === 'resolved'} className={statusGroup === 'resolved' ? 'active' : ''} onClick={() => selectStatusGroup('resolved')}>Resolved <span>{(section === 'customers' ? customers : partners).filter((query) => query.status.toUpperCase() === 'RESOLVED').length}</span></button>
+      {([
+        ['unresolved', 'Unresolved', (section === 'customers' ? customers : partners).filter((query) => query.status.toUpperCase() !== 'RESOLVED').length],
+        ['resolved', 'Resolved', (section === 'customers' ? customers : partners).filter((query) => query.status.toUpperCase() === 'RESOLVED').length],
+      ] as const).map(([value, label, count], index, tabs) => <button
+        key={value}
+        id={`support-tab-${value}`}
+        type="button"
+        role="tab"
+        aria-selected={statusGroup === value}
+        aria-controls="support-tab-panel"
+        tabIndex={statusGroup === value ? 0 : -1}
+        className={statusGroup === value ? 'active' : ''}
+        onClick={() => selectStatusGroup(value)}
+        onKeyDown={(event) => {
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+          event.preventDefault();
+          const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+          const nextValue = tabs[nextIndex][0];
+          selectStatusGroup(nextValue);
+          document.getElementById(`support-tab-${nextValue}`)?.focus();
+        }}
+      >{label} <span>{count}</span></button>)}
     </div>}
-    {!loading && section === 'customers' && (visibleCustomers.length ? <div className="support-ticket-list">{visibleCustomers.map((query) => <article className="support-ticket-card" key={query.id}>
+    {!loading && section === 'customers' && (visibleCustomers.length ? <div id="support-tab-panel" role="tabpanel" aria-labelledby={`support-tab-${statusGroup}`} className="support-ticket-list">{visibleCustomers.map((query) => <article className="support-ticket-card" key={query.id}>
       <header className="support-ticket-header">
         <div><span className="support-ticket-kicker">CUSTOMER QUERY</span><h2>{query.category.replaceAll('_', ' ')}</h2></div>
         <span className={`support-ticket-status ${query.status.toLowerCase().replaceAll('_', '-')}`}>{query.status.replaceAll('_', ' ')}</span>
@@ -212,7 +232,7 @@ export default function AdminSupportQueriesPage({ request, apiUrl }: { request: 
         </div>
       </div>
     </article>)}</div> : <div className="panel">{queryId ? 'Query not found.' : `No ${statusGroup} queries.`}</div>)}
-    {!loading && section === 'partners' && (visiblePartners.length ? <div className="support-ticket-list">{visiblePartners.map((ticket) => <article className="support-ticket-card" key={ticket.id}>
+    {!loading && section === 'partners' && (visiblePartners.length ? <div id="support-tab-panel" role="tabpanel" aria-labelledby={`support-tab-${statusGroup}`} className="support-ticket-list">{visiblePartners.map((ticket) => <article className="support-ticket-card" key={ticket.id}>
       <header className="support-ticket-header">
         <div><span className="support-ticket-kicker">DELIVERY PARTNER QUERY</span><h2>{ticket.category.replaceAll('_', ' ')}</h2></div>
         <span className={`support-ticket-status ${ticket.status.toLowerCase().replaceAll('_', '-')}`}>{ticket.status.replaceAll('_', ' ')}</span>

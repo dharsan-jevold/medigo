@@ -96,14 +96,9 @@ export const PHARMACY_WORKFLOW_FILTERS: readonly PharmacyWorkflowFilterOption[] 
     description: 'Requests needing prescription or medicine clarification.',
   },
   {
-    value: 'ESTIMATE_SENT',
-    label: 'Estimate Sent',
-    description: 'Pharmacy has submitted an itemized price estimate.',
-  },
-  {
     value: 'AWAITING_CUSTOMER_APPROVAL',
     label: 'Awaiting Customer Approval',
-    description: 'Waiting for the customer to accept or reject the estimate.',
+    description: 'An estimate has been sent and is waiting for the customer to respond or complete payment.',
   },
   {
     value: 'PREPARING_MEDICINES',

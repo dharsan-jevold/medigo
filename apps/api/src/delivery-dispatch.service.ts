@@ -86,7 +86,9 @@ export class DeliveryDispatchService implements OnModuleInit, OnModuleDestroy {
           available: true,
           user: { is: { active: true } },
           serviceAreas: { some: { serviceAreaId: { in: serviceAreaIds } } },
-          assignments: { none: { orderId: order.id, status: { not: 'EXPIRED' } } },
+          // An expired offer is still an offer the partner has already seen.
+          // Keep it in history so the periodic scan does not notify them again.
+          assignments: { none: { orderId: order.id } },
         },
         orderBy: { name: 'asc' },
         select: { id: true, name: true },
@@ -102,7 +104,7 @@ export class DeliveryDispatchService implements OnModuleInit, OnModuleDestroy {
             available: true,
             user: { is: { active: true } },
             serviceAreas: { some: { serviceAreaId: { in: serviceAreaIds } } },
-            assignments: { none: { orderId: order.id, status: { not: 'EXPIRED' } } },
+            assignments: { none: { orderId: order.id } },
           },
           select: { id: true, name: true },
         });
@@ -142,7 +144,7 @@ export class DeliveryDispatchService implements OnModuleInit, OnModuleDestroy {
       const deliveries = await this.pushNotifications.sendToPartner(
         target.id,
         'New delivery offer',
-        `Order ${target.publicId} is awaiting delivery in ${target.area}. Open MediGo to accept it.`,
+        `Order ${target.publicId} is awaiting delivery in ${target.area}. Open ZIVIPLUS to accept it.`,
         { orderId: target.orderId, publicId: target.publicId },
       );
       for (const delivery of deliveries) {

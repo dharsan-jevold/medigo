@@ -1,0 +1,10 @@
+@property --ac-wipe {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+.animated-content-wrapper {
+  will-change: transform, opacity;
+}
+

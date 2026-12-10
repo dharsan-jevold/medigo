@@ -1,3 +1,4 @@
+import { AppErrorBoundary, NetworkStatus } from "../../shared-assets/WebState";
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Outlet, Route, Routes } from 'react-router-dom';
@@ -6,7 +7,7 @@ import DashboardApp from './pages/DashboardApp';
 const pharmacyBase = import.meta.env.BASE_URL.replace(/\/+$/, '') || '/';
 
 createRoot(document.getElementById('root')!).render(
-	<StrictMode>
+	<StrictMode><NetworkStatus /><AppErrorBoundary>
 		<BrowserRouter basename={pharmacyBase} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
 			<Routes>
 				<Route path="/" element={<DashboardApp application="PHARMACY" />}>
@@ -27,5 +28,5 @@ createRoot(document.getElementById('root')!).render(
 				</Route>
 			</Routes>
 		</BrowserRouter>
-	</StrictMode>
+	</AppErrorBoundary></StrictMode>
 );

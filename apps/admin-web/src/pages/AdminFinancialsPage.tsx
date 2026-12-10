@@ -113,6 +113,12 @@ function formatINR(value: number | string | null | undefined) {
   }).format(Number(value) || 0);
 }
 
+function formatChartINR(value: number) {
+  if (value >= 100000) return `₹${(value / 100000).toFixed(value >= 1000000 ? 1 : 0)}L`;
+  if (value >= 1000) return `₹${(value / 1000).toFixed(value >= 100000 ? 0 : 1)}K`;
+  return `₹${Math.round(value)}`;
+}
+
 function transactionLabel(type: string) {
   const labels: Record<string, string> = {
     CUSTOMER_PAYMENT: 'Customer payment',
@@ -140,6 +146,8 @@ export default function AdminFinancialsPage({ request, navigate, overview, onOve
   const [refunds, setRefunds] = useState<RefundRecord[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [errors, setErrors] = useState<string[]>([]);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [showChartData, setShowChartData] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -166,7 +174,7 @@ export default function AdminFinancialsPage({ request, navigate, overview, onOve
       setLoading(false);
     });
     return () => { active = false; };
-  }, [request, dateRange]);
+  }, [request, dateRange, reloadKey]);
 
   useEffect(() => {
     if (!dateRange.from || !dateRange.to || dateRange.from > dateRange.to) {
@@ -192,7 +200,7 @@ export default function AdminFinancialsPage({ request, navigate, overview, onOve
         setTrendLoading(false);
       });
     return () => { active = false; };
-  }, [request, dateRange]);
+  }, [request, dateRange, reloadKey]);
 
   const summary = transactions?.summary;
   const pendingRefunds = refunds?.filter((refund) => refund.refundStatus === 'PENDING' || refund.status === 'REFUND_PENDING') ?? [];
@@ -256,15 +264,18 @@ export default function AdminFinancialsPage({ request, navigate, overview, onOve
       <header className="financial-overview-detail-heading">
         <div className="financial-overview-title-layout">
           <button type="button" className="financial-icon-back" aria-label="Back to Financials" onClick={() => onOverviewChange(false)}><span aria-hidden="true">&lt;</span></button>
-          <div className="financial-overview-title"><p className="financial-overview-eyebrow">MEDIGO ADMIN FINANCE</p><h2>Financials overview</h2><p>Customer payments, pharmacy settlements, delivery payouts, and refunds.</p></div>
+          <div className="financial-overview-title"><p className="financial-overview-eyebrow">ZIVIPLUS ADMIN FINANCE</p><h2>Financials overview</h2><p>Customer payments, pharmacy settlements, delivery payouts, and refunds.</p></div>
         </div>
         <div className="financial-overview-range-controls">
-          <label className="financial-overview-period">From<input type="date" className="admin-input" value={dateRange.from} onChange={(event) => { setPeriod('CUSTOM'); setDateRange((range) => ({ ...range, from: event.target.value })); }} /></label>
-          <label className="financial-overview-period">To<input type="date" className="admin-input" value={dateRange.to} onChange={(event) => { setPeriod('CUSTOM'); setDateRange((range) => ({ ...range, to: event.target.value })); }} /></label>
+          <label className="financial-overview-period">From<input type="date" className="admin-input" max={dateRange.to || undefined} value={dateRange.from} onChange={(event) => { setPeriod('CUSTOM'); setDateRange((range) => ({ ...range, from: event.target.value })); }} /></label>
+          <label className="financial-overview-period">To<input type="date" className="admin-input" min={dateRange.from || undefined} value={dateRange.to} onChange={(event) => { setPeriod('CUSTOM'); setDateRange((range) => ({ ...range, to: event.target.value })); }} /></label>
         </div>
         <div className="financial-overview-presets">{periodOptions.map((option) => <button type="button" key={option.value} className={period === option.value ? 'active' : ''} aria-pressed={period === option.value} onClick={() => { setPeriod(option.value); setDateRange(periodRange(option.value)); }}>{option.label}</button>)}</div>
       </header>
-      {errors.length > 0 && <div className="financial-overview-errors" role="status"><strong>Some finance data is unavailable.</strong><span>{errors.join(' ')}</span></div>}
+      {errors.length > 0 && <div className="financial-overview-errors" role="alert">
+        <div><strong>Some finance data is unavailable.</strong><span>{errors.join(' ')}</span></div>
+        <button type="button" className="quiet" onClick={() => setReloadKey((key) => key + 1)}>Retry unavailable data</button>
+      </div>}
       <section className="financial-overview-metrics" aria-label="Financial overview cards" aria-busy={loading}>
         {metricCards.map((card) => <article className={`financial-overview-metric ${card.tone}`} key={card.label}>
           <div className="financial-overview-metric-heading"><span>{card.label}</span><i><InlineIcon name={card.icon} size={20} /></i></div>
@@ -273,11 +284,20 @@ export default function AdminFinancialsPage({ request, navigate, overview, onOve
         </article>)}
       </section>
       <section className="financial-panel financial-overview-chart" aria-label="Customer collections and partner payments chart" aria-busy={trendLoading}>
-        <header className="financial-overview-panel-heading"><div><h3>Customer Collections vs Partner Payments</h3><p>Customer payments compared with pharmacy settlements, delivery payouts, and refunds.</p></div></header>
+        <header className="financial-overview-panel-heading">
+          <div><h3>Customer Collections vs Partner Payments</h3><p>Customer payments compared with pharmacy settlements, delivery payouts, and refunds.</p></div>
+          {trend.length > 0 && <button type="button" className="quiet financial-overview-data-toggle" aria-expanded={showChartData} aria-controls="financial-overview-chart-data" onClick={() => setShowChartData((visible) => !visible)}>
+            {showChartData ? 'Hide chart data' : 'View chart data'}
+          </button>}
+        </header>
         <div className="financial-overview-chart-legend"><span className="revenue">Customer collections</span><span className="expenses">Partner payouts & refunds</span></div>
         {trendLoading ? <p className="financial-overview-chart-state" role="status">Loading chart…</p> : trend.length ? <svg className="financial-overview-line-chart" viewBox="0 0 800 270" role="img" aria-label={trend.map((point) => `${point.label}: customer collections ${formatINR(point.revenue)}, partner payouts and refunds ${formatINR(point.expenses)}`).join('; ')}>
           <defs><linearGradient id="financialRevenueFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#244aa5" stopOpacity=".65" /><stop offset="100%" stopColor="#244aa5" stopOpacity="0" /></linearGradient></defs>
           {[40, 84, 128, 172, 216].map((y) => <line key={y} x1="58" x2="750" y1={y} y2={y} className="gridline" />)}
+          {[216, 172, 128, 84, 40].map((y, index) => {
+            const value = trendMaximum * (4 - index) / 4;
+            return <text key={`y-${y}`} x="50" y={y + 4} textAnchor="end" className="financial-overview-y-label">{formatChartINR(value)}</text>;
+          })}
           <path d={`${trendLine('revenue')} L ${trendCoordinates('revenue')[trend.length - 1]?.x ?? 750} 216 L ${trendCoordinates('revenue')[0]?.x ?? 58} 216 Z`} className="revenue-area" />
           <path d={trendLine('revenue')} className="revenue-line" />
           <path d={trendLine('expenses')} className="expenses-line" />
@@ -285,6 +305,13 @@ export default function AdminFinancialsPage({ request, navigate, overview, onOve
           {trendCoordinates('expenses').map((point, index) => <circle key={`exp-${index}`} cx={point.x} cy={point.y} r="3" className="expenses-point"><title>{trend[index].label}: {formatINR(trend[index].expenses)}</title></circle>)}
           {trend.map((point, index) => <text key={point.label} x={trend.length < 2 ? 400 : 58 + index * (684 / (trend.length - 1))} y="250" textAnchor="middle" className="x-label">{point.label}</text>)}
         </svg> : <p className="financial-overview-chart-state">No financial totals for this period.</p>}
+        {showChartData && trend.length > 0 && <div id="financial-overview-chart-data" className="table-wrap financial-overview-chart-table">
+          <table>
+            <caption>Financial totals for each chart period</caption>
+            <thead><tr><th scope="col">Period</th><th scope="col">Customer collections</th><th scope="col">Partner payouts & refunds</th></tr></thead>
+            <tbody>{trend.map((point) => <tr key={point.label}><th scope="row">{point.label}</th><td>{formatINR(point.revenue)}</td><td>{formatINR(point.expenses)}</td></tr>)}</tbody>
+          </table>
+        </div>}
       </section>
       <p className="financial-overview-note">Settled totals follow the selected period; pharmacy, delivery, and refund amounts show current queues. Customer order value reflects orders currently marked paid, not provider reconciliation or a general ledger.</p>
       <section id="financial-recent-activities" className="financial-overview-recent-grid" aria-label="Recent financial activity">
@@ -292,10 +319,12 @@ export default function AdminFinancialsPage({ request, navigate, overview, onOve
           <section className="financial-panel financial-overview-activity">
             <header className="financial-overview-panel-heading"><div><h3>Customer payment activity</h3><p>Recent customer order payment records.</p></div><span className="financial-overview-panel-count">{customerActivities.length}</span></header>
             {renderActivityList(customerActivities)}
+            <button type="button" className="text-button financial-overview-view-action" onClick={() => navigate('Transactions')}>View transaction history <span aria-hidden="true">→</span></button>
           </section>
           <section className="financial-panel financial-overview-activity">
             <header className="financial-overview-panel-heading"><div><h3>Partner payments & refunds</h3><p>Recorded pharmacy settlements, delivery payouts, and refunds.</p></div><span className="financial-overview-panel-count">{partnerActivities.length}</span></header>
             {renderActivityList(partnerActivities)}
+            <button type="button" className="text-button financial-overview-view-action" onClick={() => navigate('Pharmacy Settlements')}>View partner settlements <span aria-hidden="true">→</span></button>
           </section>
         </>}
       </section>

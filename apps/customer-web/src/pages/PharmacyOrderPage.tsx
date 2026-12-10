@@ -315,7 +315,7 @@ export const PharmacyOrderPage: React.FC<PharmacyOrderPageProps> = ({
             className="pharmacies-grid"
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))',
               gap: 20,
               marginBottom: 24,
             }}
@@ -548,11 +548,11 @@ export const PharmacyOrderPage: React.FC<PharmacyOrderPageProps> = ({
                 alignItems: 'center',
                 gap: 8,
                 borderRadius: 8,
-                backgroundColor: '#146C43',
+                backgroundColor: '#3FC026',
                 color: '#FFFFFF',
                 border: 'none',
                 cursor: 'pointer',
-                boxShadow: '0 2px 6px rgba(20, 108, 67, 0.2)',
+                boxShadow: '0 2px 6px rgba(63, 192, 38, 0.24)',
               }}
               onClick={handleProceedToReview}
             >

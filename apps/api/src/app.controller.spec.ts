@@ -7,8 +7,35 @@ import {
  pharmacyOrderScope,
  transitions,
 } from './app.controller';
+import { PostalCodeNearbyService, type PostalCodeLocation } from './postal-code-nearby.service';
 import { createHash } from 'crypto';
 import * as bcrypt from 'bcrypt';
+import { OnboardingDataService } from './onboarding-data.service';
+
+describe('admin document numbers',()=>{
+ const current=new OnboardingDataService(Buffer.alloc(32,1).toString('base64'));
+ const previous=new OnboardingDataService(Buffer.alloc(32,2).toString('base64'));
+ const unreadable=previous.encrypt('old-value');
+ it('keeps both admin lists readable when individual fields cannot be authenticated',async()=>{
+  const good=current.encrypt('readable');
+  const db:any={
+   pharmacy:{findMany:async()=>[{panNumberEncrypted:unreadable},{panNumberEncrypted:good}]},
+   deliveryPartner:{findMany:async()=>[{identityDocumentRefEncrypted:good,panNumberEncrypted:null,drivingLicenseRefEncrypted:unreadable}]}
+  };
+  const controller=new AppController(db,{} as any,{} as any,{} as any,current,{} as any);
+  expect(await controller.pharmacies()).toEqual([{panNumber:null},{panNumber:'readable'}]);
+  expect(await controller.partners()).toEqual([{
+   identityDocumentRef:'readable',panNumber:'',drivingLicenseRef:null,
+   hasIdentityDocumentUpload:false,hasPanDocumentUpload:false,hasDrivingLicenseUpload:false
+  }]);
+ });
+ it('requires manual verification when replacing an unreadable licence',async()=>{
+  const db:any={deliveryPartner:{findUnique:async()=>({drivingLicenseRefEncrypted:unreadable})}};
+  const controller=new AppController(db,{} as any,{} as any,{} as any,current,{} as any);
+  await expect(controller.updatePartner('partner',{drivingLicenseRef:'TN0120110123456'},{}))
+   .rejects.toThrow('manually checked');
+ });
+});
 describe('admin audit filters',()=>{
  it('searches audit fields and paginates within an inclusive date range',async()=>{
   const db:any={auditLog:{
@@ -600,7 +627,7 @@ describe('pharmacy settlement notifications',()=>{
    resourceId:'order-1',
    type:'PHARMACY_PAYMENT_SETTLED',
    title:'Pharmacy payment marked as settled',
-   message:'Payment of ₹450.00 for order MG-001 has been recorded by MediGo admin via bank transfer. Reference: UTR-123.'
+   message:'Payment of ₹450.00 for order MG-001 has been recorded by ZIVIPLUS admin via bank transfer. Reference: UTR-123.'
   }});
   expect(tx.auditLog.create).toHaveBeenCalled();
  });
@@ -623,7 +650,7 @@ describe('pharmacy settlement notifications',()=>{
    orderId:'order-1',amount:expect.anything(),method:'CASH',reference:null,notes:'Cash received by pharmacy manager',actorId:'admin-1'
   })});
   expect(tx.pharmacyNotification.create).toHaveBeenCalledWith({data:expect.objectContaining({
-   message:'Payment of ₹450.00 for order MG-001 has been recorded by MediGo admin via cash.'
+   message:'Payment of ₹450.00 for order MG-001 has been recorded by ZIVIPLUS admin via cash.'
   })});
  });
  it('requires a bank transfer reference and rejects the unsupported Razorpay Route method',async()=>{
@@ -1686,6 +1713,214 @@ describe('service area availability', () => {
     }));
   });
 
+});
+
+describe('admin nearby PIN-code coverage', () => {
+  const locations: PostalCodeLocation[] = [
+    { postalCode: '600001', locality: 'North', city: 'Chennai', state: 'Tamil Nadu', latitude: 13, longitude: 80 },
+    { postalCode: '600002', locality: 'Central', city: 'Chennai', state: 'Tamil Nadu', latitude: 13.05, longitude: 80 },
+    { postalCode: '600003', locality: 'South', city: 'Chennai', state: 'Tamil Nadu', latitude: 13.08, longitude: 80 },
+    { postalCode: '600004', locality: 'Far', city: 'Chennai', state: 'Tamil Nadu', latitude: 13.12, longitude: 80 },
+  ];
+
+  function makeController(db: any) {
+    return new AppController(
+      db, {} as any, {} as any, {} as any, {} as any, {} as any,
+      undefined, undefined, undefined, new PostalCodeNearbyService(locations)
+    );
+  }
+
+  it('returns selected PIN service areas as one zone and keeps legacy areas editable', async () => {
+    const db: any = {
+      serviceZone: {
+        findMany: jest.fn().mockResolvedValue([{
+          id: 'zone-1',
+          name: 'Dindigul Zone',
+          anchorPostalCode: '624002',
+          active: true,
+          serviceAreas: [{ id: 'area-1', postalCode: '624002', active: true }, { id: 'area-2', postalCode: '624003', active: true }],
+        }]),
+      },
+      serviceArea: {
+        findMany: jest.fn().mockResolvedValue([{
+          id: 'legacy-area', name: 'Old area', postalCode: '600001', active: true,
+        }]),
+      },
+    };
+
+    const zones = await makeController(db).adminServiceZones();
+
+    expect(zones).toEqual([
+      expect.objectContaining({ id: 'zone-1', name: 'Dindigul Zone', postalCodes: ['624002', '624003'], isLegacy: false }),
+      expect.objectContaining({ id: 'legacy-area', name: 'Old area', postalCodes: ['600001'], isLegacy: true }),
+    ]);
+  });
+
+  it('marks already configured PINs in the nearby suggestions', async () => {
+    const db: any = {
+      serviceArea: { findMany: jest.fn().mockResolvedValue([{ postalCode: '600002' }]) },
+    };
+
+    const result = await makeController(db).nearbyAdminServiceAreaPostalCodes('600001');
+
+    expect(result.radiusKm).toBe(10);
+    expect(result.data).toEqual(expect.arrayContaining([
+      expect.objectContaining({ postalCode: '600001', isOrigin: true, distanceKm: 0 }),
+      expect.objectContaining({ postalCode: '600002', alreadyConfigured: true }),
+      expect.objectContaining({ postalCode: '600003', alreadyConfigured: false }),
+    ]));
+  });
+
+  it('rejects selected PINs outside the 10 km suggestions before creating coverage', async () => {
+    const db: any = {
+      serviceArea: { findMany: jest.fn().mockResolvedValue([]) },
+      $transaction: jest.fn(),
+    };
+
+    await expect(makeController(db).extendAdminServiceAreas({
+      zoneName: 'North Zone',
+      originPostalCode: '600001',
+      postalCodes: ['600004'],
+      pharmacyIds: ['pharmacy-1'],
+      deliveryPartnerIds: ['partner-1'],
+    }, { user: { sub: 'admin-1' } })).rejects.toThrow('Every selected PIN code must be within 10 km');
+    expect(db.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('creates selected nearby PIN service areas with provider assignments and audit entries', async () => {
+    const tx: any = {
+      serviceZone: { create: jest.fn().mockResolvedValue({ id: 'zone-1', name: 'North Zone', anchorPostalCode: '600001', active: true }) },
+      serviceArea: { create: jest.fn(async ({ data }) => ({ id: `area-${data.postalCode}`, ...data })) },
+      pharmacy: { count: jest.fn().mockResolvedValue(1) },
+      deliveryPartner: { count: jest.fn().mockResolvedValue(1) },
+      pharmacyServiceArea: { deleteMany: jest.fn(), createMany: jest.fn() },
+      deliveryPartnerServiceArea: { deleteMany: jest.fn(), createMany: jest.fn() },
+      auditLog: { create: jest.fn() },
+    };
+    const db: any = {
+      serviceArea: { findMany: jest.fn().mockResolvedValue([]) },
+      $transaction: jest.fn((callback: (transaction: any) => Promise<unknown>) => callback(tx)),
+    };
+
+    const created = await makeController(db).extendAdminServiceAreas({
+      zoneName: 'North Zone',
+      originPostalCode: '600001',
+      postalCodes: ['600001', '600002'],
+      pharmacyIds: ['pharmacy-1'],
+      deliveryPartnerIds: ['partner-1'],
+    }, { user: { sub: 'admin-1' } });
+
+    expect(created).toEqual({
+      id: 'zone-1',
+      name: 'North Zone',
+      anchorPostalCode: '600001',
+      active: true,
+      postalCodes: ['600001', '600002'],
+      serviceAreas: [
+        expect.objectContaining({ postalCode: '600001', locality: 'North', city: 'Chennai', zoneId: 'zone-1' }),
+        expect.objectContaining({ postalCode: '600002', locality: 'Central', city: 'Chennai', zoneId: 'zone-1' }),
+      ],
+    });
+    expect(tx.pharmacyServiceArea.createMany).toHaveBeenNthCalledWith(1, { data: [{ serviceAreaId: 'area-600001', pharmacyId: 'pharmacy-1' }] });
+    expect(tx.deliveryPartnerServiceArea.createMany).toHaveBeenNthCalledWith(2, { data: [{ serviceAreaId: 'area-600002', deliveryPartnerId: 'partner-1' }] });
+    expect(tx.auditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ action: 'SERVICE_ZONE_CREATE', resourceId: 'zone-1' }),
+    }));
+  });
+
+  it('updates PIN membership and provider assignments together for one service zone', async () => {
+    const tx: any = {
+      serviceZone: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'zone-1', name: 'Old zone', anchorPostalCode: '600001', active: true,
+          serviceAreas: [{ id: 'area-600001', postalCode: '600001' }, { id: 'area-600002', postalCode: '600002' }],
+        }),
+        update: jest.fn().mockResolvedValue({ id: 'zone-1', name: 'North Zone', anchorPostalCode: '600001', active: true }),
+      },
+      serviceArea: {
+        findMany: jest.fn().mockResolvedValue([]),
+        updateMany: jest.fn(),
+        create: jest.fn(async ({ data }) => ({ id: `area-${data.postalCode}`, ...data })),
+      },
+      pharmacy: { count: jest.fn().mockResolvedValue(1) },
+      deliveryPartner: { count: jest.fn().mockResolvedValue(1) },
+      pharmacyServiceArea: { deleteMany: jest.fn(), createMany: jest.fn() },
+      deliveryPartnerServiceArea: { deleteMany: jest.fn(), createMany: jest.fn() },
+      auditLog: { create: jest.fn() },
+    };
+    const db: any = {
+      $transaction: jest.fn((callback: (transaction: any) => Promise<unknown>) => callback(tx)),
+    };
+
+    const updated = await makeController(db).updateAdminServiceZone('zone-1', {
+      name: 'North Zone',
+      active: true,
+      postalCodes: ['600001', '600003'],
+      pharmacyIds: ['pharmacy-1'],
+      deliveryPartnerIds: ['partner-1'],
+    }, { user: { sub: 'admin-1' } });
+
+    expect(updated).toEqual(expect.objectContaining({ id: 'zone-1', name: 'North Zone', postalCodes: ['600001', '600003'] }));
+    expect(tx.serviceArea.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: ['area-600002'] } },
+      data: { active: false },
+    });
+    expect(tx.serviceArea.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ postalCode: '600003', zoneId: 'zone-1', active: true }),
+    }));
+    expect(tx.deliveryPartnerServiceArea.createMany).toHaveBeenCalledTimes(2);
+  });
+
+  it('deletes a service zone and its PIN coverage with an audit entry', async () => {
+    const tx: any = {
+      serviceZone: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'zone-1', name: 'North Zone', anchorPostalCode: '600001',
+          serviceAreas: [{ postalCode: '600001' }, { postalCode: '600002' }],
+        }),
+        delete: jest.fn(),
+      },
+      serviceArea: {
+        deleteMany: jest.fn(),
+        findUnique: jest.fn(),
+      },
+      auditLog: { create: jest.fn() },
+    };
+    const db: any = {
+      $transaction: jest.fn((callback: (transaction: any) => Promise<unknown>) => callback(tx)),
+    };
+
+    const deleted = await makeController(db).deleteAdminServiceZone('zone-1', { user: { sub: 'admin-1' } });
+
+    expect(deleted).toEqual({ id: 'zone-1', deleted: true, postalCodes: ['600001', '600002'] });
+    expect(tx.serviceArea.deleteMany).toHaveBeenCalledWith({ where: { zoneId: 'zone-1' } });
+    expect(tx.serviceZone.delete).toHaveBeenCalledWith({ where: { id: 'zone-1' } });
+    expect(tx.auditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ action: 'SERVICE_ZONE_DELETE', resourceId: 'zone-1' }),
+    }));
+  });
+
+  it('deletes a legacy standalone service area through the zone endpoint', async () => {
+    const tx: any = {
+      serviceZone: { findUnique: jest.fn().mockResolvedValue(null) },
+      serviceArea: {
+        findUnique: jest.fn().mockResolvedValue({ id: 'area-1', name: 'Old area', postalCode: '600001' }),
+        delete: jest.fn(),
+      },
+      auditLog: { create: jest.fn() },
+    };
+    const db: any = {
+      $transaction: jest.fn((callback: (transaction: any) => Promise<unknown>) => callback(tx)),
+    };
+
+    const deleted = await makeController(db).deleteAdminServiceZone('area-1', { user: { sub: 'admin-1' } });
+
+    expect(deleted).toEqual({ id: 'area-1', deleted: true, postalCodes: ['600001'] });
+    expect(tx.serviceArea.delete).toHaveBeenCalledWith({ where: { id: 'area-1' } });
+    expect(tx.auditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ action: 'SERVICE_AREA_DELETE', resourceId: 'area-1' }),
+    }));
+  });
 });
 
 describe('prescription upload and validation workflow', () => {

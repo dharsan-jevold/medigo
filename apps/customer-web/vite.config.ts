@@ -5,6 +5,20 @@ export default defineConfig(({ command }) => ({
   base: process.env.MEDIGO_BASE_PATH || (command === 'build' ? '/customer/' : '/'),
   envDir: '../../',
   plugins: [react()],
+  resolve: {
+    dedupe: ['react', 'react-dom'],
+  },
+  optimizeDeps: {
+    include: [
+      'react',
+      'react-dom',
+      'react-dom/client',
+      'react/jsx-runtime',
+      'react/jsx-dev-runtime',
+      'gsap',
+      'gsap/ScrollTrigger',
+    ],
+  },
   server: {
     host: '0.0.0.0',
     port: 5176,

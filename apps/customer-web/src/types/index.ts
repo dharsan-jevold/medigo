@@ -362,6 +362,21 @@ export function needsCustomerPayment(order: Order | null | undefined): boolean {
 export function isOrderTrackable(order: Order | null | undefined): boolean {
   if (!order) return false;
   if (order.trackingActive === false) return false;
+  const status = (order.status || '').toUpperCase().trim();
+  if (
+    [
+      'DELIVERED',
+      'CANCELLED',
+      'REFUNDED',
+      'FAILED_DELIVERY',
+      'CUSTOMER_REJECTED',
+      'ADMIN_REJECTED',
+      'UNAVAILABLE',
+      'PHARMACY_UNAVAILABLE',
+    ].includes(status)
+  ) {
+    return false;
+  }
   return isPaymentConfirmed(order);
 }
 

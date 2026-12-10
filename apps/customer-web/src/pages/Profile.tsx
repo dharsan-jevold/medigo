@@ -127,7 +127,7 @@ export const Profile: React.FC<ProfileProps> = ({
 
           <div>
             <h3 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>{name || 'User'}</h3>
-            <div style={{ fontSize: 13, color: 'var(--color-text-muted)', marginBottom: 8 }}>Verified Medigo User Account</div>
+            <div style={{ fontSize: 13, color: 'var(--color-text-muted)', marginBottom: 8 }}>Verified ZIVIPLUS User Account</div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <button
                 type="button"

@@ -1,0 +1,4 @@
+D:/projects/ak/medigo/.c/RelWithDebInfo/u3w6s4o3/x86_64/CMakeFiles/_CMakeLTOTest-CXX/bin/CMakeFiles/foo.dir
+D:/projects/ak/medigo/.c/RelWithDebInfo/u3w6s4o3/x86_64/CMakeFiles/_CMakeLTOTest-CXX/bin/CMakeFiles/boo.dir
+D:/projects/ak/medigo/.c/RelWithDebInfo/u3w6s4o3/x86_64/CMakeFiles/_CMakeLTOTest-CXX/bin/CMakeFiles/edit_cache.dir
+D:/projects/ak/medigo/.c/RelWithDebInfo/u3w6s4o3/x86_64/CMakeFiles/_CMakeLTOTest-CXX/bin/CMakeFiles/rebuild_cache.dir

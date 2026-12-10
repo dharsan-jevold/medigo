@@ -119,7 +119,8 @@ export function AdminLiveDeliveryMap({ courier, courierLabel, destination, route
     <div
       ref={element}
       className={`admin-live-delivery-map${dark ? ' map-dark' : ''}`}
-      role="application"
+      role="region"
+      tabIndex={0}
       aria-label="Map showing the delivery partner, customer drop-off, and road route"
     />
     {mapError && <p className="admin-live-delivery-map-error" role="alert">{mapError}</p>}

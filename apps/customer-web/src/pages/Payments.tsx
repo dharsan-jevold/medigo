@@ -4,6 +4,7 @@ import {
   Receipt,
   RotateCcw,
 } from '../components/Icons';
+import AnimatedContent from '../components/AnimatedContent';
 
 export interface PaymentsProps {
   orders: Order[];
@@ -43,10 +44,17 @@ export const Payments: React.FC<PaymentsProps> = ({
           </button>
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <AnimatedContent
+          key={`payments-${paidOrders.length > 0 ? 'has' : 'none'}`}
+          distance={22}
+          duration={0.5}
+          stagger={0.07}
+          trigger="mount"
+          style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
+        >
           {paidOrders.map((paidOrd) => (
             <div key={paidOrd.id} className="invoice-card" style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
+              <div className="invoice-card-top-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <Receipt size={20} color="var(--color-primary)" />
@@ -61,7 +69,7 @@ export const Payments: React.FC<PaymentsProps> = ({
                   </div>
                 </div>
 
-                <div style={{ textAlign: 'right' }}>
+                <div className="invoice-card-price-block" style={{ textAlign: 'right' }}>
                   <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Amount Paid</span>
                   <div style={{ fontSize: 20, fontWeight: 600, color: 'var(--color-primary)' }}>
                     ₹{Number(paidOrd.finalTotal || paidOrd.customerPayable || paidOrd.estimates[0]?.customerTotal || paidOrd.estimates[0]?.total || 0).toFixed(2)}
@@ -78,7 +86,7 @@ export const Payments: React.FC<PaymentsProps> = ({
                 ))}
                 {Number(paidOrd.platformMargin || 0) > 0 && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', borderTop: '1px solid var(--color-border)', marginTop: 6, paddingTop: 6 }}>
-                    <span>MediGo Handling &amp; Care:</span>
+                    <span>ZIVIPLUS Handling &amp; Care:</span>
                     <span>₹{Number(paidOrd.platformMargin).toFixed(2)}</span>
                   </div>
                 )}
@@ -104,7 +112,7 @@ export const Payments: React.FC<PaymentsProps> = ({
               </div>
             </div>
           ))}
-        </div>
+        </AnimatedContent>
       )}
     </div>
   );

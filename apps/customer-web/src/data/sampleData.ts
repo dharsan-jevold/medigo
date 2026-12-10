@@ -19,10 +19,10 @@ export interface RouteInfo {
 }
 
 export const NAV_TO_PATH: Record<NavItem, string> = {
-  dashboard: '/',
+  dashboard: '/dashboard',
   pharmacies: '/pharmacy',
   'pharmacy-detail': '/pharmacy',
-  medicines: '/medicines',
+  medicines: '/dashboard',
   'upload-rx': '/pharmact/upload-prescription',
   'prescription-success': '/prescription-success',
   requests: '/requests',
@@ -44,6 +44,8 @@ export const NAV_TO_PATH: Record<NavItem, string> = {
 
 export const PATH_TO_NAV: Record<string, NavItem> = {
   '/': 'dashboard',
+  '/home': 'dashboard',
+  '/dashboard': 'dashboard',
   '/pharmacy': 'pharmacies',
   '/pharmacies': 'pharmacies',
   '/medicines': 'dashboard',
@@ -68,13 +70,13 @@ export const PATH_TO_NAV: Record<string, NavItem> = {
 
 export function parseRoute(pathname: string): RouteInfo {
   let clean = (pathname || '/').replace(/\/$/, '') || '/';
-  if (clean.startsWith('/customer')) {
+  if (clean === '/customer' || clean.startsWith('/customer/')) {
     clean = clean.replace(/^\/customer/, '') || '/';
   }
 
   // Home / Dashboard
   if (clean === '/' || clean === '/home' || clean === '/dashboard') {
-    return { nav: 'dashboard', path: '/' };
+    return { nav: 'dashboard', path: '/dashboard' };
   }
 
   // Login & Register
@@ -115,7 +117,7 @@ export function parseRoute(pathname: string): RouteInfo {
 
   // Medicines (Removed - Redirect to Dashboard)
   if (clean === '/medicines' || clean === '/medicine') {
-    return { nav: 'dashboard', path: '/' };
+    return { nav: 'dashboard', path: '/dashboard' };
   }
 
   // Cart / Request Review
@@ -185,7 +187,7 @@ export function parseRoute(pathname: string): RouteInfo {
     return { nav: 'support', path: '/help' };
   }
 
-  return { nav: 'dashboard', path: '/' };
+  return { nav: 'dashboard', path: '/dashboard' };
 }
 
 export function getNavFromPath(pathname: string): NavItem {
@@ -193,7 +195,9 @@ export function getNavFromPath(pathname: string): NavItem {
 }
 
 export function getPathForNav(nav: NavItem, param?: string): string {
-  const isCustomerBase = typeof window !== 'undefined' && window.location.pathname.startsWith('/customer');
+  const isCustomerBase =
+    typeof window !== 'undefined' &&
+    (window.location.pathname === '/customer' || window.location.pathname.startsWith('/customer/'));
   const prefix = isCustomerBase ? '/customer' : '';
 
   if (nav === 'pharmacy-detail') {
@@ -210,10 +214,10 @@ export function getPathForNav(nav: NavItem, param?: string): string {
   }
 
   const map: Record<NavItem, string> = {
-    dashboard: '/',
+    dashboard: '/dashboard',
     pharmacies: '/pharmacy',
     'pharmacy-detail': '/pharmacy',
-    medicines: '/medicines',
+    medicines: '/dashboard',
     'upload-rx': '/pharmact/upload-prescription',
     'prescription-success': '/prescription-success',
     requests: '/requests',
@@ -233,7 +237,7 @@ export function getPathForNav(nav: NavItem, param?: string): string {
     register: '/register',
   };
 
-  return `${prefix}${map[nav] || '/'}`;
+  return `${prefix}${map[nav] || '/dashboard'}`;
 }
 
 export const SAMPLE_MEDICINES: Medicine[] = [

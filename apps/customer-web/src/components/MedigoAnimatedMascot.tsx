@@ -24,7 +24,7 @@ export const MedigoAnimatedMascot: React.FC<MedigoAnimatedMascotProps> = ({
         overflow: 'visible',
       }}
       role="img"
-      aria-label="Medigo Express delivery scooter riding forward"
+      aria-label="ZIVIPLUS Express delivery scooter riding forward"
     >
       <svg
         viewBox="95 205 875 705"

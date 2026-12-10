@@ -82,14 +82,14 @@ export const PrescriptionSuccess: React.FC<PrescriptionSuccessProps> = ({
 
   return (
     <div className="prescription-success-page" style={{ width: '100%', margin: 0, paddingBottom: 32 }}>
-      {/* 1. Page Header Row (Standard across MediGo pages) */}
+      {/* 1. Page Header Row (Standard across ZIVIPLUS pages) */}
       <div className="page-header-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
         <div>
           <h1 className="page-heading" style={{ margin: '0 0 4px', fontSize: 24, fontWeight: 800 }}>
             Prescription Submitted Successfully
           </h1>
           <p className="page-subheading" style={{ margin: 0, fontSize: 13, color: 'var(--color-text-secondary)' }}>
-            Your doctor prescription has been received centrally by MediGo Admin for compliance verification.
+            Your doctor prescription has been received centrally by ZIVIPLUS Admin for compliance verification.
           </p>
         </div>
       </div>
@@ -110,7 +110,7 @@ export const PrescriptionSuccess: React.FC<PrescriptionSuccessProps> = ({
           gap: 20,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 18, flex: 1, minWidth: 280 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 18, flex: 1, minWidth: 0 }}>
           <div
             style={{
               width: 56,
@@ -151,7 +151,7 @@ export const PrescriptionSuccess: React.FC<PrescriptionSuccessProps> = ({
               Your Prescription Has Been Submitted!
             </h2>
             <p style={{ margin: 0, fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.5, maxWidth: 640 }}>
-              Your doctor's prescription has been securely transmitted directly to MediGo Admin. Our healthcare compliance team will verify it and assign an authorized partner pharmacy to prepare your quotation.
+              Your doctor's prescription has been securely transmitted directly to ZIVIPLUS Admin. Our healthcare compliance team will verify it and assign an authorized partner pharmacy to prepare your quotation.
             </p>
           </div>
         </div>
@@ -376,7 +376,7 @@ export const PrescriptionSuccess: React.FC<PrescriptionSuccessProps> = ({
               <span>What Happens Next?</span>
             </h3>
             <p style={{ margin: '0 0 16px', fontSize: 12.5, color: 'var(--color-text-secondary)', lineHeight: 1.45 }}>
-              MediGo ensures every prescription is verified for clinical safety and genuine stock availability before dispensing:
+              ZIVIPLUS ensures every prescription is verified for clinical safety and genuine stock availability before dispensing:
             </p>
 
             {/* Lifecycle Steps */}
@@ -386,7 +386,7 @@ export const PrescriptionSuccess: React.FC<PrescriptionSuccessProps> = ({
                   <Check size={16} strokeWidth={2.4} />
                 </div>
                 <div>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-primary)' }}>1. Received by MediGo Admin</div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-primary)' }}>1. Received by ZIVIPLUS Admin</div>
                   <div style={{ fontSize: 11.5, color: 'var(--color-text-muted)' }}>Securely logged in clinical compliance queue</div>
                 </div>
               </div>

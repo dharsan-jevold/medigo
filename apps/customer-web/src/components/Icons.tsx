@@ -633,3 +633,111 @@ export function NavSupportIcon({ size = 19, color = 'currentColor', className, .
     </svg>
   );
 }
+
+export interface SocialBrandLinksProps {
+  className?: string;
+  size?: number;
+  idPrefix?: string;
+  onSelectPlatform?: (label: string) => void;
+}
+
+/**
+ * Renders the Follow Us social links using each platform's authentic brand colors.
+ */
+export function SocialBrandLinks({
+  className,
+  size = 18,
+  idPrefix = 'footer',
+  onSelectPlatform,
+}: SocialBrandLinksProps) {
+  const uid = React.useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const igGradId = `ig-brand-${idPrefix}-${uid}`;
+
+  const handleClick = (label: string) => (e: React.MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    onSelectPlatform?.(label);
+  };
+
+  return (
+    <div className={className}>
+      <a
+        href={`#${idPrefix}-linkedin`}
+        aria-label="LinkedIn"
+        className="social-brand-link social-brand-link--linkedin"
+        onClick={handleClick('LinkedIn')}
+      >
+        <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="2" y="2" width="20" height="20" rx="4" fill="#0A66C2" />
+          <path
+            fill="#FFFFFF"
+            d="M8.34 10.1H5.79v7.75h2.55V10.1ZM7.06 6.13a1.48 1.48 0 1 0 0 2.96 1.48 1.48 0 0 0 0-2.96Zm11.15 7.26c0-2.42-1.29-3.55-3.02-3.55-1.39 0-2.01.76-2.36 1.3v-1.04h-2.54c.03.72 0 7.75 0 7.75h2.54v-4.33c0-.23.02-.46.09-.63.18-.46.6-.94 1.3-.94.92 0 1.34.71 1.34 1.75v4.15h2.65v-4.46Z"
+          />
+        </svg>
+      </a>
+
+      <a
+        href={`#${idPrefix}-instagram`}
+        aria-label="Instagram"
+        className="social-brand-link social-brand-link--instagram"
+        onClick={handleClick('Instagram')}
+      >
+        <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+          <defs>
+            <radialGradient id={igGradId} cx="30%" cy="107%" r="150%">
+              <stop offset="0%" stopColor="#FDF497" />
+              <stop offset="5%" stopColor="#FDF497" />
+              <stop offset="45%" stopColor="#FD5949" />
+              <stop offset="60%" stopColor="#D6249F" />
+              <stop offset="90%" stopColor="#285AEB" />
+            </radialGradient>
+          </defs>
+          <rect x="2" y="2" width="20" height="20" rx="5.5" fill={`url(#${igGradId})`} />
+          <rect x="5.4" y="5.4" width="13.2" height="13.2" rx="3.8" fill="none" stroke="#FFFFFF" strokeWidth="1.75" />
+          <circle cx="12" cy="12" r="3.1" fill="none" stroke="#FFFFFF" strokeWidth="1.75" />
+          <circle cx="16.1" cy="7.9" r="0.95" fill="#FFFFFF" />
+        </svg>
+      </a>
+
+      <a
+        href={`#${idPrefix}-facebook`}
+        aria-label="Facebook"
+        className="social-brand-link social-brand-link--facebook"
+        onClick={handleClick('Facebook')}
+      >
+        <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="10.2" fill="#1877F2" />
+          <path
+            fill="#FFFFFF"
+            d="M15.65 14.95l.45-2.95h-2.83v-1.91c0-.81.4-1.6 1.67-1.6h1.29V5.98s-1.17-.2-2.29-.2c-2.34 0-3.87 1.42-3.87 3.98V12H7.48v2.95h2.59v7.13a10.35 10.35 0 0 0 3.2 0v-7.13h2.38Z"
+          />
+        </svg>
+      </a>
+
+      <a
+        href={`#${idPrefix}-youtube`}
+        aria-label="YouTube"
+        className="social-brand-link social-brand-link--youtube"
+        onClick={handleClick('YouTube')}
+      >
+        <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            fill="#FF0000"
+            d="M22.05 7.42a2.76 2.76 0 0 0-1.94-1.95C18.4 5 12 5 12 5s-6.4 0-8.11.47A2.76 2.76 0 0 0 1.95 7.42 28.9 28.9 0 0 0 1.5 12c0 1.58.15 3.12.45 4.58a2.76 2.76 0 0 0 1.94 1.95C5.6 19 12 19 12 19s6.4 0 8.11-.47a2.76 2.76 0 0 0 1.94-1.95c.3-1.46.45-3 .45-4.58 0-1.58-.15-3.12-.45-4.58Z"
+          />
+          <path fill="#FFFFFF" d="M9.9 15.05 15.4 12 9.9 8.95v6.1Z" />
+        </svg>
+      </a>
+
+      <a
+        href={`#${idPrefix}-x`}
+        aria-label="X"
+        className="social-brand-link social-brand-link--x"
+        onClick={handleClick('X')}
+      >
+        <svg width={Math.max(14, size - 2)} height={Math.max(14, size - 2)} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M18.9 2H22l-6.77 7.74L23.2 22h-6.26l-4.9-6.41L6.42 22H3.3l7.24-8.28L1 2h6.42l4.43 5.86L18.9 2Zm-1.1 18.1h1.72L6.56 3.8H4.71L17.8 20.1Z" />
+        </svg>
+      </a>
+    </div>
+  );
+}

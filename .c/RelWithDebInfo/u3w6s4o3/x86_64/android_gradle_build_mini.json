@@ -1,0 +1,61 @@
+{
+  "buildFiles": [
+    "D:\\projects\\ak\\medigo\\node_modules\\react-native-maps\\android\\src\\main\\jni\\CMakeLists.txt",
+    "D:\\projects\\ak\\medigo\\node_modules\\react-native-reanimated\\Common\\NativeView\\CMakeLists.txt",
+    "D:\\projects\\ak\\medigo\\node_modules\\react-native-svg\\android\\src\\main\\jni\\CMakeLists.txt",
+    "D:\\projects\\ak\\medigo\\node_modules\\react-native-worklets\\android\\build\\generated\\source\\codegen\\jni\\CMakeLists.txt",
+    "D:\\projects\\ak\\medigo\\node_modules\\react-native\\ReactAndroid\\cmake-utils\\default-app-setup\\CMakeLists.txt"
+  ],
+  "cleanCommandsComponents": [
+    [
+      "C:\\Users\\aakash\\AppData\\Local\\Android\\Sdk\\cmake\\3.22.1\\bin\\ninja.exe",
+      "-C",
+      "D:\\projects\\ak\\medigo\\.c\\RelWithDebInfo\\u3w6s4o3\\x86_64",
+      "clean"
+    ]
+  ],
+  "buildTargetsCommandComponents": [
+    "C:\\Users\\aakash\\AppData\\Local\\Android\\Sdk\\cmake\\3.22.1\\bin\\ninja.exe",
+    "-C",
+    "D:\\projects\\ak\\medigo\\.c\\RelWithDebInfo\\u3w6s4o3\\x86_64",
+    "{LIST_OF_TARGETS_TO_BUILD}"
+  ],
+  "libraries": {
+    "react_codegen_rnreanimated::@8afabad14bfffa3f8b9a": {
+      "artifactName": "react_codegen_rnreanimated",
+      "abi": "x86_64",
+      "runtimeFiles": []
+    },
+    "appmodules::@6890427a1f51a3e7e1df": {
+      "artifactName": "appmodules",
+      "abi": "x86_64",
+      "output": "D:\\projects\\ak\\medigo\\apps\\mobile\\customer\\android\\app\\build\\intermediates\\cxx\\RelWithDebInfo\\u3w6s4o3\\obj\\x86_64\\libappmodules.so",
+      "runtimeFiles": [
+        "D:\\projects\\ak\\medigo\\apps\\mobile\\customer\\android\\app\\build\\intermediates\\cxx\\RelWithDebInfo\\u3w6s4o3\\obj\\x86_64\\libreact_codegen_rnsvg.so",
+        "C:\\Users\\aakash\\.gradle\\caches\\9.4.1\\transforms\\00e9f838836fbc0e39e2c6aa6eaaebb6\\transformed\\fbjni-0.7.0\\prefab\\modules\\fbjni\\libs\\android.x86_64\\libfbjni.so",
+        "C:\\Users\\aakash\\.gradle\\caches\\9.4.1\\transforms\\b0adc4c64e70a08d131f9ede103b8629\\transformed\\react-android-0.88.0-release\\prefab\\modules\\jsi\\libs\\android.x86_64\\libjsi.so",
+        "C:\\Users\\aakash\\.gradle\\caches\\9.4.1\\transforms\\b0adc4c64e70a08d131f9ede103b8629\\transformed\\react-android-0.88.0-release\\prefab\\modules\\reactnative\\libs\\android.x86_64\\libreactnative.so"
+      ]
+    },
+    "react_codegen_rnsvg::@4f40eb209d0c0b4a3b65": {
+      "artifactName": "react_codegen_rnsvg",
+      "abi": "x86_64",
+      "output": "D:\\projects\\ak\\medigo\\apps\\mobile\\customer\\android\\app\\build\\intermediates\\cxx\\RelWithDebInfo\\u3w6s4o3\\obj\\x86_64\\libreact_codegen_rnsvg.so",
+      "runtimeFiles": [
+        "C:\\Users\\aakash\\.gradle\\caches\\9.4.1\\transforms\\b0adc4c64e70a08d131f9ede103b8629\\transformed\\react-android-0.88.0-release\\prefab\\modules\\reactnative\\libs\\android.x86_64\\libreactnative.so",
+        "C:\\Users\\aakash\\.gradle\\caches\\9.4.1\\transforms\\b0adc4c64e70a08d131f9ede103b8629\\transformed\\react-android-0.88.0-release\\prefab\\modules\\jsi\\libs\\android.x86_64\\libjsi.so",
+        "C:\\Users\\aakash\\.gradle\\caches\\9.4.1\\transforms\\00e9f838836fbc0e39e2c6aa6eaaebb6\\transformed\\fbjni-0.7.0\\prefab\\modules\\fbjni\\libs\\android.x86_64\\libfbjni.so"
+      ]
+    },
+    "react_codegen_RNMapsSpecs::@5748abef1962d24942ec": {
+      "artifactName": "react_codegen_RNMapsSpecs",
+      "abi": "x86_64",
+      "runtimeFiles": []
+    },
+    "react_codegen_rnworklets::@68f58d84d4754f193387": {
+      "artifactName": "react_codegen_rnworklets",
+      "abi": "x86_64",
+      "runtimeFiles": []
+    }
+  }
+}

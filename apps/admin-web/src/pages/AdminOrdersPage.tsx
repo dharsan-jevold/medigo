@@ -145,8 +145,8 @@ export function OrdersPanel({
         const orderSummary = order.items?.length
           ? `${order.items[0].description}${order.items.length > 1 ? ` +${order.items.length - 1} more` : ''}`
           : order.files?.length ? 'Prescription attached' : 'Order details unavailable';
-        return <tr key={order.id} onClick={() => openOrder(order.id)}>
-          <td data-label="Order"><button type="button" className="text-button" aria-label={`Open order ${order.publicId}`}>{order.publicId}</button></td>
+        return <tr key={order.id}>
+          <td data-label="Order"><button type="button" className="text-button" aria-label={`Open order ${order.publicId}`} onClick={() => openOrder(order.id)}>{order.publicId}</button></td>
           <td data-label={showCustomerDetails ? 'Customer' : 'Details'}>{showCustomerDetails ? order.customer?.name || order.customer?.phone || 'Customer' : orderSummary}</td>
           {showCustomerDetails && <td data-label="Pharmacy">{order.pharmacyAssignments?.[0]?.pharmacy?.name || 'Unassigned'}</td>}
           <td data-label="Status"><span className="status">{formatOrderStatus(order.status)}</span></td>

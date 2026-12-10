@@ -158,7 +158,7 @@ export function CustomerTrackingMap({ order, apiKey, onRequestRoute }: Props) {
       routeLine.current = new google.maps.Polyline({
         map: map.current,
         path: route.path.map((point) => ({ lat: point.latitude, lng: point.longitude })),
-        strokeColor: '#146C43',
+        strokeColor: '#3FC026',
         strokeOpacity: 0.9,
         strokeWeight: 5,
       });

@@ -1,0 +1,1 @@
+D:\projects\ak\medigo\apps\mobile\customer\android\app\build\intermediates\cxx\RelWithDebInfo\68312e2c\obj\x86_64

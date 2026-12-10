@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import * as path from 'node:path';
 import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
@@ -10,15 +11,24 @@ import { JobsService } from './jobs.service';
 import { PrescriptionStorageService } from './prescription-storage.service';
 import { OnboardingDataService } from './onboarding-data.service';
 import { PartnerMessagingService } from './partner-messaging.service';
+import { TransactionalEmailService } from './transactional-email.service';
 import { OutboundOtpService } from './outbound-otp.service';
 import { PushNotificationService } from './push-notification.service';
 import { DeliveryDispatchService } from './delivery-dispatch.service';
+import { PostalCodeNearbyService } from './postal-code-nearby.service';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      envFilePath: ['../../.env', '../.env', '.env', '.env.local'],
+      envFilePath: [
+        path.resolve(__dirname, '../../../.env'),
+        path.resolve(__dirname, '../../../../.env'),
+        '../../.env',
+        '../.env',
+        '.env',
+        '.env.local',
+      ],
       validate: (rawEnv) => {
         const env = { ...rawEnv };
         if (!env.ONBOARDING_DATA_KEY && env.NODE_ENV !== 'production') {
@@ -75,9 +85,14 @@ import { DeliveryDispatchService } from './delivery-dispatch.service';
     JobsService,
     PrescriptionStorageService,
     PartnerMessagingService,
+    TransactionalEmailService,
     OutboundOtpService,
     PushNotificationService,
     DeliveryDispatchService,
+    {
+      provide: PostalCodeNearbyService,
+      useFactory: () => new PostalCodeNearbyService(),
+    },
     {
       provide: OnboardingDataService,
       useFactory: (config: ConfigService) => new OnboardingDataService(config.getOrThrow('ONBOARDING_DATA_KEY')),

@@ -1,1 +1,22 @@
-{"expo":{"name":"MediGo Customer","slug":"medigo-customer","version":"0.1.0","orientation":"portrait","scheme":"medigo-customer","android":{"package":"com.medigo.customer"},"plugins":["expo-secure-store","expo-document-picker"]}}
+{
+    "expo": {
+        "name": "ZIVIPLUS Customer",
+        "slug": "medigo-customer",
+        "version": "0.1.0",
+        "orientation": "portrait",
+        "scheme": "medigo-customer",
+        "icon": "./assets/icon.png",
+        "android": {
+            "package": "com.medigo.customer",
+            "adaptiveIcon": {
+                "foregroundImage": "./assets/icon.png",
+                "backgroundColor": "#96D000"
+            }
+        },
+        "plugins": [
+            "expo-secure-store",
+            "expo-document-picker",
+            "expo-location"
+        ]
+    }
+}

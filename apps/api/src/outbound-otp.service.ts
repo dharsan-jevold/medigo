@@ -63,7 +63,7 @@ export class OutboundOtpService {
       const body = new URLSearchParams({
         To: to,
         From: from,
-        Body: `Your MediGo delivery verification code for order ${orderReference} is ${code}. Share this code only with your delivery partner upon package handover.`,
+        Body: `Your ZIVIPLUS delivery verification code for order ${orderReference} is ${code}. Share this code only with your delivery partner upon package handover.`,
       });
 
       const response = await fetch(url, {

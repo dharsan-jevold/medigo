@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import type { NavItem, Address } from '../types';
 import {
   FileUp,
@@ -6,13 +6,12 @@ import {
   ShieldCheck,
   Check,
   AlertTriangle,
-  ArrowRight,
   Eye,
   X,
   MapPin,
   Camera,
   RotateCcw,
-  Building2,
+  ChevronRight,
 } from '../components/Icons';
 
 export interface UploadPrescriptionProps {
@@ -33,6 +32,7 @@ export interface UploadPrescriptionProps {
   onNavigate: (nav: NavItem) => void;
   onOpenAddressManager?: () => void;
   onGpsLocate?: () => void;
+  gpsLocating?: boolean;
   onSubmitDirect?: () => void;
   busy?: boolean;
   onBack?: () => void;
@@ -56,37 +56,48 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
   onNavigate,
   onOpenAddressManager,
   onGpsLocate,
+  gpsLocating = false,
   onSubmitDirect,
   busy = false,
   onBack,
 }) => {
   const [showFullPreview, setShowFullPreview] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
 
   const activeError = prescriptionError;
   const canProceed = Boolean(prescriptionFile && selectedAddress);
 
+  const handleDropZoneDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    const files = e.dataTransfer?.files;
+    if (files && files.length > 0) {
+      const syntheticEvent = { target: { files } } as unknown as React.ChangeEvent<HTMLInputElement>;
+      onFileSelect(syntheticEvent);
+    }
+  };
+
   return (
     <div className="upload-rx-page">
-      <div className="page-header-row" style={{ marginBottom: 12 }}>
-        <div>
-          <h1 className="page-heading">Upload Doctor's Prescription</h1>
-          <p className="page-subheading">
-            Submit your prescription directly to MediGo Admin. We will verify your prescription and assign an authorized partner pharmacy for quotations and delivery.
-          </p>
-        </div>
+      <div className="upload-rx-header">
+        <h1 className="page-heading">Upload Doctor&apos;s Prescription</h1>
+        <p className="page-subheading">
+          Submit your prescription securely to ZIVIPLUS. We&apos;ll verify it, assign a pharmacy, and deliver your medicines.
+        </p>
       </div>
 
       {/* Workflow Information Notice */}
       <div className="upload-rx-banner" role="note">
         <span className="upload-rx-banner-icon" aria-hidden="true">
-          <ShieldCheck size={18} />
+          <ShieldCheck size={20} />
         </span>
         <div>
           <strong>Centrally Managed Prescription Marketplace</strong>
           <span>
-            Prescriptions are submitted directly to MediGo Admin for compliance verification. You may optionally specify a preferred pharmacy partner below. Quotations and deliveries are supervised directly by MediGo.
+            Prescriptions are verified by ZIVIPLUS Admin for compliance and forwarded to an authorized pharmacy for quotations and delivery.
           </span>
         </div>
       </div>
@@ -112,44 +123,52 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
 
       {/* Upload & Camera Capture Zone */}
       {!prescriptionFile ? (
-        <div className="upload-rx-dropzone">
-          <span className="upload-rx-dropzone-icon" aria-hidden="true">
-            <FileUp size={24} />
-          </span>
-          <h3>Choose Prescription File or Take a Photo</h3>
+        <div
+          className={`upload-rx-dropzone ${isDragging ? 'is-dragging' : ''}`}
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!isDragging) setIsDragging(true);
+          }}
+          onDragLeave={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setIsDragging(false);
+          }}
+          onDrop={handleDropZoneDrop}
+        >
+          <h3>Choose Prescription File</h3>
           <p>Supports PDF, JPG, PNG or WebP files (up to 10 MB)</p>
 
           <div className="upload-rx-dropzone-actions">
             <button
               type="button"
-              className="btn-primary"
-              style={{ width: 'auto', display: 'inline-flex', alignItems: 'center', gap: 8, padding: '8px 18px', fontSize: 13 }}
+              className="upload-rx-btn-solid"
               onClick={() => fileInputRef.current?.click()}
             >
-              <FileUp size={15} />
+              <FileUp size={16} />
               <span>Select File / Gallery</span>
             </button>
             <button
               type="button"
-              className="btn-outline"
-              style={{ width: 'auto', display: 'inline-flex', alignItems: 'center', gap: 8, padding: '8px 18px', fontSize: 13 }}
+              className="upload-rx-btn-outline-green"
               onClick={() => cameraInputRef.current?.click()}
             >
-              <Camera size={15} />
+              <Camera size={16} />
               <span>Take Photo with Camera</span>
             </button>
           </div>
         </div>
       ) : (
         /* Attachment Preview Card with Replace / Remove controls */
-        <div className="upload-rx-card" style={{ marginBottom: 14, padding: '14px 18px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+        <div className="upload-rx-card upload-rx-attached-card">
+          <div className="upload-rx-attached-row">
+            <div className="upload-rx-attached-meta">
               {prescriptionPreviewUrl ? (
                 <img
                   src={prescriptionPreviewUrl}
                   alt="Rx Preview Thumbnail"
-                  style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--color-border)', cursor: 'pointer' }}
+                  className="upload-rx-thumb"
                   onClick={() => setShowFullPreview(true)}
                 />
               ) : (
@@ -158,8 +177,8 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
                 </div>
               )}
               <div>
-                <strong style={{ fontSize: 14, color: 'var(--color-text-primary)' }}>{prescriptionFile.name}</strong>
-                <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 2, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <strong className="upload-rx-file-name">{prescriptionFile.name}</strong>
+                <div className="upload-rx-file-sub">
                   <span>{(prescriptionFile.size / 1024).toFixed(1)} KB · {prescriptionFile.type || 'Document'}</span>
                   <span>•</span>
                   <Check size={12} color="var(--color-success-text)" />
@@ -168,11 +187,10 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <div className="upload-rx-attached-btns">
               <button
                 type="button"
-                className="btn-outline"
-                style={{ padding: '6px 14px', fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                className="upload-rx-tool-pill"
                 onClick={() => setShowFullPreview(true)}
               >
                 <Eye size={13} />
@@ -180,8 +198,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
               </button>
               <button
                 type="button"
-                className="btn-outline"
-                style={{ padding: '6px 14px', fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                className="upload-rx-tool-pill"
                 onClick={() => fileInputRef.current?.click()}
               >
                 <RotateCcw size={13} />
@@ -189,7 +206,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
               </button>
               <button
                 type="button"
-                style={{ background: 'none', border: 'none', color: 'var(--color-danger)', fontWeight: 700, fontSize: 13, cursor: 'pointer', padding: '6px 10px' }}
+                className="upload-rx-remove-link"
                 onClick={onRemoveFile}
               >
                 Remove
@@ -204,7 +221,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
         <div
           className="error-banner medigo-banner medigo-banner--danger"
           style={{
-            marginBottom: 14,
+            marginBottom: 16,
             display: 'flex',
             alignItems: 'flex-start',
             gap: 10,
@@ -216,95 +233,111 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
       )}
 
       <div className="upload-rx-grid">
-        {/* 1. Delivery Address & GPS Location Section */}
+        {/* Delivery Address & Location Card */}
         <div className="upload-rx-card">
           <div className="upload-rx-card-head">
-            <h3>1. Customer Delivery Address &amp; GPS Location</h3>
+            <div className="upload-rx-card-title-wrap">
+              <span className="upload-rx-card-icon" aria-hidden="true">
+                <MapPin size={18} />
+              </span>
+              <h3>Delivery Address &amp; Location</h3>
+            </div>
             <div className="upload-rx-card-tools">
               {onGpsLocate && (
                 <button
                   type="button"
-                  className="btn-outline"
-                  style={{ padding: '6px 11px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                  className="upload-rx-tool-pill"
+                  disabled={gpsLocating || busy}
                   onClick={onGpsLocate}
                 >
-                  <MapPin size={13} />
-                  <span>Use Current GPS Location</span>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="7" />
+                    <circle cx="12" cy="12" r="2.2" />
+                    <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+                  </svg>
+                  <span>{gpsLocating ? 'Detecting…' : 'Use Current Location'}</span>
                 </button>
               )}
               {onOpenAddressManager && (
                 <button
                   type="button"
-                  className="btn-outline"
-                  style={{ padding: '6px 11px', fontSize: 12 }}
+                  className="upload-rx-tool-pill"
                   onClick={onOpenAddressManager}
                 >
-                  Manage Addresses
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                  </svg>
+                  <span>Manage Addresses</span>
                 </button>
               )}
             </div>
           </div>
 
           {selectedAddress ? (
-            <div className="themed-surface-box" style={{ padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 12 }}>
-              <MapPin size={19} color="var(--color-primary)" style={{ flexShrink: 0 }} />
-              <div>
-                <strong style={{ fontSize: 13.5, color: 'var(--color-text-primary)' }}>{selectedAddress.label || 'Delivery Address'} · {selectedAddress.area}, {selectedAddress.city}</strong>
-                <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 3, lineHeight: 1.45 }}>
-                  {selectedAddress.line1}{selectedAddress.postalCode ? `, PIN: ${selectedAddress.postalCode}` : ''}
-                  {selectedAddress.latitude && selectedAddress.longitude ? ` · GPS: ${Number(selectedAddress.latitude).toFixed(4)}, ${Number(selectedAddress.longitude).toFixed(4)}` : ''}
-                </div>
+            <button
+              type="button"
+              className="upload-rx-address-box"
+              onClick={onOpenAddressManager}
+              disabled={!onOpenAddressManager}
+            >
+              <div className="upload-rx-address-info">
+                <strong>
+                  {selectedAddress.label || 'Delivery Address'}
+                  {[selectedAddress.area, selectedAddress.city].filter(Boolean).length > 0
+                    ? ` – ${[selectedAddress.area, selectedAddress.city].filter(Boolean).join(', ')}`
+                    : ''}
+                </strong>
+                <span>
+                  {selectedAddress.line1}
+                  {selectedAddress.postalCode ? `, PIN: ${selectedAddress.postalCode}` : ''}
+                  {selectedAddress.latitude && selectedAddress.longitude
+                    ? `  •  GPS: ${Number(selectedAddress.latitude).toFixed(4)}, ${Number(selectedAddress.longitude).toFixed(4)}`
+                    : ''}
+                </span>
               </div>
-            </div>
+              <ChevronRight size={19} className="upload-rx-address-chevron" />
+            </button>
           ) : (
             <div className="medigo-banner medigo-banner--warning medigo-banner--compact" style={{ marginBottom: 0 }}>
-              No delivery address selected. Please click "Manage Addresses" or "Use Current GPS Location" above to set your delivery address.
+              No delivery address selected. Click &ldquo;Use Current Location&rdquo; or &ldquo;Manage Addresses&rdquo; above to set your delivery address.
             </div>
           )}
         </div>
 
-        {/* 2. Preferred Medical Shop & Special Instructions Section */}
+        {/* Preferred Medical Shop & Special Instructions (Optional) Card */}
         <div className="upload-rx-card">
-          <h3 style={{ margin: '0 0 4px', fontSize: 15, fontWeight: 700, color: 'var(--color-text-primary)' }}>
-            2. Preferred Medical Shop &amp; Special Instructions (Optional)
-          </h3>
-          <p style={{ margin: '0 0 12px', fontSize: 12.5, color: 'var(--color-text-muted)', lineHeight: 1.45 }}>
-            Do you have a preferred medical shop or any special instructions? MediGo Admin will review this preference when assigning a partner pharmacy.
-          </p>
-
-          <div style={{ marginBottom: 12 }}>
-            <label className="form-label" htmlFor="preferredPharmacyInput" style={{ fontSize: 12.5, fontWeight: 600 }}>
-              Preferred Medical Shop (Optional)
-            </label>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Building2 size={16} color="var(--color-text-secondary)" style={{ flexShrink: 0 }} />
-              <input
-                id="preferredPharmacyInput"
-                type="text"
-                className="form-input"
-                placeholder="Enter your preferred medical shop name..."
-                value={preferredPharmacy}
-                onChange={(e) => onChangePreferredPharmacy?.(e.target.value)}
-                style={{ width: '100%', padding: '8px 12px', fontSize: 13.5 }}
-              />
+          <div className="upload-rx-card-head">
+            <div className="upload-rx-card-title-wrap">
+              <span className="upload-rx-card-icon" aria-hidden="true">
+                <FileText size={18} />
+              </span>
+              <h3>Preferred Medical Shop &amp; Special Instructions (Optional)</h3>
             </div>
-            <small style={{ color: 'var(--color-text-muted)', fontSize: 11.5, marginTop: 4, display: 'block' }}>
-              Example: ABC Medicals.
-            </small>
           </div>
 
-          <div>
-            <label className="form-label" style={{ fontSize: 12.5, fontWeight: 600 }}>
-              Special Dispensing Notes / Instructions
-            </label>
-            <textarea
-              className="form-input"
-              rows={2}
-              placeholder="e.g. Please deliver for 30 days supply; call me if specific brand is out of stock…"
-              value={prescriptionNotes}
-              onChange={(e) => onChangeNotes(e.target.value)}
-              style={{ width: '100%', padding: '9px 12px', fontSize: 13.5, resize: 'vertical' }}
+          <div className="upload-rx-fields">
+            <input
+              id="preferredPharmacyInput"
+              type="text"
+              className="form-input upload-rx-input"
+              placeholder="Enter your preferred medical shop name..."
+              value={preferredPharmacy}
+              onChange={(e) => onChangePreferredPharmacy?.(e.target.value)}
             />
+
+            <div className="upload-rx-notes-wrap">
+              <textarea
+                id="prescriptionNotesInput"
+                className="form-input upload-rx-textarea"
+                rows={2}
+                maxLength={300}
+                placeholder="e.g., Please deliver for 30 days supply; call me if specific brand is out of stock..."
+                value={prescriptionNotes}
+                onChange={(e) => onChangeNotes(e.target.value.slice(0, 300))}
+              />
+              <span className="upload-rx-char-count">{prescriptionNotes.length}/300</span>
+            </div>
           </div>
         </div>
       </div>
@@ -313,8 +346,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
       <div className="upload-rx-actions">
         <button
           type="button"
-          className="btn-outline"
-          style={{ padding: '10px 20px', fontSize: 13.5 }}
+          className="upload-rx-btn-back"
           onClick={() => {
             if (onBack) {
               onBack();
@@ -325,21 +357,25 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
             }
           }}
         >
-          Back
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="m12 19-7-7 7-7" />
+            <path d="M19 12H5" />
+          </svg>
+          <span>Back</span>
         </button>
 
-        <div style={{ display: 'flex', gap: 12 }}>
-          <button
-            type="button"
-            className="btn-primary"
-            style={{ width: 'auto', padding: '11px 28px', display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 700 }}
-            disabled={!canProceed || busy}
-            onClick={onSubmitDirect || (() => onNavigate('request-review'))}
-          >
-            <span>{busy ? 'Submitting to Admin…' : 'Submit Prescription'}</span>
-            <ArrowRight size={15} />
-          </button>
-        </div>
+        <button
+          type="button"
+          className="upload-rx-btn-submit"
+          disabled={!canProceed || busy}
+          onClick={onSubmitDirect || (() => onNavigate('request-review'))}
+        >
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" />
+            <path d="m21.854 2.147-10.94 10.939" />
+          </svg>
+          <span>{busy ? 'Submitting to Admin…' : 'Submit Prescription'}</span>
+        </button>
       </div>
 
       {/* Full Size Document Preview Modal */}

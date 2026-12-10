@@ -105,7 +105,7 @@ export const Cart: React.FC<CartProps> = ({
         </div>
       ) : (
         /* Populated Cart Content */
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 360px', gap: 24, alignItems: 'start' }}>
+        <div className="portal-checkout-split" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 360px', gap: 24, alignItems: 'start' }}>
           {/* Left Column: Cart items table & attached prescription */}
           <div>
             {/* 1. Cart Items Table */}
@@ -127,6 +127,7 @@ export const Cart: React.FC<CartProps> = ({
                 <strong>Requested Quantity Flexibility:</strong> Need fewer tablets than your doctor wrote (e.g., 5 of 10 prescribed)? You can adjust your requested quantity below. Both prescribed and requested quantities will be sent for pharmacy review.
               </div>
 
+              <div className="mobile-table-scroll">
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
                   <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--color-border)', color: 'var(--color-text-muted)' }}>
@@ -213,6 +214,7 @@ export const Cart: React.FC<CartProps> = ({
                   ))}
                 </tbody>
               </table>
+              </div>
 
 
             </div>
@@ -333,7 +335,7 @@ export const Cart: React.FC<CartProps> = ({
                 Request &amp; Final Quotation Process
               </h4>
               <p style={{ margin: '0 0 14px', fontSize: 12.5, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
-                Submitting your request sends your selected items and preferred store ({selectedPharmacy.name}) to MediGo Admin for verification and pharmacy assignment. Once Admin prepares and approves your final quotation, you can review it before paying.
+                Submitting your request sends your selected items and preferred store ({selectedPharmacy.name}) to ZIVIPLUS Admin for verification and pharmacy assignment. Once Admin prepares and approves your final quotation, you can review it before paying.
               </p>
 
               <div className="medigo-banner medigo-banner--success medigo-banner--compact" style={{ display: 'block', padding: '10px 12px', marginBottom: 16 }}>
@@ -342,7 +344,7 @@ export const Cart: React.FC<CartProps> = ({
                   <span>No payment required now</span>
                 </span>
                 <p style={{ margin: '3px 0 0', fontSize: 11.5, lineHeight: 1.4, opacity: 0.9 }}>
-                  You only pay after MediGo Admin sends your final quotation and you choose to approve it.
+                  You only pay after ZIVIPLUS Admin sends your final quotation and you choose to approve it.
                 </p>
               </div>
 
@@ -422,7 +424,7 @@ export const Cart: React.FC<CartProps> = ({
               Medicine Request Submitted
             </h2>
             <p style={{ margin: '0 0 16px', fontSize: 13.5, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
-              Your medicine request has been submitted to MediGo Admin for verification and partner pharmacy assignment.
+              Your medicine request has been submitted to ZIVIPLUS Admin for verification and partner pharmacy assignment.
             </p>
 
             <div className="themed-surface-box" style={{ padding: 16, marginBottom: 20, textAlign: 'left' }}>
@@ -448,7 +450,7 @@ export const Cart: React.FC<CartProps> = ({
                 <span>What happens next?</span>
               </strong>
               <ol style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 12, lineHeight: 1.5 }}>
-                <li>MediGo Admin reviews your request and assigns an authorized partner pharmacy.</li>
+                <li>ZIVIPLUS Admin reviews your request and assigns an authorized partner pharmacy.</li>
                 <li>The pharmacy submits its quote to Admin, who prepares and sends your final quotation.</li>
                 <li>Once Admin submits the final quotation, you can accept or reject it—and live tracking activates after payment confirmation.</li>
               </ol>

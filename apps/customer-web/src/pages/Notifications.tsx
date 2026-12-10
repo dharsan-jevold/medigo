@@ -11,6 +11,7 @@ import {
   Truck,
   AlertTriangle,
 } from '../components/Icons';
+import AnimatedContent from '../components/AnimatedContent';
 
 export interface NotificationsProps {
   notifications: CustomerNotification[];
@@ -226,13 +227,21 @@ export const Notifications: React.FC<NotificationsProps> = ({
             const orderCode = extractOrderCode(`${notif.message} ${notif.title}`);
 
             return (
-              <div
-                key={notif.id}
-                className={`notification-card ${isUnread ? 'unread' : ''}`}
-                onClick={() => onSelectNotification(notif)}
-                role="button"
-                tabIndex={0}
+              <AnimatedContent
+                key={`${activeFilter}-${notif.id}`}
+                distance={16}
+                duration={0.45}
+                ease="power2.out"
+                threshold={0.02}
+                trigger="scroll"
+                once
               >
+                <div
+                  className={`notification-card ${isUnread ? 'unread' : ''}`}
+                  onClick={() => onSelectNotification(notif)}
+                  role="button"
+                  tabIndex={0}
+                >
                 {/* Visual Icon Box */}
                 <div className={`notification-icon-box ${iconClass}`}>
                   {icon}
@@ -273,7 +282,8 @@ export const Notifications: React.FC<NotificationsProps> = ({
                     </span>
                   </div>
                 </div>
-              </div>
+                </div>
+              </AnimatedContent>
             );
           })}
         </div>

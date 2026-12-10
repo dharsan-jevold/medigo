@@ -96,7 +96,7 @@ export const Medicines: React.FC<MedicinesProps> = ({
           onChange={(e) => setSearchQuery(e.target.value)}
         />
 
-        <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4 }}>
+        <div className="medicines-filter-tabs" style={{ paddingBottom: 4 }}>
           {CATEGORIES.map((cat) => (
             <button
               key={cat}
@@ -112,7 +112,7 @@ export const Medicines: React.FC<MedicinesProps> = ({
 
       {/* Medicine Grid */}
       {filteredMedicines.length > 0 ? (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 260px), 1fr))', gap: 16 }}>
           {filteredMedicines.map((med) => {
             const qty = getCartItemQuantity(med.id);
             return (
