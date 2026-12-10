@@ -112,12 +112,30 @@ function getDeviceAbis(adb, serial) {
 
 function runOrExit(cmd, args, cwd) {
   const isBatch = process.platform === 'win32' && /\.(bat|cmd)$/i.test(cmd);
+  // cmd.exe parses its /c payload as a single command string. Passing the
+  // executable and arguments as separate spawn arguments leaves paths with
+  // spaces (for example, `A:\\Project 1\\...`) unquoted in that string.
+  const quoteCmdArg = (value) => {
+    const text = String(value);
+    return `"${text.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/g, '$1$1')}"`;
+  };
+  const commandLine = isBatch
+    ? `pushd ${quoteCmdArg(cwd)} && call ${[cmd, ...args].map(quoteCmdArg).join(' ')}`
+    : '';
   const result = isBatch
-    ? spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', cmd, ...args], {
-        cwd,
-        env: process.env,
-        stdio: 'inherit',
-      })
+    ? spawnSync(
+        process.env.ComSpec || 'cmd.exe',
+        ['/d', '/c', commandLine],
+        {
+          // cmd.exe cannot start with some mapped or UNC working directories.
+          // Preserve the embedded quotes for cmd.exe instead of applying the
+          // normal Windows argv escaping used for native executables.
+          cwd: process.env.SystemRoot || 'C:\\Windows',
+          env: process.env,
+          stdio: 'inherit',
+          windowsVerbatimArguments: true,
+        },
+      )
     : spawnSync(cmd, args, {
         cwd,
         env: process.env,
