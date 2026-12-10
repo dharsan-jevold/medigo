@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import { mobileDesignTokens } from '../../../../shared-assets/mobile-design-tokens';
 
 export type FloatingNavKey = 'dashboard' | 'pharmacies' | 'upload-rx' | 'orders' | 'profile';
 
@@ -584,7 +585,7 @@ const styles = StyleSheet.create({
   tabInner: {
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 3,
+    gap: mobileDesignTokens.layout.tabItemGap,
     width: '100%',
   },
   iconSlot: {

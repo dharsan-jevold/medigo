@@ -1,9 +1,10 @@
 import React, { createContext, useContext } from 'react';
 import * as RN from 'react-native';
+import { mobileDesignTokens } from '../../../../shared-assets/mobile-design-tokens';
 
 export const DarkMode = createContext(false);
 type Role = 'surface' | 'ink' | 'border';
-export const CUSTOMER_GREEN = '#4AB66A';
+export const CUSTOMER_GREEN = mobileDesignTokens.colors.customerAccent;
 
 function isCustomerGreen(value: unknown) {
   if (typeof value !== 'string') return false;
