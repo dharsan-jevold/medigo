@@ -34,6 +34,7 @@ module.exports = ({ config }) => ({
     }],
     './plugins/withGradleWrapperTimeout',
     ['./plugins/withApiNetworkSecurity', { apiUrl }],
+    ['../plugins/withShortCmakePaths', { appName: 'customer' }],
   ],
   extra: { ...config.extra, apiUrl, androidMapsApiKey, iosMapsApiKey },
 });

@@ -13,7 +13,7 @@ module.exports = ({ config }) => ({
     'expo-document-picker',
     'expo-sharing',
     'expo-notifications',
-    './plugins/withShortCmakePaths',
+    ['../plugins/withShortCmakePaths', { appName: 'delivery' }],
     ['expo-build-properties', { android: { usesCleartextTraffic: false } }],
     ['./plugins/withApiNetworkSecurity', { apiUrl }],
   ],

@@ -17,7 +17,7 @@ export function SettingsRow({ title, onPress, dark, destructive = false }: {
   return <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [
     sheet.row, { borderBottomColor: p.line, backgroundColor: pressed ? p.fill : p.paper },
   ]}>
-    <Text style={[sheet.label, { color: destructive ? (dark ? '#ffb4ab' : '#983a33') : p.ink }]}>{title}</Text>
+    <Text numberOfLines={2} style={[sheet.label, { flex: 1, color: destructive ? (dark ? '#ffb4ab' : '#983a33') : p.ink }]}>{title}</Text>
     <Text accessible={false} style={{ color: p.muted, fontSize: 22 }}>›</Text>
   </Pressable>;
 }
