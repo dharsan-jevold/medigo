@@ -28,6 +28,7 @@ import { AnimatedView, CUSTOMER_GREEN, DarkMode, View, Text, TextInput, ScrollVi
 import * as DocumentPicker from 'expo-document-picker';
 import * as Location from 'expo-location';
 import * as SecureStore from 'expo-secure-store';
+import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import Constants from 'expo-constants';
 import { CustomerTrackingMap } from './components/CustomerTrackingMap';
 import { OrderConfirmationAnimation } from './components/OrderConfirmationAnimation';
@@ -1719,10 +1720,24 @@ export default function App() {
     void Promise.all([
       safeStorage.getItem('medigo-dark-mode').catch(() => null),
       safeStorage.getItem('medigo-token').catch(() => ''),
+      safeStorage.getItem('medigo-google-refresh').catch(() => null),
       minFrameYield,
-    ]).then(([savedDark, savedToken]) => {
+    ]).then(async ([savedDark, savedToken, googleRefresh]) => {
       setDark(savedDark === 'true');
-      setInitialToken(savedToken || '');
+      if (googleRefresh) {
+        try {
+          const session = await api<{accessToken:string;refreshToken:string}>('/auth/google/refresh','',{method:'POST',body:JSON.stringify({refreshToken:googleRefresh})});
+          await safeStorage.setItem('medigo-token',session.accessToken);
+          await safeStorage.setItem('medigo-google-refresh',session.refreshToken);
+          setInitialToken(session.accessToken);
+        } catch (cause) {
+          if ((cause as {status?:number}).status === 401) {
+            await safeStorage.deleteItem('medigo-token');
+            await safeStorage.deleteItem('medigo-google-refresh');
+            setInitialToken('');
+          } else setInitialToken(savedToken || '');
+        }
+      } else setInitialToken(savedToken || '');
       setStorageReady(true);
     });
   }, []);
@@ -1793,6 +1808,32 @@ function CustomerApp({
   const [topBarHeight, setTopBarHeight] = useState(topSafeInset + TOP_BAR_MIN_HEIGHT);
 
   const [token, setToken] = useState(initialToken);
+  useEffect(() => {
+    let active = true;
+    let refreshing = false;
+    const refresh = async () => {
+      if (refreshing) return;
+      const refreshToken = await safeStorage.getItem('medigo-google-refresh');
+      if (!refreshToken) return;
+      refreshing = true;
+      try {
+        const session = await api<{accessToken:string;refreshToken:string}>('/auth/google/refresh','',{method:'POST',body:JSON.stringify({refreshToken})});
+        if (!active || await safeStorage.getItem('medigo-google-refresh') !== refreshToken) return;
+        await safeStorage.setItem('medigo-token',session.accessToken);
+        await safeStorage.setItem('medigo-google-refresh',session.refreshToken);
+        setToken(session.accessToken);
+      } catch (cause) {
+        if ((cause as {status?:number}).status === 401 && active && await safeStorage.getItem('medigo-google-refresh') === refreshToken) {
+          await safeStorage.deleteItem('medigo-google-refresh');
+          await safeStorage.deleteItem('medigo-token');
+          setToken('');
+        }
+      } finally { refreshing = false; }
+    };
+    const timer = setInterval(() => void refresh(),7*60*60*1000);
+    const listener = AppState.addEventListener('change',state => { if (state === 'active') void refresh(); });
+    return () => { active = false; clearInterval(timer); listener.remove(); };
+  }, []);
   const [user, setUser] = useState<User>({
     id: '',
     role: '',
@@ -2391,7 +2432,7 @@ function CustomerApp({
   }
 
   // Authentication Handlers
-  async function handleLoginSuccess(newToken: string, sessionUser: User, isNewAccount?: boolean) {
+  async function handleLoginSuccess(newToken: string, sessionUser: User, isNewAccount?: boolean, refreshToken?: string) {
     // Clear previous user's cached profile and avatar data first
     setName('');
     setPhone('');
@@ -2399,6 +2440,8 @@ function CustomerApp({
     setAvatarUrl('');
 
     await safeStorage.setItem('medigo-token', newToken);
+    if (refreshToken) await safeStorage.setItem('medigo-google-refresh',refreshToken);
+    else await safeStorage.deleteItem('medigo-google-refresh');
     setToken(newToken);
     setUser(sessionUser);
     if (sessionUser.name) setName(sessionUser.name);
@@ -2464,6 +2507,7 @@ function CustomerApp({
   }
 
   async function handleSignOut() {
+    if (token) void api('/auth/logout',token,{method:'POST',body:'{}'}).catch(() => {});
     setLogoutConfirmModal(false);
     setMobileDrawerOpen(false);
     setToken('');
@@ -2481,6 +2525,7 @@ function CustomerApp({
     setActiveNav('dashboard');
     try {
       await safeStorage.deleteItem('medigo-token');
+      await safeStorage.deleteItem('medigo-google-refresh');
       await safeStorage.deleteItem('medigo_customer_avatar');
     } catch (e) {
       console.warn('Sign out storage clear error:', e);
@@ -7073,7 +7118,11 @@ function CustomerApp({
 // AUTHENTICATION SCREEN
 // =========================================================================
 
-function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: User, isNewAccount?: boolean) => void }) {
+function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: User, isNewAccount?: boolean, refreshToken?: string) => void }) {
+  const googleWebClientId = Constants.expoConfig?.extra?.googleWebClientId as string | undefined;
+  useEffect(() => {
+    if (googleWebClientId && Platform.OS !== 'web') GoogleSignin.configure({ webClientId: googleWebClientId });
+  }, [googleWebClientId]);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const isCompactScreen = windowWidth < 365;
   const horizontalPad = windowWidth >= 640 ? 28 : isCompactScreen ? 14 : 20;
@@ -7107,6 +7156,24 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
   const [showOtpSection, setShowOtpSection] = useState(false);
   const [sendingCode, setSendingCode] = useState(false);
   const [verifyingCode, setVerifyingCode] = useState(false);
+
+  async function handleGoogleSignIn() {
+    if (!googleWebClientId) { setError('Google Sign-In is not configured.'); setAuthStep('form'); return; }
+    setBusy(true);
+    setError('');
+    try {
+      await GoogleSignin.hasPlayServices({showPlayServicesUpdateDialog:true});
+      const selected = await GoogleSignin.signIn();
+      if (selected.type !== 'success') return;
+      const idToken = selected.data.idToken;
+      if (!idToken) throw new Error('Google did not return an ID token. Check the Web Client ID.');
+      const session = await api<{accessToken:string;refreshToken:string;user:User}>('/auth/google','',{method:'POST',body:JSON.stringify({idToken})});
+      await onLoginSuccess(session.accessToken,session.user,false,session.refreshToken);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Google Sign-In failed.');
+      setAuthStep('form');
+    } finally { setBusy(false); }
+  }
 
   const normalizedEmail = email.trim().toLowerCase();
   const cleanPhone = phoneInput.replace(/[^0-9]/g, '');
@@ -7354,6 +7421,9 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
             </RNText>
 
             <RNView style={styles.welcomeBtnStack}>
+              <RNPressable style={styles.welcomeBtnOutline} disabled={busy} onPress={() => void handleGoogleSignIn()} accessibilityRole="button" accessibilityLabel="Continue with Google">
+                <RNText style={styles.welcomeBtnOutlineText}>{busy ? 'Signing in…' : 'Continue with Google'}</RNText>
+              </RNPressable>
               <RNPressable
                 style={styles.welcomeBtnBlack}
                 onPress={() => {
@@ -7711,6 +7781,9 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
             )}
 
             <View style={{ marginTop: 14, alignItems: 'center' }}>
+              <Pressable style={styles.welcomeBtnOutline} disabled={busy} onPress={() => void handleGoogleSignIn()} accessibilityRole="button" accessibilityLabel="Continue with Google">
+                <Text style={styles.welcomeBtnOutlineText}>Continue with Google</Text>
+              </Pressable>
               <Pressable
                 onPress={() => {
                   setMode(mode === 'login' ? 'register' : 'login');

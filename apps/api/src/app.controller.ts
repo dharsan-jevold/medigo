@@ -17,6 +17,7 @@ import { TransactionalEmailService } from './transactional-email.service';
 import { DeliveryDispatchService } from './delivery-dispatch.service';
 import { PostalCodeNearbyService } from './postal-code-nearby.service';
 import { JwtGuard, Roles, Principal, principal, Public, RegistrationSetup, RegistrationSetupOnly } from './auth';
+import { OAuth2Client } from 'google-auth-library';
 import { Throttle } from '@nestjs/throttler';
 
 type TrackingCoordinate = { latitude: number; longitude: number };
@@ -83,6 +84,12 @@ class LoginDto {
  @IsEmail() email:string;
  @IsString() @MinLength(8) password:string;
  @IsOptional() @IsBoolean() rememberMe?:boolean;
+}
+class GoogleTokenDto {
+ @IsString() @MinLength(100) @MaxLength(8192) idToken:string;
+}
+class RefreshTokenDto {
+ @IsString() @Matches(/^[a-f0-9]{64}$/) refreshToken:string;
 }
 class EmailOtpDto {
  @IsEmail() email:string;
@@ -875,9 +882,28 @@ export class AppController {
   }});
   return accessToken;
  }
- private async recordDeliveryCodeNotification(db:Prisma.TransactionClient,order:{publicId:string;customer:{phone:string}},result:OtpDeliveryResult){
+ private async verifyGoogleIdentity(idToken:string){
+  const clientId=process.env.GOOGLE_WEB_CLIENT_ID;
+  if(!clientId)throw new ServiceUnavailableException('Google Sign-In is not configured.');
+  let payload;
+  try{
+   const ticket=await new OAuth2Client(clientId).verifyIdToken({idToken,audience:clientId});
+   payload=ticket.getPayload();
+  }catch{throw new UnauthorizedException('Invalid Google credential');}
+  if(!payload?.sub||!payload.email||payload.email_verified!==true)throw new UnauthorizedException('Google email is not verified');
+  return {sub:payload.sub,email:payload.email.trim().toLowerCase(),name:payload.name?.trim()||payload.email.split('@')[0],authoritative:payload.email.toLowerCase().endsWith('@gmail.com')||Boolean(payload.hd)};
+ }
+ private async issueGoogleSession(user:{id:string;email:string;role:Role;passwordHash:string;customerId:string|null;avatarUrl?:string|null},req:any,db:PrismaService|Prisma.TransactionClient=this.db){
+  const sessionId=randomBytes(32).toString('hex');
+  const refreshToken=randomBytes(32).toString('hex');
+  const refreshTokenHash=createHash('sha256').update(refreshToken).digest('hex');
+  const accessToken=await this.jwt.signAsync({sub:user.id,email:user.email,role:user.role,customerId:user.customerId,pwdv:createHash('sha256').update(user.passwordHash).digest('hex'),jti:sessionId},{expiresIn:'8h'});
+  await db.authSession.create({data:{id:sessionId,userId:user.id,refreshTokenHash,ipAddress:typeof req?.ip==='string'?req.ip:null,userAgent:typeof req?.headers?.['user-agent']==='string'?req.headers['user-agent'].slice(0,512):null,expiresAt:new Date(Date.now()+30*24*60*60*1000)}});
+  return {accessToken,refreshToken,user:{id:user.id,email:user.email,role:user.role,customerId:user.customerId,avatarUrl:user.avatarUrl||null}};
+ }
+ private async recordDeliveryCodeNotification(db:Prisma.TransactionClient,order:{publicId:string;customer:{phone:string|null}},result:OtpDeliveryResult){
   if(result.channel==='APP_FALLBACK')return;
-  const phoneDigits=order.customer.phone.replace(/\D/g,'');
+  const phoneDigits=(order.customer.phone||'').replace(/\D/g,'');
   await db.notification.create({data:{
    recipient:phoneDigits?`***${phoneDigits.slice(-4)}`:'customer',
    channel:result.channel,
@@ -1072,6 +1098,50 @@ export class AppController {
    void this.transactionalEmail?.sendWelcomeEmail({userId:created.user.id,email,name:dto.name}).catch(()=>{});
   }
   return created;
+ }
+ @Public() @Throttle({default:{limit:10,ttl:60000}}) @Post('auth/google') async googleLogin(@Body() dto:GoogleTokenDto,@Req() req:any){
+  const google=await this.verifyGoogleIdentity(dto.idToken);
+  return this.db.$transaction(async tx=>{
+   let user=await tx.user.findUnique({where:{googleSub:google.sub},select:{id:true,email:true,role:true,active:true,passwordHash:true,customerId:true,avatarUrl:true}});
+   if(!user){
+    const existing=await tx.user.findUnique({where:{email:google.email},select:{id:true,email:true,role:true,active:true,passwordHash:true,customerId:true,avatarUrl:true,googleSub:true}});
+    if(existing){
+     if(existing.role!==Role.CUSTOMER||!existing.active||!existing.customerId)throw new ForbiddenException('This email belongs to another account type.');
+     if(existing.googleSub&&existing.googleSub!==google.sub)throw new ForbiddenException('This customer account is linked to a different Google account.');
+     if(!google.authoritative)throw new ForbiddenException('Sign in with your existing account first to link this Google account.');
+     user=await tx.user.update({where:{id:existing.id},data:{googleSub:google.sub},select:{id:true,email:true,role:true,active:true,passwordHash:true,customerId:true,avatarUrl:true}});
+    }else{
+     const customer=await tx.customer.create({data:{name:google.name}});
+     user=await tx.user.create({data:{email:google.email,googleSub:google.sub,passwordHash:await bcrypt.hash(randomBytes(32).toString('hex'),12),role:Role.CUSTOMER,customerId:customer.id},select:{id:true,email:true,role:true,active:true,passwordHash:true,customerId:true,avatarUrl:true}});
+     await tx.auditLog.create({data:{actorId:user.id,action:'CUSTOMER_SIGNUP_GOOGLE',resourceType:'User',resourceId:user.id}});
+    }
+   }
+   if(!user.active||user.role!==Role.CUSTOMER||!user.customerId)throw new ForbiddenException('Customer account is unavailable.');
+   const session=await this.issueGoogleSession(user,req,tx);
+   await tx.auditLog.create({data:{actorId:user.id,action:'AUTH_LOGIN_GOOGLE',resourceType:'User',resourceId:user.id}});
+   return session;
+  });
+ }
+ @Roles('CUSTOMER') @Throttle({default:{limit:5,ttl:60000}}) @Post('auth/google/link') async linkGoogle(@Body() dto:GoogleTokenDto,@Req() req:any){
+  const google=await this.verifyGoogleIdentity(dto.idToken);
+  const userId=principal(req).sub;
+  const user=await this.db.user.findUnique({where:{id:userId},select:{email:true,googleSub:true}});
+  if(!user||user.email!==google.email)throw new ForbiddenException('Google account email must match your customer account email.');
+  if(user.googleSub&&user.googleSub!==google.sub)throw new ForbiddenException('This account is already linked to another Google account.');
+  const linked=await this.db.user.findUnique({where:{googleSub:google.sub},select:{id:true}});
+  if(linked&&linked.id!==userId)throw new ForbiddenException('This Google account is already linked.');
+  await this.db.user.update({where:{id:userId},data:{googleSub:google.sub}});
+  return {linked:true};
+ }
+ @Public() @Throttle({default:{limit:20,ttl:60000}}) @Post('auth/google/refresh') async refreshGoogle(@Body() dto:RefreshTokenDto,@Req() req:any){
+  const tokenHash=createHash('sha256').update(dto.refreshToken).digest('hex');
+  return this.db.$transaction(async tx=>{
+   const old=await tx.authSession.findUnique({where:{refreshTokenHash:tokenHash},select:{id:true,userId:true,expiresAt:true,revokedAt:true,user:{select:{id:true,email:true,role:true,active:true,passwordHash:true,customerId:true,googleSub:true,avatarUrl:true}}}});
+   if(!old||old.revokedAt||old.expiresAt<=new Date()||!old.user.active||old.user.role!==Role.CUSTOMER||!old.user.googleSub)throw new UnauthorizedException('Invalid or expired refresh token');
+   const revoked=await tx.authSession.updateMany({where:{id:old.id,revokedAt:null,refreshTokenHash:tokenHash},data:{revokedAt:new Date(),refreshTokenHash:null}});
+   if(revoked.count!==1)throw new UnauthorizedException('Invalid or expired refresh token');
+   return this.issueGoogleSession(old.user,req,tx);
+  });
  }
  @Public() @Throttle({default:{limit:30,ttl:60000}}) @Post('auth/login') async login(@Body() dto:LoginDto,@Req() req:any){
   const user=await this.db.user.findUnique({where:{email:dto.email.toLowerCase()},select:{
@@ -2608,6 +2678,7 @@ export class AppController {
     });
     await tx.auditLog.create({data:{actorId:principal(req).sub,action:'DELIVERY_CODE_ISSUE',resourceType:'Order',resourceId:id,metadata:{expiresAt:verification.expiresAt}}});
    }
+   if(!order.customer.phone)throw new BadRequestException('Add a phone number to your profile before requesting a delivery code.');
    const outbound=await this.outboundOtp.sendCustomerDeliveryOtp(order.customer.phone,code,order.publicId);
    await this.recordDeliveryCodeNotification(tx,order,outbound);
    return {
@@ -2650,6 +2721,7 @@ export class AppController {
     });
     await tx.auditLog.create({data:{actorId:principal(req).sub,action:'DELIVERY_CODE_ISSUE',resourceType:'Order',resourceId:id,metadata:{expiresAt:verification.expiresAt}}});
    }
+   if(!order.customer.phone)throw new BadRequestException('Add a phone number to your profile before requesting a delivery code.');
    const outbound=await this.outboundOtp.sendCustomerDeliveryOtp(order.customer.phone,code,order.publicId);
    await this.recordDeliveryCodeNotification(tx,order,outbound);
    return {
