@@ -124,6 +124,7 @@ class CreateDeliveryRegistrationDto {
  @IsString() @MinLength(20) @MaxLength(2048) emailVerificationToken:string;
 }
 class CompleteDeliveryRegistrationDto {
+ @IsOptional() @IsString() @Matches(/^\+?[0-9 ()-]{7,20}$/) phone?:string;
  @IsString() @MinLength(3) @MaxLength(200) addressLine1:string;
  @IsString() @MinLength(2) @MaxLength(100) area:string;
  @IsString() @MinLength(2) @MaxLength(100) city:string;
@@ -964,6 +965,13 @@ export class AppController {
   const userId=principal(req).sub;
   const application=await this.db.registrationApplication.findFirst({where:{userId,role:Role.DELIVERY,status:'PENDING'}});
   if(!application)throw new NotFoundException('Pending delivery registration was not found.');
+  let applicationPhone=application.phone;
+  if(!applicationPhone){
+   if(!dto.phone?.trim())throw new BadRequestException('Enter a mobile number for your delivery application.');
+   applicationPhone=normalizePartnerPhone(dto.phone);
+   if(await this.db.deliveryPartner.findUnique({where:{phone:applicationPhone},select:{id:true}}))throw new BadRequestException('A delivery partner with this phone number already exists.');
+   if(await this.db.registrationApplication.findFirst({where:{role:Role.DELIVERY,status:'PENDING',phone:applicationPhone,userId:{not:userId}},select:{id:true}}))throw new BadRequestException('A delivery application with this phone number is already awaiting approval.');
+  }
   if(!application.identityDocumentFileKey||!application.panDocumentFileKey||!application.drivingLicenseFileKey){
    throw new BadRequestException('Upload your identity document, PAN card, and driving licence before submitting for review.');
   }
@@ -972,7 +980,7 @@ export class AppController {
   if(hasCompleteDeliveryRegistration(application))throw new BadRequestException('Your delivery application is already complete and awaiting review.');
   await this.db.$transaction(async tx=>{
    const updated=await tx.registrationApplication.updateMany({where:{id:application.id,userId,status:'PENDING'},data:{
-    addressLine1:dto.addressLine1.trim(),area:dto.area.trim(),city:dto.city.trim(),state:dto.state.trim(),postalCode:dto.postalCode,
+    ...(application.phone?{}:{phone:applicationPhone}),addressLine1:dto.addressLine1.trim(),area:dto.area.trim(),city:dto.city.trim(),state:dto.state.trim(),postalCode:dto.postalCode,
     vehicleType:dto.vehicleType,identityDocumentType:dto.identityDocumentType,
     identityDocumentRefEncrypted:this.onboardingData.encrypt(dto.identityDocumentRef.trim().toUpperCase().replace(/[\s-]/g,'')),
     panNumberEncrypted:this.onboardingData.encrypt(dto.panNumber.toUpperCase()),
@@ -1118,8 +1126,44 @@ export class AppController {
    }
    if(!user.active||user.role!==Role.CUSTOMER||!user.customerId)throw new ForbiddenException('Customer account is unavailable.');
    const session=await this.issueGoogleSession(user,req,tx);
+   const [customer,addressCount]=await Promise.all([
+    tx.customer.findUnique({where:{id:user.customerId},select:{name:true,phone:true}}),
+    tx.address.count({where:{customerId:user.customerId}})
+   ]);
    await tx.auditLog.create({data:{actorId:user.id,action:'AUTH_LOGIN_GOOGLE',resourceType:'User',resourceId:user.id}});
-   return session;
+   return {...session,needsAddressSetup:addressCount===0,user:{...session.user,name:customer?.name||google.name,phone:customer?.phone||''}};
+  });
+ }
+ @Public() @Throttle({default:{limit:10,ttl:60000}}) @Post('auth/google/delivery') async googleDeliveryLogin(@Body() dto:GoogleTokenDto,@Req() req:any){
+  const google=await this.verifyGoogleIdentity(dto.idToken);
+  return this.db.$transaction(async tx=>{
+   const select={id:true,email:true,role:true,active:true,passwordHash:true,deliveryPartnerId:true,googleSub:true,registration:{select:{id:true,role:true,status:true,name:true,phone:true}}};
+   let user=await tx.user.findUnique({where:{googleSub:google.sub},select});
+   if(!user){
+    const existing=await tx.user.findUnique({where:{email:google.email},select});
+    if(!existing){
+     const passwordHash=await bcrypt.hash(randomBytes(32).toString('hex'),12);
+     user=await tx.user.create({data:{
+      email:google.email,googleSub:google.sub,passwordHash,role:Role.DELIVERY,active:false,
+      registration:{create:{role:Role.DELIVERY,name:google.name}}
+     },select});
+     await tx.auditLog.create({data:{actorId:user.id,action:'REGISTRATION_STARTED',resourceType:'RegistrationApplication',resourceId:user.registration!.id}});
+    }else{
+     const registrationSetup=!existing.active&&existing.role===Role.DELIVERY&&existing.registration?.role===Role.DELIVERY&&existing.registration.status==='PENDING';
+     if(existing.role!==Role.DELIVERY||(!existing.active&&!registrationSetup))throw new ForbiddenException('This email belongs to another account type or an unavailable account.');
+     if(existing.googleSub&&existing.googleSub!==google.sub)throw new ForbiddenException('This delivery account is linked to a different Google account.');
+     if(!google.authoritative)throw new ForbiddenException('Sign in with your existing account first to link this Google account.');
+     user=await tx.user.update({where:{id:existing.id},data:{googleSub:google.sub},select});
+    }
+   }
+   const registrationSetup=!user.active&&user.role===Role.DELIVERY&&user.registration?.role===Role.DELIVERY&&user.registration.status==='PENDING';
+   if(user.role!==Role.DELIVERY||(!user.active&&!registrationSetup))throw new ForbiddenException('Delivery account is unavailable.');
+   const claims={sub:user.id,email:user.email,role:user.role,pwdv:createHash('sha256').update(user.passwordHash).digest('hex'),deliveryPartnerId:user.deliveryPartnerId,...(registrationSetup?{registrationSetup:true}:{})};
+   const accessToken=registrationSetup
+    ?await this.jwt.signAsync(claims,{expiresIn:'8h'})
+    :await this.issueSessionToken(claims,req,false,tx);
+   await tx.auditLog.create({data:{actorId:user.id,action:registrationSetup?'REGISTRATION_SETUP_LOGIN':'AUTH_LOGIN_GOOGLE',resourceType:'User',resourceId:user.id,metadata:{ipAddress:req.ip||null,userAgent:req.headers?.['user-agent']||null}}});
+   return {accessToken,user:{id:user.id,email:user.email,role:user.role,...(registrationSetup?{registrationRequired:true,registration:{name:user.registration!.name,phone:user.registration!.phone}}:{})}};
   });
  }
  @Roles('CUSTOMER') @Throttle({default:{limit:5,ttl:60000}}) @Post('auth/google/link') async linkGoogle(@Body() dto:GoogleTokenDto,@Req() req:any){
