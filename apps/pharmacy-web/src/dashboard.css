@@ -10325,3 +10325,166 @@ body:has(.pharmacy-dark),
     flex: 1 1 0;
   }
 }
+
+/* Pharmacy workspace surfaces and navigation */
+.pharmacy-shell {
+  --workspace-teal: #073638;
+  --workspace-lime: #dcf277;
+  --workspace-gutter: clamp(14px, 2vw, 24px);
+}
+
+.pharmacy-shell:not(.pharmacy-dark) {
+  --ph-bg: #f6f7f5;
+  --ph-accent: #226051;
+}
+
+.pharmacy-shell:not(.pharmacy-dark) :is(.main, .pharmacy-main-content) {
+  background: var(--ph-bg) !important;
+}
+
+.pharmacy-shell .sidebar {
+  background: var(--workspace-teal) !important;
+  color: #f5faf7;
+  border: 0;
+}
+
+.pharmacy-shell .sidebar .brand .pharmacy-brand-title,
+.pharmacy-shell .sidebar .pharmacy-user-email {
+  color: #fff;
+}
+
+.pharmacy-shell .sidebar .brand .pharmacy-brand-subtitle,
+.pharmacy-shell .sidebar .pharmacy-user-role-badge,
+.pharmacy-shell .sidebar > .eyebrow {
+  color: #bdd4ce;
+  font-size: 11px;
+}
+
+.pharmacy-shell .sidebar .pharmacy-nav-list > .nav {
+  background: transparent;
+  color: #edf5f2;
+  border-radius: 9px;
+}
+
+.pharmacy-shell .sidebar .pharmacy-nav-list > .nav-requests:nth-child(2):not(.active) {
+  color: #edf5f2;
+}
+
+.pharmacy-shell .sidebar .pharmacy-nav-list > .nav:hover {
+  background: #19484a;
+  color: #fff;
+}
+
+.pharmacy-shell .sidebar .pharmacy-nav-list > .nav.active {
+  color: #12352e !important;
+  background: var(--workspace-lime) !important;
+  border-color: transparent !important;
+}
+
+.pharmacy-shell .sidebar .pharmacy-nav-list .nav .pharmacy-nav-icon {
+  color: inherit;
+}
+
+.pharmacy-shell .sidebar :is(.pharmacy-user-profile, .pharmacy-sidebar-mode-toggle, .pharmacy-sign-out-btn) {
+  color: #f4faf6;
+  background: #164649;
+  border-color: #37605e;
+}
+
+.pharmacy-shell .sidebar button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
+
+.pharmacy-shell .topbar {
+  margin: 12px var(--workspace-gutter) 0;
+  padding-inline: clamp(12px, 2vw, 26px);
+  border: 1px solid var(--ph-border-subtle);
+  border-radius: 32px;
+  box-shadow: 0 3px 14px rgb(17 48 38 / 4%);
+}
+
+.pharmacy-shell .topbar .pharmacy-breadcrumb .breadcrumb-current {
+  font-weight: 700;
+}
+
+.pharmacy-shell .topbar .pharmacy-topbar-refresh-btn {
+  border-radius: 999px;
+}
+
+.pharmacy-shell:not(.pharmacy-dark) :is(.pharmacy-queue-card, .pharmacy-kpi-card-v2, .pharmacy-card-v2,
+  .pharmacy-status-bottom-card, .pharmacy-table-card, .pharmacy-analytics-kpi-card, .pharmacy-settings-card) {
+  border-color: #e5eae6;
+  border-radius: 15px;
+  box-shadow: 0 2px 8px rgb(18 52 41 / 3%);
+}
+
+.pharmacy-shell .pharmacy-dashboard .pharmacy-kpi-card-v2:first-child {
+  background-color: var(--workspace-teal) !important;
+  border-color: var(--workspace-teal) !important;
+}
+
+.pharmacy-shell .pharmacy-kpi-card-v2:first-child .pharmacy-kpi-value {
+  color: #fff;
+}
+
+.pharmacy-shell .pharmacy-kpi-card-v2:first-child :is(.pharmacy-kpi-eyebrow, .kpi-subtext) {
+  color: #d9e9e2 !important;
+}
+
+.pharmacy-shell .pharmacy-kpi-card-v2:first-child .pharmacy-kpi-icon-circle {
+  background: var(--workspace-lime);
+  color: var(--workspace-teal);
+}
+
+.pharmacy-shell:not(.pharmacy-dark) .pharmacy-table-v2 th {
+  background: #e8eeea;
+  color: #43584e;
+}
+
+.pharmacy-activity-track { fill: #f1f4f1; }
+.pharmacy-dark .pharmacy-activity-track { fill: #252728; }
+.pharmacy-shell:not(.pharmacy-dark) .pharmacy-activity-bar { fill: #205046; }
+
+@media (min-width: 769px) {
+  .pharmacy-shell {
+    --rail-width: clamp(208px, 19vw, 250px);
+    --rail-inset: 14px;
+  }
+
+  .pharmacy-shell.pharmacy-sidebar-collapsed { --rail-width: 76px; }
+
+  .pharmacy-shell .sidebar,
+  .pharmacy-shell.pharmacy-sidebar-collapsed .sidebar {
+    inset: var(--rail-inset) auto var(--rail-inset) var(--rail-inset);
+    width: var(--rail-width);
+    height: auto;
+    border-radius: 16px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  .pharmacy-shell.has-top-banner .sidebar {
+    top: calc(42px + var(--rail-inset)) !important;
+    height: auto !important;
+  }
+
+  .pharmacy-shell .main,
+  .pharmacy-shell.pharmacy-sidebar-collapsed .main {
+    margin-left: calc(var(--rail-width) + var(--rail-inset));
+    padding-top: var(--rail-inset);
+  }
+
+  .pharmacy-shell .topbar {
+    margin-top: 0;
+    min-height: 62px;
+  }
+
+}
+
+@media (max-width: 768px) {
+  .pharmacy-shell .topbar {
+    border-radius: 18px;
+    width: auto;
+  }
+}

@@ -2,6 +2,7 @@ import { requestErrorMessage, requestFetch } from "../../../shared-assets/reques
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
+import SwipeToast from '../components/SwipeToast';
 import AdminOperations from './AdminOperations';
 import { InlineIcon } from '../components/InlineIcon';
 import {
@@ -375,6 +376,9 @@ function DashboardApp({ application }: { application: Role }) {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [pharmacyNotifications, setPharmacyNotifications] = useState<PharmacyNotification[]>([]);
   const [pharmacyNotificationsOpen, setPharmacyNotificationsOpen] = useState(false);
+  const [toastQueue, setToastQueue] = useState<PharmacyNotification[]>([]);
+  const seenNotifications = useRef<Set<string> | null>(null);
+  const notificationRequest = useRef(0);
   const pharmacyNotificationMenuRef = useRef<HTMLDivElement>(null);
   const [notificationError, setNotificationError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -609,9 +613,18 @@ function DashboardApp({ application }: { application: Role }) {
   }, []);
 
   const loadPharmacyNotifications = useCallback(async () => {
+    const requestId = ++notificationRequest.current;
     try {
       const result = await request<PharmacyNotification[]>('/pharmacy/notifications');
-      setPharmacyNotifications(Array.isArray(result) ? result : []);
+      if (requestId !== notificationRequest.current) return;
+      const items = Array.isArray(result) ? result : [];
+      const seen = seenNotifications.current;
+      // Keep the initial notification history in the bell without replaying it.
+      const arrivals = seen ? items.filter((item) => !item.readAt && !seen.has(item.id)) : [];
+      seenNotifications.current = new Set(items.map((item) => item.id));
+      const unreadIds = new Set(items.filter((item) => !item.readAt).map((item) => item.id));
+      setToastQueue((queue) => [...queue.filter((item) => unreadIds.has(item.id)), ...arrivals]);
+      setPharmacyNotifications(items);
       setNotificationError('');
     } catch (cause) {
       setNotificationError(cause instanceof Error ? cause.message : 'Could not load notifications');
@@ -711,6 +724,11 @@ function DashboardApp({ application }: { application: Role }) {
       setError(cause instanceof Error ? cause.message : 'Could not record sign out');
     } finally {
       clearPharmacyAuth();
+      notificationRequest.current++;
+      seenNotifications.current = null;
+      setToastQueue([]);
+      setPharmacyNotifications([]);
+      setPharmacyNotificationsOpen(false);
       setSession(null);
     }
   }
@@ -1197,6 +1215,21 @@ function DashboardApp({ application }: { application: Role }) {
     }
   }
 
+  function dismissToast(id: string) {
+    setToastQueue((queue) => queue.filter((item) => item.id !== id));
+  }
+
+  function openPharmacyNotification(notification: PharmacyNotification) {
+    if (!notification.readAt) void markPharmacyNotificationRead(notification.id);
+    setPharmacyNotificationsOpen(false);
+    dismissToast(notification.id);
+    if (notification.resourceId) {
+      void openOrder(notification.resourceId, pharmacyPagePaths['Prescription Requests']);
+    } else {
+      navigateToPage('Prescription Requests');
+    }
+  }
+
   async function markAllPharmacyNotificationsRead() {
     setNotificationError('');
     try {
@@ -1219,38 +1252,20 @@ function DashboardApp({ application }: { application: Role }) {
     navigate({ pathname: pharmacyPagePaths['Prescription Requests'], search });
   }
 
-  function openUrgentApprovalQueue() {
-    const countsSource = workflowCounts ?? dashboardData?.workflowCounts;
-    const targetFilter: PharmacyWorkflowFilter =
-      countsSource && countsSource.NEW_REQUESTS > 0 ? 'NEW_REQUESTS' :
-      countsSource && countsSource.REVIEWING > 0 ? 'REVIEWING' :
-      countsSource && countsSource.VERIFICATION_REQUIRED > 0 ? 'VERIFICATION_REQUIRED' :
-      'ALL';
-    navigatePharmacyWithFilter(targetFilter);
-  }
-
-  const showUrgentTopBanner = application === 'PHARMACY' && pharmacyReviewCount > 0;
-  return <div className={'dashboard-shell ' + (application === 'PHARMACY' ? `pharmacy-shell${showUrgentTopBanner ? ' has-top-banner' : ''}${sidebarOpen ? '' : ' pharmacy-sidebar-closed'}${sidebarCollapsed ? ' pharmacy-sidebar-collapsed' : ''}${pharmacyDarkMode ? ' pharmacy-dark' : ''}` : '')}>
-    {showUrgentTopBanner && (
-      <aside className="pharmacy-urgent-top-banner" role="alert">
-        <div className="pharmacy-urgent-banner-content">
-          <span className="pharmacy-urgent-banner-icon" aria-hidden="true">
-            <svg viewBox="0 0 20 20" fill="#F59E0B" width="18" height="18">
-              <path fillRule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 01.75.75v4.5a.75.75 0 01-1.5 0v-4.5A.75.75 0 0110 5zm0 8a1 1 0 100-2 1 1 0 000 2z" clipRule="evenodd" />
-            </svg>
-          </span>
-          <span className="pharmacy-urgent-banner-text">
-            <strong>{pharmacyReviewCount} {pharmacyReviewCount === 1 ? 'order is' : 'orders are'} awaiting a quotation.</strong> Open an order to review its prescription and prepare itemized pricing for admin approval.
-          </span>
-        </div>
-        <button
-          type="button"
-          className="pharmacy-urgent-banner-btn"
-          onClick={openUrgentApprovalQueue}
-        >
-          Open Approval Queue →
-        </button>
-      </aside>
+  return <div className={'dashboard-shell ' + (application === 'PHARMACY' ? `pharmacy-shell${sidebarOpen ? '' : ' pharmacy-sidebar-closed'}${sidebarCollapsed ? ' pharmacy-sidebar-collapsed' : ''}${pharmacyDarkMode ? ' pharmacy-dark' : ''}` : '')}>
+    {application === 'PHARMACY' && toastQueue[0] && (
+      <SwipeToast
+        key={toastQueue[0].id}
+        title={toastQueue[0].title}
+        description={toastQueue[0].message}
+        actionLabel="Open"
+        onAction={() => openPharmacyNotification(toastQueue[0])}
+        onClose={() => dismissToast(toastQueue[0].id)}
+        background="#073638"
+        fuseColor="#dcf277"
+        duration={6000}
+        closeButton
+      />
     )}
     <aside className="sidebar">
       {application === 'PHARMACY' ? (
@@ -1363,19 +1378,23 @@ function DashboardApp({ application }: { application: Role }) {
           </nav>
         ) : (
           <nav className="pharmacy-breadcrumb" aria-label="Breadcrumb">
-            <button type="button" className="breadcrumb-link" onClick={() => navigateToPage('Dashboard')}>Workspace</button>
-            <span className="breadcrumb-separator" aria-hidden="true">›</span>
-            {selected ? <>
-              {orderOriginPage !== 'Dashboard' && <>
-                <button type="button" className="breadcrumb-link" onClick={() => handleBack(orderOriginPage)}>{orderOriginPage}</button>
-                <span className="breadcrumb-separator" aria-hidden="true">›</span>
-              </>}
-              <span className="breadcrumb-current" aria-current="page">Order {selected.publicId}</span>
-            </> : pharmacyOrderSubPages.includes(page) ? <>
-              <button type="button" className="breadcrumb-link" onClick={() => navigateToPage('Prescription Requests')}>Requests</button>
+            {!selected && page === 'Dashboard' ? (
+              <span className="breadcrumb-current" aria-current="page">Workspace</span>
+            ) : <>
+              <button type="button" className="breadcrumb-link" onClick={() => navigateToPage('Dashboard')}>Workspace</button>
               <span className="breadcrumb-separator" aria-hidden="true">›</span>
-              <span className="breadcrumb-current" aria-current="page">{page}</span>
-            </> : <span className="breadcrumb-current" aria-current="page">{page === 'Prescription Requests' ? 'Requests' : page}</span>}
+              {selected ? <>
+                {orderOriginPage !== 'Dashboard' && <>
+                  <button type="button" className="breadcrumb-link" onClick={() => handleBack(orderOriginPage)}>{orderOriginPage}</button>
+                  <span className="breadcrumb-separator" aria-hidden="true">›</span>
+                </>}
+                <span className="breadcrumb-current" aria-current="page">Order {selected.publicId}</span>
+              </> : pharmacyOrderSubPages.includes(page) ? <>
+                <button type="button" className="breadcrumb-link" onClick={() => navigateToPage('Prescription Requests')}>Requests</button>
+                <span className="breadcrumb-separator" aria-hidden="true">›</span>
+                <span className="breadcrumb-current" aria-current="page">{page}</span>
+              </> : <span className="breadcrumb-current" aria-current="page">{page === 'Prescription Requests' ? 'Requests' : page}</span>}
+            </>}
           </nav>
         )}
         <div className="topbar-actions">
@@ -1439,15 +1458,7 @@ function DashboardApp({ application }: { application: Role }) {
                         type="button"
                         className={'notification-item' + (notification.readAt ? '' : ' unread')}
                         key={notification.id}
-                        onClick={() => {
-                          void markPharmacyNotificationRead(notification.id);
-                          setPharmacyNotificationsOpen(false);
-                          if (notification.resourceId) {
-                            void openOrder(notification.resourceId, pharmacyPagePaths['Prescription Requests']);
-                          } else {
-                            navigateToPage('Prescription Requests');
-                          }
-                        }}
+                        onClick={() => openPharmacyNotification(notification)}
                       >
                         <strong>{notification.title}</strong>
                         <span>{notification.message}</span>
@@ -2632,9 +2643,9 @@ function PharmacyDashboard({
                 <line x1={chartLeft} y1={chartBaseline} x2={chartRight} y2={chartBaseline} stroke="#E2E8F0" strokeWidth="1"/>
 
                 {activityDays.map((item, idx) => {
-                  const spacing = activityDays.length > 1 ? (chartRight - chartLeft) / (activityDays.length - 1) : 0;
-                  const barWidth = activityDays.length === 1 ? 36 : Math.min(22, Math.max(8, spacing * 0.42));
-                  const centerX = activityDays.length === 1 ? activityChartSize.width / 2 : chartLeft + idx * spacing;
+                  const spacing = (chartRight - chartLeft) / activityDays.length;
+                  const barWidth = Math.min(36, spacing * 0.72);
+                  const centerX = chartLeft + (idx + 0.5) * spacing;
                   const x = centerX - barWidth / 2;
                   const val = volumeFilter === 'Completed Orders' ? item.completed : item.count;
                   const barHeight = val > 0 ? Math.max(4, (val / maxVal) * chartMaxBarHeight) : 0;
@@ -2645,12 +2656,13 @@ function PharmacyDashboard({
 
                   return (
                     <g key={item.date}>
+                      <rect className="pharmacy-activity-track" x={x} y={chartBaseline - chartMaxBarHeight} width={barWidth} height={chartMaxBarHeight} rx={barWidth / 2} aria-hidden="true" />
                       <rect
                         x={x}
                         y={y}
                         width={barWidth}
                         height={barHeight}
-                        rx="4"
+                        rx={barWidth / 2}
                         fill="#10B981"
                         className="pharmacy-activity-bar"
                       >
