@@ -1414,7 +1414,7 @@ export default function CustomerPortal() {
     setBusy(true);
     setGlobalError('');
     try {
-      const session = await request<Session & {refreshToken:string}>('/auth/google', '', {method:'POST',body:JSON.stringify({idToken})});
+      const session = await request<Session & {refreshToken:string;needsAddressSetup:boolean}>('/auth/google', '', {method:'POST',body:JSON.stringify({idToken})});
       if (session.user.role !== 'CUSTOMER') throw new Error('Please sign in with a Customer account.');
       localStorage.setItem(tokenKey, session.accessToken);
       localStorage.setItem(googleRefreshKey, session.refreshToken);
@@ -1422,10 +1422,25 @@ export default function CustomerPortal() {
       localStorage.setItem('medigo_customer_user_id', session.user.id);
       setUserId(session.user.id);
       setEmail(session.user.email);
-      setName('');
-      setPhone('');
+      setName(session.user.name || '');
+      setPhone(session.user.phone || '');
       setAvatarUrl('');
       setToken(session.accessToken);
+      setAddrLabel('Home');
+      setAddrReceiverName(session.user.name || '');
+      setAddrReceiverPhone(session.user.phone || '');
+      setAddrLine1(landingDeliveryLocation?.line1 || '');
+      setAddrArea(landingDeliveryLocation?.area || 'Adyar');
+      setAddrCity(landingDeliveryLocation?.city || 'Chennai');
+      setAddrPostalCode(landingDeliveryLocation?.postalCode || '600020');
+      setAddrLandmark('');
+      setAddrLatitude(landingDeliveryLocation?.latitude ?? null);
+      setAddrLongitude(landingDeliveryLocation?.longitude ?? null);
+      setOrders([]);
+      setNotifications([]);
+      setActiveEstimateOrder(null);
+      setActiveTrackingOrder(null);
+      setShowAddressOnboarding(session.needsAddressSetup);
       const nextNav = pendingPostAuthNavRef.current || 'dashboard';
       pendingPostAuthNavRef.current = null;
       setAuthPromptHint('');
