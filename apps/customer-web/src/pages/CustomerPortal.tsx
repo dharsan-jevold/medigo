@@ -230,11 +230,15 @@ async function request<T>(path: string, token: string, options: RequestInit = {}
 
 export default function CustomerPortal() {
   const [token, setToken] = useState(() => (typeof window !== 'undefined' && !localStorage.getItem(googleRefreshKey) ? localStorage.getItem(tokenKey) || '' : ''));
+  const [googleSessionPending, setGoogleSessionPending] = useState(() => typeof window !== 'undefined' && Boolean(localStorage.getItem(googleRefreshKey)));
   useEffect(() => {
     let active = true;
     async function refreshGoogle() {
       const refreshToken = localStorage.getItem(googleRefreshKey);
-      if (!refreshToken) return;
+      if (!refreshToken) {
+        if (active) setGoogleSessionPending(false);
+        return;
+      }
       try {
         const session = await request<Session & {refreshToken:string}>('/auth/google/refresh', '', {method:'POST',body:JSON.stringify({refreshToken})});
         if (!active || localStorage.getItem(googleRefreshKey) !== refreshToken) return;
@@ -247,7 +251,11 @@ export default function CustomerPortal() {
           localStorage.removeItem(googleRefreshKey);
           localStorage.removeItem(tokenKey);
           setToken('');
+          setAuthMode('login');
+          setActiveNav('login', true);
         } else setToken(localStorage.getItem(tokenKey) || '');
+      } finally {
+        if (active) setGoogleSessionPending(false);
       }
     }
     void refreshGoogle();
@@ -451,11 +459,11 @@ export default function CustomerPortal() {
   }, []);
 
   useEffect(() => {
-    if (!token && activeNav !== 'login' && activeNav !== 'register' && publicPage === 'landing') {
+    if (!token && !googleSessionPending && activeNav !== 'login' && activeNav !== 'register' && publicPage === 'landing') {
       setAuthMode('login');
       setActiveNav('login', true);
     }
-  }, [activeNav, publicPage, setActiveNav, token]);
+  }, [activeNav, googleSessionPending, publicPage, setActiveNav, token]);
 
   const handleBack = useCallback((fallbackNav: NavItem = 'dashboard', fallbackParam?: string) => {
     if (navHistoryRef.current.length > 0) {
@@ -1024,6 +1032,7 @@ export default function CustomerPortal() {
   // Handle Session Expiration Gracefully
   const handleSessionExpired = useCallback((customMsg?: string) => {
     localStorage.removeItem(tokenKey);
+    localStorage.removeItem(googleRefreshKey);
     localStorage.removeItem('medigo_customer_email');
     localStorage.removeItem('medigo_customer_user_id');
     localStorage.removeItem('medigo_avatar_url');
@@ -1181,6 +1190,8 @@ export default function CustomerPortal() {
     setGlobalError('');
     try {
       let profileAddresses: Address[] = [];
+      let loadedName = name;
+      let loadedPhone = phone;
       if (token) {
         try {
           const profileRes = await request<{
@@ -1213,8 +1224,14 @@ export default function CustomerPortal() {
               setEmail(actualEmail);
               localStorage.setItem('medigo_customer_email', actualEmail);
             }
-            if (profileRes.customer?.name) setName(profileRes.customer.name);
-            if (profileRes.customer?.phone) setPhone(profileRes.customer.phone);
+            if (profileRes.customer?.name) {
+              loadedName = profileRes.customer.name;
+              setName(profileRes.customer.name);
+            }
+            if (profileRes.customer?.phone) {
+              loadedPhone = profileRes.customer.phone;
+              setPhone(profileRes.customer.phone);
+            }
           }
           if (profileRes?.addresses && profileRes.addresses.length > 0) {
             profileAddresses = profileRes.addresses;
@@ -1285,8 +1302,8 @@ export default function CustomerPortal() {
         const fallbackAddr: Address = {
           id: 'addr-default',
           label: 'Home',
-          receiverName: name || 'Priya Raman',
-          receiverPhone: phone || '9876543210',
+          receiverName: loadedName || name || 'Customer',
+          receiverPhone: loadedPhone || phone || '',
           line1: '12, Gandhi Street',
           area: 'Adyar',
           city: 'Chennai',
