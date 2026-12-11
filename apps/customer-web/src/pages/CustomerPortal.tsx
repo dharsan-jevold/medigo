@@ -56,7 +56,6 @@ import {
   RotateCcw,
   Mail,
   Lock,
-  GoogleIcon,
   Truck,
   Heart,
   ArrowRight,
@@ -92,6 +91,7 @@ import { LandingPage, type LandingQuickArea } from '../components/LandingPage';
 import { AboutPage } from '../components/AboutPage';
 import { HowItWorksPage } from '../components/HowItWorksPage';
 import type { PublicPageRoute } from '../components/PublicLayout';
+import { GoogleSignIn } from '../components/GoogleSignIn';
 
 function parsePublicPageRoute(pathname: string): PublicPageRoute {
   let clean = (pathname || '/').replace(/\/$/, '') || '/';
@@ -114,6 +114,7 @@ function getPublicPagePath(page: PublicPageRoute, currentPathname = ''): string 
 
 const apiUrl = import.meta.env.VITE_API_URL || '/api';
 const tokenKey = 'medigo_customer_token';
+const googleRefreshKey = 'medigo_customer_google_refresh';
 let hasPlayedNavbarEntrance = false;
 
 function resolveLocationRoute(pathname: string, hasToken: boolean): RouteInfo {
@@ -228,7 +229,39 @@ async function request<T>(path: string, token: string, options: RequestInit = {}
 // =========================================================================
 
 export default function CustomerPortal() {
-  const [token, setToken] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem(tokenKey) || '' : ''));
+  const [token, setToken] = useState(() => (typeof window !== 'undefined' && !localStorage.getItem(googleRefreshKey) ? localStorage.getItem(tokenKey) || '' : ''));
+  const [googleSessionPending, setGoogleSessionPending] = useState(() => typeof window !== 'undefined' && Boolean(localStorage.getItem(googleRefreshKey)));
+  useEffect(() => {
+    let active = true;
+    async function refreshGoogle() {
+      const refreshToken = localStorage.getItem(googleRefreshKey);
+      if (!refreshToken) {
+        if (active) setGoogleSessionPending(false);
+        return;
+      }
+      try {
+        const session = await request<Session & {refreshToken:string}>('/auth/google/refresh', '', {method:'POST',body:JSON.stringify({refreshToken})});
+        if (!active || localStorage.getItem(googleRefreshKey) !== refreshToken) return;
+        localStorage.setItem(googleRefreshKey, session.refreshToken);
+        localStorage.setItem(tokenKey, session.accessToken);
+        setToken(session.accessToken);
+      } catch (cause) {
+        if (!active) return;
+        if ((cause as {status?:number}).status === 401 && localStorage.getItem(googleRefreshKey) === refreshToken) {
+          localStorage.removeItem(googleRefreshKey);
+          localStorage.removeItem(tokenKey);
+          setToken('');
+          setAuthMode('login');
+          setActiveNav('login', true);
+        } else setToken(localStorage.getItem(tokenKey) || '');
+      } finally {
+        if (active) setGoogleSessionPending(false);
+      }
+    }
+    void refreshGoogle();
+    const timer = window.setInterval(() => void refreshGoogle(), 7 * 60 * 60 * 1000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -426,11 +459,11 @@ export default function CustomerPortal() {
   }, []);
 
   useEffect(() => {
-    if (!token && activeNav !== 'login' && activeNav !== 'register' && publicPage === 'landing') {
+    if (!token && !googleSessionPending && activeNav !== 'login' && activeNav !== 'register' && publicPage === 'landing') {
       setAuthMode('login');
       setActiveNav('login', true);
     }
-  }, [activeNav, publicPage, setActiveNav, token]);
+  }, [activeNav, googleSessionPending, publicPage, setActiveNav, token]);
 
   const handleBack = useCallback((fallbackNav: NavItem = 'dashboard', fallbackParam?: string) => {
     if (navHistoryRef.current.length > 0) {
@@ -999,6 +1032,7 @@ export default function CustomerPortal() {
   // Handle Session Expiration Gracefully
   const handleSessionExpired = useCallback((customMsg?: string) => {
     localStorage.removeItem(tokenKey);
+    localStorage.removeItem(googleRefreshKey);
     localStorage.removeItem('medigo_customer_email');
     localStorage.removeItem('medigo_customer_user_id');
     localStorage.removeItem('medigo_avatar_url');
@@ -1156,6 +1190,8 @@ export default function CustomerPortal() {
     setGlobalError('');
     try {
       let profileAddresses: Address[] = [];
+      let loadedName = name;
+      let loadedPhone = phone;
       if (token) {
         try {
           const profileRes = await request<{
@@ -1188,8 +1224,14 @@ export default function CustomerPortal() {
               setEmail(actualEmail);
               localStorage.setItem('medigo_customer_email', actualEmail);
             }
-            if (profileRes.customer?.name) setName(profileRes.customer.name);
-            if (profileRes.customer?.phone) setPhone(profileRes.customer.phone);
+            if (profileRes.customer?.name) {
+              loadedName = profileRes.customer.name;
+              setName(profileRes.customer.name);
+            }
+            if (profileRes.customer?.phone) {
+              loadedPhone = profileRes.customer.phone;
+              setPhone(profileRes.customer.phone);
+            }
           }
           if (profileRes?.addresses && profileRes.addresses.length > 0) {
             profileAddresses = profileRes.addresses;
@@ -1260,8 +1302,8 @@ export default function CustomerPortal() {
         const fallbackAddr: Address = {
           id: 'addr-default',
           label: 'Home',
-          receiverName: name || 'Priya Raman',
-          receiverPhone: phone || '9876543210',
+          receiverName: loadedName || name || 'Customer',
+          receiverPhone: loadedPhone || phone || '',
           line1: '12, Gandhi Street',
           area: 'Adyar',
           city: 'Chennai',
@@ -1368,6 +1410,31 @@ export default function CustomerPortal() {
   }
 
   // Auth Handling
+  async function handleGoogleCredential(idToken:string) {
+    setBusy(true);
+    setGlobalError('');
+    try {
+      const session = await request<Session & {refreshToken:string}>('/auth/google', '', {method:'POST',body:JSON.stringify({idToken})});
+      if (session.user.role !== 'CUSTOMER') throw new Error('Please sign in with a Customer account.');
+      localStorage.setItem(tokenKey, session.accessToken);
+      localStorage.setItem(googleRefreshKey, session.refreshToken);
+      localStorage.setItem('medigo_customer_email', session.user.email);
+      localStorage.setItem('medigo_customer_user_id', session.user.id);
+      setUserId(session.user.id);
+      setEmail(session.user.email);
+      setName('');
+      setPhone('');
+      setAvatarUrl('');
+      setToken(session.accessToken);
+      const nextNav = pendingPostAuthNavRef.current || 'dashboard';
+      pendingPostAuthNavRef.current = null;
+      setAuthPromptHint('');
+      setAuthModalOpen(false);
+      setActiveNav(nextNav);
+    } catch (cause) {
+      setGlobalError(cause instanceof Error ? cause.message : 'Google Sign-In failed.');
+    } finally { setBusy(false); }
+  }
   async function handleAuth(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -1392,6 +1459,7 @@ export default function CustomerPortal() {
         setPhone('');
         setAvatarUrl('');
 
+        localStorage.removeItem(googleRefreshKey);
         localStorage.setItem(tokenKey, session.accessToken);
         localStorage.setItem('medigo_customer_email', userEmail);
         if (sessionUid) {
@@ -1500,6 +1568,7 @@ export default function CustomerPortal() {
         }
 
         const userEmail = sessionUser?.email || normalizedEmail;
+        localStorage.removeItem(googleRefreshKey);
         localStorage.setItem(tokenKey, sessionToken);
         localStorage.setItem('medigo_customer_email', userEmail);
         setToken(sessionToken);
@@ -1583,7 +1652,9 @@ export default function CustomerPortal() {
   }
 
   function handleSignOut() {
+    if (token) void request('/auth/logout', token, {method:'POST',body:'{}'}).catch(() => {});
     localStorage.removeItem(tokenKey);
+    localStorage.removeItem(googleRefreshKey);
     localStorage.removeItem('medigo_customer_email');
     localStorage.removeItem('medigo_customer_user_id');
     localStorage.removeItem('medigo_avatar_url');
@@ -3233,29 +3304,7 @@ export default function CustomerPortal() {
               </div>
 
               {/* Google Sign-in */}
-              <button
-                type="button"
-                className="auth-google-btn"
-                onClick={() => {
-                  setToken('google-verified-token');
-                  setName('Aakash M R');
-                  setEmail('aakash.mr@ziviplus.health');
-                  setPhone('9840144320');
-                  setOrders(SAMPLE_ORDERS);
-                  setNotifications(SAMPLE_NOTIFICATIONS);
-                  setActiveEstimateOrder(SAMPLE_ORDERS[0]);
-                  setActiveTrackingOrder(SAMPLE_ORDERS[2]);
-                  const nextNav = pendingPostAuthNavRef.current || 'dashboard';
-                  pendingPostAuthNavRef.current = null;
-                  setAuthPromptHint('');
-                  setAuthModalOpen(false);
-                  setGlobalNotice('Welcome back, Aakash! Signed in with Google.');
-                  setActiveNav(nextNav);
-                }}
-              >
-                <GoogleIcon size={18} />
-                <span>Continue with Google</span>
-              </button>
+              <GoogleSignIn onCredential={(idToken) => void handleGoogleCredential(idToken)} onError={setGlobalError} />
 
               {/* Toggle Mode Footer */}
               <div className="auth-card-footer">
