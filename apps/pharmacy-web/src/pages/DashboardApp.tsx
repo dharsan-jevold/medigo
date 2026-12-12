@@ -359,6 +359,7 @@ function DashboardApp({ application }: { application: Role }) {
   const [workflowCounts, setWorkflowCounts] = useState<PharmacyWorkflowCounts | null>(null);
   const [dashboardWindow, setDashboardWindow] = useState<PharmacyDashboardWindow>('30d');
   const [dashboardData, setDashboardData] = useState<PharmacyDashboardData | null>(null);
+  const [financialsRefreshKey, setFinancialsRefreshKey] = useState(0);
   const [selected, setSelected] = useState<Order | null>(null);
   const [registrations, setRegistrations] = useState<Registration[]>([]);
   const [pharmacies, setPharmacies] = useState<Choice[]>([]);
@@ -912,7 +913,7 @@ function DashboardApp({ application }: { application: Role }) {
 
   if (!session) {
     return (
-      <main className="medigo-auth-page">
+      <main className={'medigo-auth-page' + (application === 'PHARMACY' ? ' pharmacy-auth-page' : '')}>
         <section className="medigo-branding-panel" aria-label="About ZIVIPLUS">
           <div className="medigo-brand-header">
             <div className="medigo-brand-icon-wrap">
@@ -920,44 +921,50 @@ function DashboardApp({ application }: { application: Role }) {
             </div>
             <div className="medigo-brand-text">
               <span className="medigo-brand-title">ZIVIPLUS</span>
-              <span className="medigo-brand-subtitle">CARE, DELIVERED</span>
+              <span className="medigo-brand-subtitle">{application === 'PHARMACY' ? 'PHARMACY PORTAL' : 'CARE, DELIVERED'}</span>
             </div>
           </div>
 
           <div className="medigo-branding-content">
-            <p className="medigo-hero-eyebrow">CARE, CONNECTED</p>
-            <h1 className="medigo-hero-heading">
-              Healthcare made
-              <br />
-              simpler for
-              <br />
-              everyone.
-            </h1>
-            <p className="medigo-hero-description">
-              From trusted pharmacies to your doorstep, ZIVIPLUS brings every step of care together.
-            </p>
+            {application === 'PHARMACY' ? (
+              <h1 className="medigo-hero-heading">Pharmacy Portal</h1>
+            ) : (
+              <>
+                <p className="medigo-hero-eyebrow">CARE, CONNECTED</p>
+                <h1 className="medigo-hero-heading">
+                  Healthcare made
+                  <br />
+                  simpler for
+                  <br />
+                  everyone.
+                </h1>
+                <p className="medigo-hero-description">
+                  From trusted pharmacies to your doorstep, ZIVIPLUS brings every step of care together.
+                </p>
+              </>
+            )}
           </div>
 
           <div className="medigo-branding-bottom">
             <svg className="medigo-login-illustration" viewBox="0 0 520 340" fill="none" role="img" aria-label="First aid kit surrounded by healthcare symbols">
-              <path d="M20 285c78-40 145-45 216-25 73 20 136 10 264-15v95H20v-55Z" fill="#D6EDE0" />
+              <path d="M20 285c78-40 145-45 216-25 73 20 136 10 264-15v95H20v-55Z" fill="#E5F5E0" />
               <path d="M105 180v-36c0-15 12-27 27-27h104c15 0 27 12 27 27v36" stroke="#B1D4C1" strokeWidth="10" />
               <rect x="91" y="163" width="190" height="128" rx="20" fill="white" />
               <path d="M91 189h190" stroke="#E4F1E9" strokeWidth="9" />
               <rect x="125" y="207" width="122" height="64" rx="12" fill="#E4F3E9" />
-              <path d="M186 220v38m-19-19h38" stroke="#287C62" strokeWidth="12" strokeLinecap="round" />
-              <circle cx="365" cy="96" r="48" fill="#D8EDE1" />
-              <circle cx="365" cy="96" r="25" fill="#B9DCC9" />
-              <path d="m53 143 8 17 19 3-14 13 4 19-17-9-17 9 4-19-14-13 19-3 8-17Z" fill="#F3C75A" />
-              <rect x="301" y="213" width="81" height="62" rx="13" fill="#F5D778" />
+              <path d="M186 220v38m-19-19h38" stroke="#4BA00C" strokeWidth="12" strokeLinecap="round" />
+              <circle cx="365" cy="96" r="48" fill="#E5F5E0" />
+              <circle cx="365" cy="96" r="25" fill="#BDE8A8" />
+              <path d="m53 143 8 17 19 3-14 13 4 19-17-9-17 9 4-19-14-13 19-3 8-17Z" fill="#8CE23C" />
+              <rect x="301" y="213" width="81" height="62" rx="13" fill="#8CE23C" />
               <path d="m318 242 18 17 33-36" stroke="white" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
               <path d="M39 291h81m184 0h77" stroke="#A7CDB7" strokeWidth="3" strokeLinecap="round" />
               <path d="M54 217c18-29 44-38 70-26v63H54c-15-10-24-23 0-37Zm318 42c14-29 39-42 69-34l12 48h-70c-13-5-20-6-11-14Z" fill="#82B99B" />
               <path d="M69 209c17 13 27 29 30 49m286-4c11-17 25-28 43-31" stroke="#D8EDE1" strokeWidth="5" strokeLinecap="round" />
-              <path d="m301 111 22 39" stroke="#F2C44F" strokeWidth="13" strokeLinecap="round" />
-              <path d="m295 115 20 35" stroke="#FFE7A1" strokeWidth="5" strokeLinecap="round" />
-              <circle cx="414" cy="166" r="7" fill="#F3C75A" />
-              <circle cx="77" cy="185" r="5" fill="#F3C75A" />
+              <path d="m301 111 22 39" stroke="#3FC026" strokeWidth="13" strokeLinecap="round" />
+              <path d="m295 115 20 35" stroke="#C9F3B1" strokeWidth="5" strokeLinecap="round" />
+              <circle cx="414" cy="166" r="7" fill="#8CE23C" />
+              <circle cx="77" cy="185" r="5" fill="#8CE23C" />
               <path d="M270 290c17-16 38-17 56-2" stroke="#5CA17F" strokeWidth="4" strokeLinecap="round" />
             </svg>
           </div>
@@ -965,17 +972,19 @@ function DashboardApp({ application }: { application: Role }) {
 
         <section className="medigo-form-panel" aria-label="Sign in">
           <div className="medigo-floating-card">
-            <p className="medigo-card-tag">ZIVIPLUS PORTAL</p>
+            <p className="medigo-card-tag">{application === 'PHARMACY' ? 'PHARMACY' : 'ZIVIPLUS PORTAL'}</p>
             <h2 className="medigo-card-heading">
               {authMode === 'login' ? 'Welcome back' : authMode === 'register' ? 'Partner registration' : 'Forgot password'}
             </h2>
-            <p className="medigo-card-subheading">
-              {authMode === 'login'
-                ? 'Sign in to continue to your account.'
-                : authMode === 'register'
-                  ? 'Register your pharmacy to join the ZIVIPLUS network.'
-                  : 'Enter your registered email address to receive a password reset link.'}
-            </p>
+            {!(application === 'PHARMACY' && authMode === 'login') && (
+              <p className="medigo-card-subheading">
+                {authMode === 'login'
+                  ? 'Sign in to continue to your account.'
+                  : authMode === 'register'
+                    ? 'Register your pharmacy.'
+                    : 'Enter your registered email for a reset link.'}
+              </p>
+            )}
 
             {error && <div className="medigo-auth-error" role="alert">{error}</div>}
             {notice && <div className="medigo-auth-notice" role="status">{notice}</div>}
@@ -1288,29 +1297,31 @@ function DashboardApp({ application }: { application: Role }) {
           <a className="brand"><img className="brand-logo" src={medigoLogo} alt="" /><span>ZIVIPLUS<small>PHARMACY</small></span></a>
         </div>
       )}
-      <p className="eyebrow">WORKSPACE</p>
+      {application === 'ADMIN' && <p className="eyebrow">WORKSPACE</p>}
       {application === 'PHARMACY' ? (
-        <div className="pharmacy-nav-list">
+        <nav className="pharmacy-nav-list" aria-label="Pharmacy navigation">
           <button
             type="button"
             className={`nav nav-dashboard ${page === 'Dashboard' ? 'active' : ''}`}
+            aria-current={page === 'Dashboard' ? 'page' : undefined}
             aria-label="Dashboard"
             title="Dashboard"
             onClick={() => navigateToPage('Dashboard')}
           >
             <span className="pharmacy-nav-icon" aria-hidden="true">{pharmacyNavIcon('Dashboard')}</span>
-            <span className="pharmacy-nav-label">Dashboard</span>
+            <span className="pharmacy-nav-label" data-mobile-label="Home" aria-hidden="true">Dashboard</span>
           </button>
 
           <button
             type="button"
             className={`nav nav-requests ${['Prescription Requests', 'Orders', ...pharmacyOrderSubPages].includes(page) ? 'active' : ''}`}
+            aria-current={['Prescription Requests', 'Orders', ...pharmacyOrderSubPages].includes(page) ? 'page' : undefined}
             aria-label="Requests"
             title="Requests"
             onClick={() => navigateToPage('Prescription Requests')}
           >
             <span className="pharmacy-nav-icon" aria-hidden="true">{pharmacyNavIcon('Prescription Requests')}</span>
-            <span className="pharmacy-nav-label">Requests</span>
+            <span className="pharmacy-nav-label" data-mobile-label="Requests" aria-hidden="true">Requests</span>
             {pharmacyReviewCount > 0 && (
               <span className="pharmacy-nav-pill amber" title={`${pharmacyReviewCount} needing review`}>
                 {pharmacyReviewCount}
@@ -1319,23 +1330,30 @@ function DashboardApp({ application }: { application: Role }) {
           </button>
 
           {[
-            { item: 'Financials', cls: 'nav-financials' },
-            { item: 'Reports & Analytics', cls: 'nav-analytics' },
-            { item: 'Settings & User Roles', cls: 'nav-settings' },
-          ].map(({ item, cls }) => (
+            { item: 'Financials', label: 'Financials', cls: 'nav-financials' },
+            { item: 'Reports & Analytics', label: 'Reports', cls: 'nav-analytics' },
+            { item: 'Settings & User Roles', label: 'Settings', cls: 'nav-settings' },
+          ].map(({ item, label, cls }) => (
             <button
               type="button"
               className={`nav ${cls} ${page === item ? 'active' : ''}`}
               key={item}
-              aria-label={item}
-              title={item}
+              aria-current={page === item ? 'page' : undefined}
+              aria-label={label}
+              title={label}
               onClick={() => navigateToPage(item)}
             >
               <span className="pharmacy-nav-icon" aria-hidden="true">{pharmacyNavIcon(item)}</span>
-              <span className="pharmacy-nav-label">{item}</span>
+              <span
+                className="pharmacy-nav-label"
+                data-mobile-label={item === 'Financials' ? 'Finance' : label}
+                aria-hidden="true"
+              >
+                {label}
+              </span>
             </button>
           ))}
-        </div>
+        </nav>
       ) : (
         navigation.map((item) => <button className={page === item ? 'nav active' : 'nav'} key={item} onClick={() => navigateToPage(item)}>{item}</button>)
       )}
@@ -1351,14 +1369,16 @@ function DashboardApp({ application }: { application: Role }) {
             </span>
           </div>
         </div>
-        <button className="pharmacy-sign-out-btn" aria-label="Sign Out" title="Sign Out" onClick={() => void signOut()}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="16" height="16" aria-hidden="true">
-            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
-            <polyline points="16 17 21 12 16 7"/>
-            <line x1="21" y1="12" x2="9" y2="12"/>
-          </svg>
-          <span>Sign Out</span>
-        </button>
+        {application === 'ADMIN' && (
+          <button className="pharmacy-sign-out-btn" aria-label="Sign Out" title="Sign Out" onClick={() => void signOut()}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="16" height="16" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+              <polyline points="16 17 21 12 16 7"/>
+              <line x1="21" y1="12" x2="9" y2="12"/>
+            </svg>
+            <span>Sign Out</span>
+          </button>
+        )}
       </div>
     </aside>
     <main className="main">
@@ -1396,6 +1416,16 @@ function DashboardApp({ application }: { application: Role }) {
               </> : <span className="breadcrumb-current" aria-current="page">{page === 'Prescription Requests' ? 'Requests' : page}</span>}
             </>}
           </nav>
+        )}
+        {application === 'PHARMACY' && (
+          <div className="pharmacy-mobile-identity">
+            <span className="pharmacy-mobile-avatar" aria-hidden="true">
+              {(dashboardData?.pharmacy?.name || session.user.email || 'PH').slice(0, 1).toUpperCase()}
+            </span>
+            <span className="pharmacy-mobile-name" title={dashboardData?.pharmacy?.name || 'Pharmacy'}>
+              {dashboardData?.pharmacy?.name || 'Pharmacy'}
+            </span>
+          </div>
         )}
         <div className="topbar-actions">
           {application === 'PHARMACY' && (
@@ -1491,12 +1521,17 @@ function DashboardApp({ application }: { application: Role }) {
             </div>
           )}
           <button
+            type="button"
+            aria-label="Refresh current page"
             className="pharmacy-topbar-refresh-btn"
             onClick={() => {
               void loadOrders();
               if (application === 'PHARMACY') {
                 void loadPharmacyDashboard();
                 void loadPharmacyNotifications();
+                if (page === 'Financials' && window.matchMedia('(max-width: 768px)').matches) {
+                  setFinancialsRefreshKey((key) => key + 1);
+                }
               }
             }}
           >
@@ -1558,13 +1593,14 @@ function DashboardApp({ application }: { application: Role }) {
             onError={(message) => setError(message)}
           />
         ) : page === 'Financials' ? (
-          <PharmacyFinancialsPage request={request} openOrder={openOrder} />
+          <PharmacyFinancialsPage request={request} openOrder={openOrder} refreshKey={financialsRefreshKey} />
         ) : (
           <PharmacyWorkspacePage
             page={page}
             dashboardData={dashboardData}
             accountEmail={session.user.email}
             onViewOrders={() => navigateToPage('Prescription Requests')}
+            onSignOut={() => void signOut()}
           />
         )}
       </section>
@@ -1660,7 +1696,7 @@ function escapeCsvCell(value: unknown) {
 function getFilterDotColor(value: PharmacyWorkflowFilter): string {
   switch (value) {
     case 'ALL':
-      return '#059669';
+      return '#3FC026';
     case 'NEW_REQUESTS':
       return '#2563EB';
     case 'REVIEWING':
@@ -1674,9 +1710,9 @@ function getFilterDotColor(value: PharmacyWorkflowFilter): string {
     case 'PREPARING_MEDICINES':
       return '#0284C7';
     case 'READY_FOR_PICKUP':
-      return '#059669';
+      return '#4BA00C';
     case 'COMPLETED':
-      return '#10B981';
+      return '#3FC026';
     case 'REJECTED_CANCELLED':
       return '#DC2626';
     default:
@@ -1686,57 +1722,29 @@ function getFilterDotColor(value: PharmacyWorkflowFilter): string {
 
 function getEmptyStateTitle(filter: PharmacyWorkflowFilter, hasActiveFilters: boolean): string {
   if (hasActiveFilters && filter === 'ALL') {
-    return 'No orders matching current search or dates';
+    return 'No matching orders';
   }
   switch (filter) {
     case 'NEW_REQUESTS':
-      return 'No orders awaiting quote';
+      return 'No new requests';
     case 'REVIEWING':
-      return 'No orders currently under review';
+      return 'No orders under review';
     case 'VERIFICATION_REQUIRED':
-      return 'No prescriptions requiring verification';
+      return 'No prescriptions to verify';
     case 'ESTIMATE_SENT':
-      return 'No price estimates pending customer action';
+      return 'No estimates awaiting approval';
     case 'AWAITING_CUSTOMER_APPROVAL':
       return 'No orders awaiting customer approval';
     case 'PREPARING_MEDICINES':
-      return 'No medicines currently in preparation';
+      return 'No orders in preparation';
     case 'READY_FOR_PICKUP':
       return 'No packages ready for pickup';
     case 'COMPLETED':
-      return 'No completed orders in this view';
+      return 'No completed orders';
     case 'REJECTED_CANCELLED':
       return 'No rejected or cancelled requests';
     default:
-      return 'No prescription requests found';
-  }
-}
-
-function getEmptyStateDescription(filter: PharmacyWorkflowFilter, hasActiveFilters: boolean): string {
-  if (hasActiveFilters) {
-    return 'Try clearing your search query or date filter to see all available requests in this status.';
-  }
-  switch (filter) {
-    case 'NEW_REQUESTS':
-      return 'Newly assigned digital orders from customers will appear here automatically for review and quotation.';
-    case 'REVIEWING':
-      return 'Orders currently being checked for medicine availability and prescription validation will show up here.';
-    case 'VERIFICATION_REQUIRED':
-      return 'Prescriptions flagged for dosage clarification or doctor inquiry will be listed here.';
-    case 'ESTIMATE_SENT':
-      return 'Submitted quotations awaiting customer response or payment will be tracked in this section.';
-    case 'AWAITING_CUSTOMER_APPROVAL':
-      return 'Prescriptions where pricing was submitted and are awaiting patient confirmation.';
-    case 'PREPARING_MEDICINES':
-      return 'Orders with confirmed payment ready for dispensing and packaging will appear here.';
-    case 'READY_FOR_PICKUP':
-      return 'Packaged medications awaiting courier assignment and dispatch will appear here.';
-    case 'COMPLETED':
-      return 'Successfully delivered customer prescription orders will be archived here.';
-    case 'REJECTED_CANCELLED':
-      return 'Orders rejected by pharmacy or cancelled by customer/admin are logged here.';
-    default:
-      return 'New prescription requests assigned to your pharmacy branch will appear here in real time.';
+      return 'No prescription requests';
   }
 }
 
@@ -2055,7 +2063,6 @@ function PharmacyOrdersPage({
                 {total} {total === 1 ? 'request' : 'requests'}
               </span>
             </div>
-            <p className="pharmacy-table-header-desc">{activeFilterMeta.description}</p>
           </div>
         </div>
 
@@ -2234,7 +2241,7 @@ function PharmacyOrdersPage({
                       {busy ? (
                         <div className="pharmacy-spinner-icon" aria-hidden="true" />
                       ) : (
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width="30" height="30" aria-hidden="true" style={{ color: '#059669' }}>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width="30" height="30" aria-hidden="true" style={{ color: '#4BA00C' }}>
                           <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
                           <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />
                           <path d="M9 14l2 2 4-4" />
@@ -2246,11 +2253,6 @@ function PharmacyOrdersPage({
                         ? 'Loading prescription requests...'
                         : getEmptyStateTitle(filters.filter, Boolean(filters.query || filters.from || filters.to))}
                     </h3>
-                    <p className="pharmacy-empty-state-desc">
-                      {busy
-                        ? 'Fetching updated orders from pharmacy queue...'
-                        : getEmptyStateDescription(filters.filter, Boolean(filters.query || filters.from || filters.to))}
-                    </p>
                     {!busy && (filters.filter !== 'ALL' || filters.query || filters.from || filters.to) && (
                       <div className="pharmacy-empty-state-actions">
                         <button
@@ -2448,7 +2450,7 @@ function PharmacyDashboard({
     <div className="pharmacy-dashboard">
       <header className="pharmacy-page-header">
         <div>
-          <h1>Dashboard Overview</h1>
+          <h1>Dashboard</h1>
         </div>
         <div className="pharmacy-preset-group" role="group" aria-label="Date presets">
           {DASHBOARD_WINDOW_OPTIONS.map((preset) => (
@@ -2481,7 +2483,6 @@ function PharmacyDashboard({
             <span className="pharmacy-queue-badge amber">{awaitingCount}</span>
           </div>
           <strong>Approval Queue</strong>
-          <p>{awaitingCount} needing review &amp; itemized pricing</p>
         </button>
 
         <button
@@ -2500,7 +2501,6 @@ function PharmacyDashboard({
             <span className="pharmacy-queue-badge blue">{allAssignedCount}</span>
           </div>
           <strong>All Orders</strong>
-          <p>{allAssignedCount} currently assigned in queue</p>
         </button>
 
         <button
@@ -2517,8 +2517,7 @@ function PharmacyDashboard({
             </span>
             <span className="pharmacy-queue-badge green">{fulfillmentRate}%</span>
           </div>
-          <strong>Analytics &amp; Reports</strong>
-          <p>{fulfillmentRate}% fulfillment efficiency rate</p>
+          <strong>Reports</strong>
         </button>
       </div>
 
@@ -2538,7 +2537,6 @@ function PharmacyDashboard({
           <div className="pharmacy-kpi-value">{windowActiveCount}</div>
           <div className="pharmacy-kpi-footer-v2">
             <span className="kpi-pill green">In current window</span>
-            <span className="kpi-subtext">Total assigned</span>
           </div>
         </article>
 
@@ -2553,8 +2551,7 @@ function PharmacyDashboard({
           </div>
           <div className="pharmacy-kpi-value">{windowNeedsEstimate}</div>
           <div className="pharmacy-kpi-footer-v2">
-            <span className="kpi-pill amber">Action required</span>
-            <span className="kpi-subtext">Awaiting review</span>
+            <span className="kpi-pill amber">Awaiting review</span>
           </div>
         </article>
 
@@ -2569,8 +2566,7 @@ function PharmacyDashboard({
           </div>
           <div className="pharmacy-kpi-value">{readyCount}</div>
           <div className="pharmacy-kpi-footer-v2">
-            <span className="kpi-pill blue">Packaged</span>
-            <span className="kpi-subtext">Awaiting courier</span>
+            <span className="kpi-pill blue">Awaiting courier</span>
           </div>
         </article>
 
@@ -2581,8 +2577,7 @@ function PharmacyDashboard({
           </div>
           <div className="pharmacy-kpi-value">{fulfillmentRate}%</div>
           <div className="pharmacy-kpi-footer-v2">
-            <span className="kpi-pill green">{deliveredCount} completed</span>
-            <span className="kpi-subtext">Successful delivery</span>
+            <span className="kpi-pill green">{deliveredCount} delivered</span>
           </div>
         </article>
       </div>
@@ -2593,7 +2588,6 @@ function PharmacyDashboard({
           <div className="pharmacy-card-header-v2">
             <div>
               <h3>Medicine Demand</h3>
-              <p>Frequently requested items at your pharmacy</p>
             </div>
             <span className="pharmacy-top5-badge">Top 5</span>
           </div>
@@ -2612,7 +2606,7 @@ function PharmacyDashboard({
             </div>
           ) : (
             <p className="muted empty" style={{ padding: '24px 0', textAlign: 'center' }}>
-              No itemized medicine demand recorded in this window.
+              No medicine demand.
             </p>
           )}
 
@@ -2622,7 +2616,6 @@ function PharmacyDashboard({
           <div className="pharmacy-card-header-v2">
             <div>
               <h3>Order Activity</h3>
-              <p>Daily order volume across selected window</p>
             </div>
             <select
               className="pharmacy-volume-select"
@@ -2663,7 +2656,7 @@ function PharmacyDashboard({
                         width={barWidth}
                         height={barHeight}
                         rx={barWidth / 2}
-                        fill="#10B981"
+                        fill="#4BA00C"
                         className="pharmacy-activity-bar"
                       >
                         <title>{`${item.label} (${item.date}): ${val} ${volumeFilter === 'Completed Orders' ? 'completed' : 'orders'}`}</title>
@@ -2675,7 +2668,7 @@ function PharmacyDashboard({
                           textAnchor="middle"
                           fontSize="10"
                           fill="#64748B"
-                          fontFamily="system-ui, sans-serif"
+                          fontFamily="'Segoe UI', Arial, sans-serif"
                         >
                           {item.label}
                         </text>
@@ -2686,7 +2679,7 @@ function PharmacyDashboard({
               </svg>
             ) : (
               <p className="muted empty" style={{ padding: '48px 0', textAlign: 'center' }}>
-                No order activity recorded in this window.
+                No order activity.
               </p>
             )}
           </div>
@@ -2698,7 +2691,6 @@ function PharmacyDashboard({
         <div className="pharmacy-status-bottom-header">
           <div>
             <h3>Orders by Status</h3>
-            <p>Workflow distribution and stage bottlenecks</p>
           </div>
           <button
             type="button"
@@ -2778,9 +2770,11 @@ function PharmacyDashboard({
 function PharmacyFinancialsPage({
   request,
   openOrder,
+  refreshKey,
 }: {
   request: <T>(path: string, options?: RequestInit) => Promise<T>;
   openOrder: (id: string) => void;
+  refreshKey: number;
 }) {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -2822,7 +2816,7 @@ function PharmacyFinancialsPage({
       void loadFinancials(filters);
     }, 180);
     return () => window.clearTimeout(timer);
-  }, [filters]);
+  }, [filters, refreshKey]);
 
   const summary = data?.summary || {
     totalOrders: 0,
@@ -2894,10 +2888,9 @@ function PharmacyFinancialsPage({
     <div className="pharmacy-orders-view pharmacy-financials-view">
       <header className="pharmacy-page-header">
         <div>
-          <h1>Financials &amp; Settlements</h1>
-          <p>Track amounts owed by ZIVIPLUS Admin, recorded payouts, remaining balance, and payment reminders.</p>
+          <h1>Financials</h1>
         </div>
-        <button type="button" className="pharmacy-btn-secondary" onClick={() => void loadFinancials(filters)}>
+        <button type="button" className="pharmacy-btn-secondary pharmacy-financials-refresh" onClick={() => void loadFinancials(filters)}>
           Refresh
         </button>
       </header>
@@ -2906,6 +2899,7 @@ function PharmacyFinancialsPage({
 
       {activeReminder && (
         <div
+          className="pharmacy-financial-reminder"
           role="status"
           style={{
             padding: '12px 16px',
@@ -2923,6 +2917,12 @@ function PharmacyFinancialsPage({
         </div>
       )}
 
+      <article className="pharmacy-mobile-outstanding-card">
+        <span>Outstanding Balance</span>
+        <strong>{formatInr(summary.currentBalanceDue)}</strong>
+        <small>{summary.dueCount} orders awaiting settlement</small>
+      </article>
+
       <div className="pharmacy-analytics-kpis" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', marginBottom: 20 }}>
         <article className="pharmacy-analytics-kpi-card">
           <span className="pharmacy-analytics-kpi-eyebrow">TOTAL AMOUNT</span>
@@ -2931,7 +2931,7 @@ function PharmacyFinancialsPage({
         </article>
         <article className="pharmacy-analytics-kpi-card">
           <span className="pharmacy-analytics-kpi-eyebrow">SETTLED (PAID BY ADMIN)</span>
-          <div className="pharmacy-analytics-kpi-val" style={{ color: '#059669' }}>{formatInr(summary.settledAmount)}</div>
+          <div className="pharmacy-analytics-kpi-val" style={{ color: '#4BA00C' }}>{formatInr(summary.settledAmount)}</div>
           <small style={{ color: '#64748B', marginTop: 4 }}>{summary.settledCount} settled orders</small>
         </article>
         <article className="pharmacy-analytics-kpi-card">
@@ -3021,26 +3021,29 @@ function PharmacyFinancialsPage({
         <button
           type="button"
           className={`pharmacy-quick-filter-pill ${activeTab === 'orders' ? 'active' : ''}`}
+          aria-label={`Pending payments, ${pendingOrdersList.length}`}
           onClick={() => setActiveTab('orders')}
         >
-          <span>Pending History</span>
-          <span className="pharmacy-quick-filter-count">{pendingOrdersList.length}</span>
+          <span data-mobile-label="Pending" aria-hidden="true">Pending History</span>
+          <span className="pharmacy-quick-filter-count" aria-hidden="true">{pendingOrdersList.length}</span>
         </button>
         <button
           type="button"
           className={`pharmacy-quick-filter-pill ${activeTab === 'history' ? 'active' : ''}`}
+          aria-label={`Settlement history, ${pharmacyHistoryList.length}`}
           onClick={() => { setActiveTab('history'); setSelectedOrderIds([]); }}
         >
-          <span>Settlement History</span>
-          <span className="pharmacy-quick-filter-count">{pharmacyHistoryList.length}</span>
+          <span data-mobile-label="Settlements" aria-hidden="true">Settlement History</span>
+          <span className="pharmacy-quick-filter-count" aria-hidden="true">{pharmacyHistoryList.length}</span>
         </button>
         <button
           type="button"
           className={`pharmacy-quick-filter-pill ${activeTab === 'billed' ? 'active' : ''}`}
+          aria-label={`Bills, ${outstandingBills.length}`}
           onClick={() => { setActiveTab('billed'); setSelectedOrderIds([]); }}
         >
-          <span>Billed</span>
-          <span className="pharmacy-quick-filter-count">{outstandingBills.length}</span>
+          <span data-mobile-label="Bills" aria-hidden="true">Billed</span>
+          <span className="pharmacy-quick-filter-count" aria-hidden="true">{outstandingBills.length}</span>
         </button>
       </div>
 
@@ -3090,7 +3093,7 @@ function PharmacyFinancialsPage({
                         </>
                       )}
                     </td>
-                    <td><strong style={{ color: '#059669' }}>{formatInr(rec.amount)}</strong></td>
+                    <td><strong style={{ color: '#4BA00C' }}>{formatInr(rec.amount)}</strong></td>
                     <td>{rec.balanceRemaining != null ? formatInr(rec.balanceRemaining) : '—'}</td>
                     <td>{rec.method === 'CASH' ? 'Cash' : 'Bank transfer'}</td>
                     <td>{rec.reference || '—'}</td>
@@ -3174,6 +3177,91 @@ function PharmacyFinancialsPage({
             </tbody>
           </table>
         )}
+        <div className="pharmacy-financials-mobile-records">
+          {activeTab === 'history' ? (
+            pharmacyHistoryList.length ? pharmacyHistoryList.map((record: any) => (
+              <article className="pharmacy-financial-record" key={record.id}>
+                <header className="pharmacy-financial-record-heading">
+                  <div>
+                    {record.bill ? (
+                      <button type="button" className="pharmacy-financial-record-link" onClick={() => openBill(record.bill)}>
+                        {record.bill.billNumber}
+                      </button>
+                    ) : record.order ? (
+                      <button type="button" className="pharmacy-financial-record-link" onClick={() => openOrder(record.order.id)}>
+                        {record.order.publicId}
+                      </button>
+                    ) : <strong>Admin settlement</strong>}
+                    <small>{formatPharmacyDate(record.createdAt)}</small>
+                  </div>
+                  <span className="pharmacy-financial-status settled">Settled</span>
+                </header>
+                <div className="pharmacy-financial-record-details">
+                  <div><small>Amount paid</small><strong>{formatInr(record.amount)}</strong></div>
+                  <div><small>Method</small><strong>{record.method === 'CASH' ? 'Cash' : 'Bank transfer'}</strong></div>
+                  {record.balanceRemaining != null && <div><small>Balance after</small><strong>{formatInr(record.balanceRemaining)}</strong></div>}
+                  {record.reference && <div><small>Reference</small><strong>{record.reference}</strong></div>}
+                </div>
+                {record.balanceReminderAt && (
+                  <p className="pharmacy-financial-record-note">
+                    Reminder: {new Date(record.balanceReminderAt).toLocaleDateString()}
+                    {record.balanceReminderNote ? ` · ${record.balanceReminderNote}` : ''}
+                  </p>
+                )}
+                {record.notes && <p className="pharmacy-financial-record-note">{record.notes}</p>}
+              </article>
+            )) : <p className="pharmacy-financial-empty">{loading ? 'Loading settlement history…' : 'No settlements recorded yet.'}</p>
+          ) : activeTab === 'billed' ? (
+            outstandingBills.length ? outstandingBills.map((bill: any) => (
+              <article className="pharmacy-financial-record" key={bill.id}>
+                <header className="pharmacy-financial-record-heading">
+                  <div><strong>{bill.billNumber}</strong><small>{bill.orders.length} orders · {formatPharmacyDate(bill.createdAt)}</small></div>
+                  <span className="pharmacy-financial-status pending">Pending</span>
+                </header>
+                <div className="pharmacy-financial-record-details">
+                  <div><small>Total amount</small><strong>{formatInr(bill.totalAmount)}</strong></div>
+                  <div><small>Payment</small><strong>Awaiting admin</strong></div>
+                </div>
+                <button type="button" className="pharmacy-financial-record-action" onClick={() => openBill(bill)}>View bill</button>
+              </article>
+            )) : <p className="pharmacy-financial-empty">{loading ? 'Loading bills…' : 'No unpaid bills.'}</p>
+          ) : (
+            pendingOrdersList.length ? pendingOrdersList.map((order: any) => (
+              <article className="pharmacy-financial-record" key={order.id}>
+                <header className="pharmacy-financial-record-heading">
+                  <div>
+                    <button type="button" className="pharmacy-financial-record-link" onClick={() => openOrder(order.id)}>
+                      {order.publicId}
+                    </button>
+                    <small>{formatPharmacyDate(order.createdAt)}</small>
+                  </div>
+                  <span className="pharmacy-financial-status pending">Pending</span>
+                </header>
+                <div className="pharmacy-financial-record-details">
+                  <div>
+                    <small>Pharmacy amount</small>
+                    <strong>{formatInr(order.pharmacySettlementAmount ?? order.partnerPrice ?? 0)}</strong>
+                  </div>
+                  <div>
+                    <small>Customer payment</small>
+                    <strong>{order.paymentStatus || 'PENDING'}</strong>
+                  </div>
+                  <div><small>Order status</small><strong>{formatOrderStatus(order.status)}</strong></div>
+                </div>
+                <label className="pharmacy-financial-select-order">
+                  <input
+                    type="checkbox"
+                    checked={selectedOrderIds.includes(order.id)}
+                    onChange={(event) => setSelectedOrderIds((current) => event.target.checked
+                      ? [...new Set([...current, order.id])]
+                      : current.filter((id) => id !== order.id))}
+                  />
+                  <span>Select for bill</span>
+                </label>
+              </article>
+            )) : <p className="pharmacy-financial-empty">{loading ? 'Loading pending payments…' : 'No pending payments found.'}</p>
+          )}
+        </div>
       </div>
 
       {billModal && (() => {
@@ -3236,11 +3324,13 @@ function PharmacyWorkspacePage({
   dashboardData,
   accountEmail,
   onViewOrders,
+  onSignOut,
 }: {
   page: string;
   dashboardData: PharmacyDashboardData | null;
   accountEmail: string;
   onViewOrders: () => void;
+  onSignOut: () => void;
 }) {
   const smsStorageKey = `medigo-pharmacy-sms-${accountEmail}`;
   const [smsAlerts, setSmsAlerts] = useState(() => localStorage.getItem(smsStorageKey) !== 'false');
@@ -3305,7 +3395,7 @@ function PharmacyWorkspacePage({
       <div className="pharmacy-analytics-view">
         <header className="pharmacy-page-header">
           <div>
-            <h1>Reports &amp; Analytics</h1>
+            <h1>Reports</h1>
           </div>
         </header>
 
@@ -3317,7 +3407,7 @@ function PharmacyWorkspacePage({
             <span className="pharmacy-analytics-kpi-eyebrow">AVERAGE PRICING TURNAROUND</span>
             <div className="pharmacy-analytics-kpi-val">{turnaroundText}</div>
             <div className="pharmacy-analytics-kpi-delta">
-              <span>{analytics?.quotedOrdersCount ?? 0} quoted orders evaluated</span>
+              <span>{analytics?.quotedOrdersCount ?? 0} quoted orders</span>
             </div>
           </article>
 
@@ -3325,7 +3415,7 @@ function PharmacyWorkspacePage({
             <span className="pharmacy-analytics-kpi-eyebrow">CUSTOMER APPROVAL RATE</span>
             <div className="pharmacy-analytics-kpi-val">{approvalText}</div>
             <div className="pharmacy-analytics-kpi-delta">
-              <span>{analytics?.decidedOrdersCount ?? 0} estimate decisions</span>
+              <span>{analytics?.decidedOrdersCount ?? 0} estimates</span>
             </div>
           </article>
 
@@ -3340,13 +3430,12 @@ function PharmacyWorkspacePage({
 
         <section className="pharmacy-audit-box">
           <div className="pharmacy-audit-icon-box" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="#10B981" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" width="28" height="28">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" width="28" height="28">
               <circle cx="12" cy="12" r="10"/>
               <path d="M12 2a10 10 0 0 1 10 10h-10z"/>
             </svg>
           </div>
-          <h2>Pharmacy Order Audit Export Ready</h2>
-          <p>Download a CSV export of order statuses, payment states, and pharmacy settlements.</p>
+          <h2>Order Audit Export</h2>
           <button
             type="button"
             className="pharmacy-audit-download-btn"
@@ -3357,7 +3446,7 @@ function PharmacyWorkspacePage({
               <polyline points="7 10 12 15 17 10"/>
               <line x1="12" y1="15" x2="12" y2="3"/>
             </svg>
-            <span>Download Full Report</span>
+            <span>Download CSV</span>
           </button>
         </section>
       </div>
@@ -3371,7 +3460,7 @@ function PharmacyWorkspacePage({
       <div className="pharmacy-settings-view">
         <header className="pharmacy-page-header">
           <div>
-            <h1>Settings &amp; User Roles</h1>
+            <h1>Settings</h1>
           </div>
         </header>
 
@@ -3426,7 +3515,6 @@ function PharmacyWorkspacePage({
             <div className="pharmacy-settings-toggle-row">
               <div className="pharmacy-toggle-text">
                 <strong>SMS Instant Notifications</strong>
-                <p>Send urgent estimate alerts directly to on-call pharmacist mobile.</p>
               </div>
               <input
                 type="checkbox"
@@ -3444,6 +3532,19 @@ function PharmacyWorkspacePage({
             </div>
           </form>
         </section>
+        <section className="pharmacy-settings-card pharmacy-mobile-account-card">
+          <div>
+            <h2>Account</h2>
+          </div>
+          <button type="button" className="pharmacy-settings-signout" onClick={onSignOut}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+              <polyline points="16 17 21 12 16 7"/>
+              <line x1="21" y1="12" x2="9" y2="12"/>
+            </svg>
+            Sign Out
+          </button>
+        </section>
       </div>
     );
   }
@@ -3456,7 +3557,6 @@ function PharmacyWorkspacePage({
         </div>
       </header>
       <section className="pharmacy-settings-card">
-        <p>Pharmacy account configuration.</p>
         <button type="button" className="pharmacy-primary-action-btn" onClick={onViewOrders}>View Orders</button>
       </section>
     </div>
@@ -3730,7 +3830,7 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
           <div>
             <h3 className="estimate-header-title">Medicine Quotation Form</h3>
             <p className="estimate-sub-text">
-              Enter medicine names, confirmed supply quantities, and unit prices. This quotation will be sent directly to ZIVIPLUS Admin.
+              Enter available quantities and unit prices. Sent to ZIVIPLUS Admin for approval.
             </p>
           </div>
           <span className="estimate-review-badge">
@@ -4062,7 +4162,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
       </div>
       <div className="pharmacy-verification-note">
         <p>
-          <strong>Manual Healthcare Verification:</strong> Authorized pharmacy staff must manually verify this document. Check healthcare provider credentials, patient details, prescribed medicines, dosages, and issue date. Reject ordinary handwritten notes, shopping lists, or non-medical papers.
+          <strong>Manual Healthcare Verification:</strong> Verify provider credentials, patient details, medicines, dosage, and issue date. Reject non-prescription documents.
         </p>
       </div>
       <div className="prescription-files-grid">
@@ -4159,7 +4259,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
             {!isRejectedTerminal && ['NEW', 'ASSIGNED', 'NEEDS_DETAILS', 'PHARMACY_ASSIGNED', 'AWAITING_PHARMACY_QUOTATION'].includes(order.status) && (
               <>
                 <p className="pharmacy-workflow-banner tone-neutral">
-                  Review the prescription and requested medicines, then prepare the quotation above. The quotation is sent to ZIVIPLUS Admin for pricing approval.
+                  Review the prescription and prepare a quotation for Admin approval.
                 </p>
                 <button className="workflow-action-btn is-warning-outline" onClick={() => setVerificationModalOpen(true)}>
                   {order.status === 'NEEDS_DETAILS' ? 'Update Verification Request' : 'Mark Verification Required'}
@@ -4175,19 +4275,19 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
             )}
             {order.status === 'QUOTATION_RECEIVED' && (
               <div className="pharmacy-workflow-banner tone-neutral">
-                <InlineIcon name="check" size={15} /> Wholesale quotation submitted. ZIVIPLUS Admin is currently reviewing discount margins and approving customer pricing.
+                <InlineIcon name="check" size={15} /> Quotation submitted. Admin is reviewing pricing.
               </div>
             )}
             {['ADMIN_APPROVED_QUOTATION', 'AWAITING_CUSTOMER_APPROVAL', 'ESTIMATED'].includes(order.status) && (
               <div className="pharmacy-workflow-banner tone-amber">
-                Pricing approved by Admin. Waiting for the customer to accept the estimate.
+                Pricing approved. Awaiting customer approval.
               </div>
             )}
             {['CUSTOMER_APPROVED', 'APPROVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(order.status) && !isPaymentConfirmedForPrep && (
               <div className={`pharmacy-workflow-banner ${order.status === 'PAYMENT_FAILED' ? 'tone-red' : 'tone-amber'}`}>
                 {order.status === 'PAYMENT_FAILED'
-                  ? 'Customer payment attempt failed. Waiting for customer retry or Cash on Delivery confirmation before medicine preparation.'
-                  : 'Customer approved the estimate — awaiting payment confirmation (online payment or Cash on Delivery) before starting preparation.'}
+                  ? 'Payment failed. Awaiting customer retry or Cash on Delivery before preparation.'
+                  : 'Estimate approved. Awaiting payment before preparation.'}
               </div>
             )}
             {isPaymentConfirmedForPrep && (
@@ -4203,18 +4303,18 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
             {['READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY', 'DELIVERY_ACCEPTED'].includes(order.status) && (
               <div className="pharmacy-workflow-banner tone-blue">
                 {order.status === 'DELIVERY_ACCEPTED'
-                  ? <> <InlineIcon name="truck" size={15} /> Delivery partner {partnerName ? `${partnerName} ` : ''}accepted this pickup and is en route to your pharmacy.</>
-                  : <><InlineIcon name="package" size={15} /> Medicines packed and ready! Order is published in the open delivery pool for couriers to accept.</>}
+                  ? <> <InlineIcon name="truck" size={15} /> Delivery partner {partnerName ? `${partnerName} ` : ''}accepted pickup and is en route.</>
+                  : <><InlineIcon name="package" size={15} /> Package ready for courier pickup.</>}
               </div>
             )}
             {['PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status) && (
               <div className="pharmacy-workflow-banner tone-blue">
-                <InlineIcon name="truck" size={15} /> Order picked up{partnerName ? ` by ${partnerName}` : ''} and out for delivery to customer.
+                <InlineIcon name="truck" size={15} /> Out for delivery{partnerName ? ` with ${partnerName}` : ''}.
               </div>
             )}
             {order.status === 'DELIVERED' && (
               <div className="pharmacy-workflow-banner tone-green">
-                <InlineIcon name="check" size={15} /> Order successfully delivered and completed.
+                <InlineIcon name="check" size={15} /> Delivered.
               </div>
             )}
             {isRejectedTerminal && (
@@ -4228,7 +4328,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
               </div>
             )}
             {order.status === 'FAILED_DELIVERY' && order.deliveryAttempts?.[0]?.outcome === 'RETURNED_TO_PHARMACY' && <>
-              <p>A delivery partner recorded this package as returned. Inspect it and record the pharmacy disposition before dispatch.</p>
+              <p>Package returned. Record a disposition before dispatch.</p>
               <button className="workflow-action-btn" onClick={() => void mutate(`/orders/${order.id}/return-review`, { disposition: 'CLEARED_FOR_REDISPATCH', note: 'Package inspected by pharmacy and cleared for operational redispatch.' }, 'Returned package cleared for redispatch')}>Clear for redispatch after pharmacy inspection</button>
               <button className="workflow-action-btn quiet" onClick={() => void mutate(`/orders/${order.id}/return-review`, { disposition: 'HOLD', note: 'Package held for pharmacy review; do not redispatch.' }, 'Returned package placed on hold')}>Place package on hold</button>
             </>}
@@ -4245,7 +4345,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
             <button type="button" className="pharmacy-action-modal-close" aria-label="Close" onClick={() => setVerificationModalOpen(false)}>×</button>
           </header>
           <p className="pharmacy-action-modal-desc">
-            Flag this prescription for clarification (e.g., unclear medicine strength, missing doctor signature, or quantity question). The customer and operations team will be notified.
+            Flag the prescription for clarification. The customer and operations team will be notified.
           </p>
           <div className="pharmacy-action-modal-field">
             <label>Clarification Reason</label>
@@ -4298,7 +4398,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
             <button type="button" className="pharmacy-action-modal-close" aria-label="Close" onClick={() => setRejectionModalOpen(false)}>×</button>
           </header>
           <p className="pharmacy-action-modal-desc">
-            Ordinary handwritten papers, personal notes, shopping lists, and expired documents cannot be accepted as valid prescriptions. Please select the rejection reason below:
+            Select the applicable rejection reason.
           </p>
           <div className="pharmacy-action-modal-field">
             <label>Standard Rejection Reason</label>
@@ -4321,7 +4421,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
               rows={3}
               value={customRejectionText}
               onChange={(e) => setCustomRejectionText(e.target.value)}
-              placeholder="Provide specific guidance to help the customer upload a valid prescription..."
+              placeholder="Add guidance for the customer..."
             />
           </div>
           <div className="pharmacy-action-modal-footer">
