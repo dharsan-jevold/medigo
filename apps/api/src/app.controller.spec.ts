@@ -2596,6 +2596,94 @@ describe('pharmacy 10-status workflow, counts, isolation, and dashboard', () => 
     }));
   });
 
+  it('returns prescription metadata without customer details to the assigned pharmacy', async () => {
+    const order = {
+      id: 'order-pharmacy-rx',
+      publicId: 'MG-PHARM-RX',
+      status: 'PHARMACY_ASSIGNED',
+      customerId: 'customer-private-id',
+      customer: { name: 'Private Customer', phone: '+910000000000' },
+      address: { line1: 'Private Address', area: 'Private Area' },
+      customerNotes: 'Private note',
+      specialInstructions: 'Private instruction',
+      preferredPharmacy: 'Private preference',
+      rejectionReason: 'Private reason',
+      files: [{
+        id: 'prescription-file-1',
+        originalName: 'private-customer-prescription.pdf',
+        mimeType: 'application/pdf',
+        size: 128,
+        createdAt: new Date('2026-12-12T00:00:00.000Z'),
+        storageKey: 'private-storage-key',
+      }],
+      statusHistory: [{ toStatus: 'PHARMACY_ASSIGNED', note: 'Private status note' }],
+      pharmacyAssignments: [{ pharmacyId: 'pharmacy-1', active: true }],
+      deliveryAssignments: [],
+    };
+    const db: any = { order: { findUnique: jest.fn().mockResolvedValue(order) } };
+    const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
+
+    const result: any = await controller.getOrder('order-pharmacy-rx', {
+      user: { role: 'PHARMACY', pharmacyId: 'pharmacy-1' },
+    });
+
+    expect(result.files).toEqual([{
+      id: 'prescription-file-1',
+      originalName: 'Prescription',
+      mimeType: 'application/pdf',
+      size: 128,
+      createdAt: new Date('2026-12-12T00:00:00.000Z'),
+    }]);
+    expect(result).not.toHaveProperty('customerId');
+    expect(result).not.toHaveProperty('customer');
+    expect(result).not.toHaveProperty('address');
+    expect(result).not.toHaveProperty('customerNotes');
+    expect(result).not.toHaveProperty('specialInstructions');
+    expect(result).not.toHaveProperty('preferredPharmacy');
+    expect(result).not.toHaveProperty('rejectionReason');
+    expect(result.statusHistory[0]).not.toHaveProperty('note');
+    expect(db.order.findUnique).toHaveBeenCalledWith(expect.objectContaining({
+      include: expect.objectContaining({
+        customer: false,
+        address: false,
+        files: { select: { id: true, originalName: true, mimeType: true, size: true, createdAt: true } },
+      }),
+    }));
+  });
+
+  it('allows only the assigned pharmacy to download an order prescription', async () => {
+    const assignedOrder = {
+      id: 'order-pharmacy-rx',
+      assignedPharmacyId: 'pharmacy-1',
+      pharmacyAssignments: [{ pharmacyId: 'pharmacy-1', active: true }],
+    };
+    const file = {
+      storageKey: 'private-storage-key',
+      content: null,
+      mimeType: 'application/pdf',
+      originalName: 'prescription.pdf',
+    };
+    const storage = { read: jest.fn().mockResolvedValue(Buffer.from('prescription')) };
+    const db: any = {
+      order: { findUnique: jest.fn().mockResolvedValue(assignedOrder) },
+      prescriptionFile: { findFirst: jest.fn().mockResolvedValue(file) },
+    };
+    const controller = new AppController(db, {} as any, {} as any, storage as any, {} as any, {} as any);
+
+    await controller.downloadPrescription('order-pharmacy-rx', 'prescription-file-1', {
+      user: { role: 'PHARMACY', pharmacyId: 'pharmacy-1' },
+      query: { inline: 'true' },
+    });
+    expect(storage.read).toHaveBeenCalledWith('private-storage-key');
+
+    await expect(controller.downloadPrescription('order-pharmacy-rx', 'prescription-file-1', {
+      user: { role: 'PHARMACY', pharmacyId: 'pharmacy-2' },
+      query: { inline: 'true' },
+    })).rejects.toThrow();
+    expect(db.prescriptionFile.findFirst).toHaveBeenCalledTimes(1);
+    expect(storage.read).toHaveBeenCalledTimes(1);
+  });
+
   it('prevents pharmacy preparation when customer approved estimate but payment is still unpaid', async () => {
     const unpaidApprovedOrder = {
       id: 'order-unpaid-1',

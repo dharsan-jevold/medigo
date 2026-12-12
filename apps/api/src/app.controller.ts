@@ -709,6 +709,7 @@ function buildOrderSearchWhere(q: string, role: Role): Prisma.OrderWhereInput | 
 function pharmacyOrderView<T extends Record<string, any>>(order: T) {
  const safeOrder = { ...order };
  delete safeOrder.customer;
+ delete safeOrder.customerId;
  delete safeOrder.address;
  delete safeOrder.customerNotes;
  delete safeOrder.specialInstructions;
@@ -716,7 +717,13 @@ function pharmacyOrderView<T extends Record<string, any>>(order: T) {
  delete safeOrder.rejectionReason;
  return {
   ...safeOrder,
-  files: order.files?.map((file: Record<string, any>) => ({ ...file, originalName: 'Prescription' })),
+  files: order.files?.map((file: Record<string, any>) => ({
+   id: file.id,
+   originalName: 'Prescription',
+   mimeType: file.mimeType,
+   size: file.size,
+   createdAt: file.createdAt,
+  })),
   statusHistory: order.statusHistory?.map(({ note, ...entry }: Record<string, any>) => entry),
   deliveryAttempts: order.deliveryAttempts?.map(({ reason, notes, ...attempt }: Record<string, any>) => attempt),
  };
@@ -3122,7 +3129,7 @@ export class AppController {
      customer:p.role==='PHARMACY'?false:true,
      address:p.role==='PHARMACY'?false:true,
      items:true,
-     files:p.role==='PHARMACY'?false:{select:{id:true,originalName:true,mimeType:true,size:true,createdAt:true}},
+     files:p.role==='DELIVERY'?false:{select:{id:true,originalName:true,mimeType:true,size:true,createdAt:true}},
      statusHistory:{orderBy:{createdAt:'desc'},take:10},
      pharmacyAssignments:{where:{active:true},include:{pharmacy:{select:{id:true,name:true,area:true,addressLine1:true,city:true,state:true,postalCode:true,latitude:true,longitude:true,active:true}}}},
      estimates:{orderBy:{version:'desc'},take:1,include:{items:true}},
@@ -3159,7 +3166,7 @@ export class AppController {
     customer:p.role==='PHARMACY'?false:true,
     address:p.role==='PHARMACY'?false:true,
     items:true,
-    files:p.role==='PHARMACY'?false:{select:{id:true,originalName:true,mimeType:true,size:true,createdAt:true}},
+    files:p.role==='DELIVERY'?false:{select:{id:true,originalName:true,mimeType:true,size:true,createdAt:true}},
     statusHistory:{orderBy:{createdAt:'desc'}},
     pharmacyAssignments:{where:{active:true},include:{pharmacy:{select:{id:true,name:true,area:true,addressLine1:true,city:true,state:true,postalCode:true,latitude:true,longitude:true,active:true}}}},
     estimates:{orderBy:{version:'desc'},include:{items:true}},
@@ -3380,7 +3387,7 @@ export class AppController {
    throw error;
   }
  }
- @Get('orders/:id/prescriptions/:fileId') @Roles('ADMIN','CUSTOMER')
+ @Get('orders/:id/prescriptions/:fileId') @Roles('ADMIN','CUSTOMER','PHARMACY')
  async downloadPrescription(@Param('id') id:string,@Param('fileId') fileId:string,@Req() req:any){
   const order=await this.db.order.findUnique({where:{id},include:{pharmacyAssignments:{where:{active:true}}}});
   if(!order)throw new NotFoundException();
