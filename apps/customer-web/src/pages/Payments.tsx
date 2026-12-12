@@ -8,6 +8,7 @@ import AnimatedContent from '../components/AnimatedContent';
 
 export interface PaymentsProps {
   orders: Order[];
+  loading?: boolean;
   selectedOrderId?: string;
   onReorder: (order: Order) => void;
   onNavigate: (nav: NavItem) => void;
@@ -15,12 +16,13 @@ export interface PaymentsProps {
 
 export const Payments: React.FC<PaymentsProps> = ({
   orders,
+  loading = false,
   selectedOrderId,
   onReorder,
   onNavigate,
 }) => {
   const paidOrders = orders.filter((o) =>
-    Boolean(o.estimates?.[0]) && isPaymentConfirmed(o) &&
+    Boolean(o.estimates?.[0]) && (isPaymentConfirmed(o) || o.refundStatus === 'REFUNDED' || o.status === 'REFUNDED') &&
     (!selectedOrderId || o.id === selectedOrderId || o.publicId === selectedOrderId)
   );
 
@@ -40,14 +42,24 @@ export const Payments: React.FC<PaymentsProps> = ({
         )}
       </div>
 
-      {paidOrders.length === 0 ? (
+      {loading ? (
         <div className="empty-state-card">
           <div className="empty-state-icon">
             <Receipt size={28} />
           </div>
-          <h3 className="empty-state-title">No Invoices or Receipts Yet</h3>
+          <h3 className="empty-state-title">Loading Payment Record…</h3>
           <p className="empty-state-desc">
-            When you approve a pharmacy price estimate and confirm an order, your official tax invoices, payment receipts, and billing history will appear here.
+            Fetching your latest payment receipts and invoice details.
+          </p>
+        </div>
+      ) : paidOrders.length === 0 ? (
+        <div className="empty-state-card">
+          <div className="empty-state-icon">
+            <Receipt size={28} />
+          </div>
+          <h3 className="empty-state-title">{selectedOrderId ? 'Payment Record Unavailable' : 'No Invoices or Receipts Yet'}</h3>
+          <p className="empty-state-desc">
+            {selectedOrderId ? 'This payment link is invalid, expired, or the record is unavailable to your account.' : 'When you approve a pharmacy price estimate and confirm an order, your official tax invoices, payment receipts, and billing history will appear here.'}
           </p>
           <button type="button" className="btn-primary" style={{ width: 'auto', margin: '0 auto' }} onClick={() => onNavigate('upload-rx')}>
             Upload Prescription to Order
@@ -70,7 +82,7 @@ export const Payments: React.FC<PaymentsProps> = ({
                     <Receipt size={20} color="var(--color-primary)" />
                     <strong style={{ fontSize: 16 }}>Invoice for {paidOrd.publicId}</strong>
                     <span className="status-badge status-pill-success" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 6, fontWeight: 700 }}>
-                      {paidOrd.paymentStatus === 'COD_PENDING' ? 'COD CONFIRMED' : paidOrd.paymentStatus || 'PAID'}
+                      {paidOrd.refundStatus === 'REFUNDED' || paidOrd.status === 'REFUNDED' ? 'REFUNDED' : paidOrd.paymentStatus === 'COD_PENDING' ? 'COD CONFIRMED' : paidOrd.paymentStatus || 'PAID'}
                     </span>
                   </div>
                   <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)', marginTop: 4 }}>
@@ -86,6 +98,14 @@ export const Payments: React.FC<PaymentsProps> = ({
                   </div>
                 </div>
               </div>
+
+              {(paidOrd.refundStatus === 'REFUNDED' || paidOrd.status === 'REFUNDED') && (
+                <div className="invoice-items-panel" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border-subtle)', borderRadius: 10, padding: 14, marginBottom: 14 }}>
+                  <strong>Refund completed</strong>
+                  <div>Refunded amount: ₹{Number(paidOrd.refundAmount || 0).toFixed(2)}</div>
+                  {paidOrd.refundReference && <div>Refund reference: {paidOrd.refundReference}</div>}
+                </div>
+              )}
 
               <div className="invoice-items-panel" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border-subtle)', borderRadius: 10, padding: 14, fontSize: 13, marginBottom: 14 }}>
                 {paidOrd.estimates[0]?.items?.map((it, idx) => (

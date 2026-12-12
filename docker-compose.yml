@@ -75,6 +75,7 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:?Set SMTP_PASSWORD in .env}
       SMTP_FROM: ${SMTP_FROM:?Set SMTP_FROM in .env}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:?Set PUBLIC_BASE_URL in .env}
+      CUSTOMER_WEB_URL: ${CUSTOMER_WEB_URL:-}
       CORS_ORIGINS: ${PUBLIC_BASE_URL:?Set PUBLIC_BASE_URL in .env}
       UPLOAD_STORAGE_PATH: /var/medigo/uploads
     volumes:

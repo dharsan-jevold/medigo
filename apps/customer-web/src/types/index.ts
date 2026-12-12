@@ -104,6 +104,9 @@ export type Order = {
   paymentMethod?: string;
   paymentStatus?: string;
   paymentRef?: string;
+  refundStatus?: string | null;
+  refundAmount?: string | number | null;
+  refundReference?: string | null;
   items: OrderItem[];
   files?: PrescriptionFileRef[];
   estimates: Estimate[];

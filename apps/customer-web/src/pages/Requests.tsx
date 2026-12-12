@@ -309,23 +309,33 @@ export const Requests: React.FC<RequestsProps> = ({
     const matchedRequestOrder = selectedRequestId
       ? orders.find((o) => o.publicId === selectedRequestId || o.id === selectedRequestId) || null
       : null;
-    const effectiveOrder =
-      matchedRequestOrder ||
-      (activeNav === 'estimate-review'
+    const effectiveOrder = selectedRequestId
+      ? matchedRequestOrder
+      : activeNav === 'estimate-review'
         ? (activeEstimateOrder && (isAwaitingCustomerQuotationReview(activeEstimateOrder) || needsCustomerPayment(activeEstimateOrder))
           ? activeEstimateOrder
           : orders.find((o) => isAwaitingCustomerQuotationReview(o) || needsCustomerPayment(o)) || null)
-        : selectedRequestId
-          ? null
-          : activeEstimateOrder || (!isAuthenticated ? SAMPLE_ORDERS[0] : null));
+        : activeEstimateOrder || (!isAuthenticated ? SAMPLE_ORDERS[0] : null);
 
     if (!effectiveOrder) {
+      if (busy && orders.length === 0) {
+        return (
+          <div style={{ width: '100%', margin: 0 }}>
+            <div className="empty-state-card" style={{ padding: '56px 20px' }}>
+              <h2 className="empty-state-title" style={{ margin: '0 0 8px', fontSize: 18 }}>Loading Order Details…</h2>
+              <p className="empty-state-desc" style={{ margin: '0 auto 20px', maxWidth: 420 }}>
+                Fetching your medicine request and quotation details.
+              </p>
+            </div>
+          </div>
+        );
+      }
       return (
         <div style={{ width: '100%', margin: 0 }}>
           <div className="empty-state-card" style={{ padding: '56px 20px' }}>
-            <h2 className="empty-state-title" style={{ margin: '0 0 8px', fontSize: 18 }}>Request Not Found</h2>
+            <h2 className="empty-state-title" style={{ margin: '0 0 8px', fontSize: 18 }}>Order or Quotation Unavailable</h2>
             <p className="empty-state-desc" style={{ margin: '0 auto 20px', maxWidth: 420 }}>
-              No medicine request was found for this view yet.
+              This link is invalid, expired, or the order is unavailable to your account.
             </p>
             <button type="button" className="btn-primary" style={{ width: 'auto' }} onClick={() => onNavigate('orders')}>
               Back to My Orders
@@ -940,6 +950,18 @@ export const Requests: React.FC<RequestsProps> = ({
       null;
 
     if (!effectiveOrder) {
+      if (busy && orders.length === 0) {
+        return (
+          <div style={{ width: '100%', margin: 0 }}>
+            <div className="empty-state-card" style={{ padding: '56px 20px' }}>
+              <h2 className="empty-state-title" style={{ margin: '0 0 8px', fontSize: 18 }}>Loading Order Details…</h2>
+              <p className="empty-state-desc" style={{ margin: '0 auto 20px', maxWidth: 420 }}>
+                Fetching your medicine request and quotation details.
+              </p>
+            </div>
+          </div>
+        );
+      }
       return (
         <div style={{ width: '100%', margin: 0 }}>
           <div className="empty-state-card" style={{ padding: '56px 20px' }}>
