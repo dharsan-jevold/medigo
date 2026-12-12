@@ -16,6 +16,7 @@ export interface RouteInfo {
   nav: NavItem;
   path: string;
   param?: string;
+  invalidPath?: string;
 }
 
 export const NAV_TO_PATH: Record<NavItem, string> = {
@@ -75,7 +76,7 @@ export function parseRoute(pathname: string): RouteInfo {
   }
 
   // Home / Dashboard
-  if (clean === '/' || clean === '/home' || clean === '/dashboard') {
+  if (clean === '/' || clean === '/home' || clean === '/dashboard' || clean === '/about' || clean === '/how-it-works') {
     return { nav: 'dashboard', path: '/dashboard' };
   }
 
@@ -203,7 +204,7 @@ export function parseRoute(pathname: string): RouteInfo {
     return { nav: 'support', path: '/help' };
   }
 
-  return { nav: 'dashboard', path: '/dashboard' };
+  return { nav: 'dashboard', path: clean, invalidPath: clean };
 }
 
 export function getNavFromPath(pathname: string): NavItem {
