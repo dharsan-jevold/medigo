@@ -1109,7 +1109,8 @@ export class AppController {
  }
  @Public() @Throttle({default:{limit:10,ttl:60000}}) @Post('auth/google') async googleLogin(@Body() dto:GoogleTokenDto,@Req() req:any){
   const google=await this.verifyGoogleIdentity(dto.idToken);
-  return this.db.$transaction(async tx=>{
+  let newCustomer: {userId:string;email:string;name:string}|undefined;
+  const result=await this.db.$transaction(async tx=>{
    let user=await tx.user.findUnique({where:{googleSub:google.sub},select:{id:true,email:true,role:true,active:true,passwordHash:true,customerId:true,avatarUrl:true}});
    if(!user){
     const existing=await tx.user.findUnique({where:{email:google.email},select:{id:true,email:true,role:true,active:true,passwordHash:true,customerId:true,avatarUrl:true,googleSub:true}});
@@ -1122,6 +1123,7 @@ export class AppController {
      const customer=await tx.customer.create({data:{name:google.name}});
      user=await tx.user.create({data:{email:google.email,googleSub:google.sub,passwordHash:await bcrypt.hash(randomBytes(32).toString('hex'),12),role:Role.CUSTOMER,customerId:customer.id},select:{id:true,email:true,role:true,active:true,passwordHash:true,customerId:true,avatarUrl:true}});
      await tx.auditLog.create({data:{actorId:user.id,action:'CUSTOMER_SIGNUP_GOOGLE',resourceType:'User',resourceId:user.id}});
+     newCustomer={userId:user.id,email:user.email,name:google.name};
     }
    }
    if(!user.active||user.role!==Role.CUSTOMER||!user.customerId)throw new ForbiddenException('Customer account is unavailable.');
@@ -1133,6 +1135,10 @@ export class AppController {
    await tx.auditLog.create({data:{actorId:user.id,action:'AUTH_LOGIN_GOOGLE',resourceType:'User',resourceId:user.id}});
    return {...session,needsAddressSetup:addressCount===0,user:{...session.user,name:customer?.name||google.name,phone:customer?.phone||''}};
   });
+  if(newCustomer){
+   void this.transactionalEmail?.sendWelcomeEmail(newCustomer).catch(()=>{});
+  }
+  return result;
  }
  @Public() @Throttle({default:{limit:10,ttl:60000}}) @Post('auth/google/delivery') async googleDeliveryLogin(@Body() dto:GoogleTokenDto,@Req() req:any){
   const google=await this.verifyGoogleIdentity(dto.idToken);

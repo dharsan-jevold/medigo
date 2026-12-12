@@ -603,7 +603,8 @@ describe('pharmacy settlement notifications',()=>{
   const updatedOrder={...order,pharmacySettlementStatus:'SETTLED'};
   const tx:any={
    order:{
-    findUnique:jest.fn().mockResolvedValue(order),
+    findUnique:jest.fn().mockResolvedValueOnce(order).mockResolvedValueOnce(updatedOrder),
+    updateMany:jest.fn().mockResolvedValue({count:1}),
     update:jest.fn().mockResolvedValue(updatedOrder)
    },
    pharmacySettlementRecord:{create:jest.fn().mockResolvedValue({id:'settlement-1',reference:'UTR-123'})},
@@ -636,8 +637,13 @@ describe('pharmacy settlement notifications',()=>{
    id:'order-1',publicId:'MG-001',status:'DELIVERED',assignedPharmacyId:'pharmacy-1',
    pharmacySettlementAmount:450,partnerPrice:450,paymentStatus:'PAID',pharmacySettlementStatus:'PENDING',pharmacyAssignments:[]
   };
+  const settledCashOrder={...order,pharmacySettlementStatus:'SETTLED'};
   const tx:any={
-   order:{findUnique:jest.fn().mockResolvedValue(order),update:jest.fn().mockResolvedValue({...order,pharmacySettlementStatus:'SETTLED'})},
+   order:{
+    findUnique:jest.fn().mockResolvedValueOnce(order).mockResolvedValueOnce(settledCashOrder),
+    updateMany:jest.fn().mockResolvedValue({count:1}),
+    update:jest.fn().mockResolvedValue(settledCashOrder)
+   },
    pharmacySettlementRecord:{create:jest.fn().mockResolvedValue({id:'settlement-cash'})},
    auditLog:{create:jest.fn().mockResolvedValue({})},
    pharmacyNotification:{create:jest.fn().mockResolvedValue({})}
@@ -1159,7 +1165,7 @@ describe('delivery partner profile and availability',()=>{
   await expect(controller.deliveryProfile({user:{}})).rejects.toThrow('Delivery partner profile not found');
  });
  it('updates availability only for the signed-in active partner and records an audit event',async()=>{
-  const tx:any={$queryRaw:jest.fn().mockResolvedValue([{id:'partner-1'}]),deliveryPartner:{updateMany:jest.fn().mockResolvedValue({count:1})},auditLog:{create:jest.fn().mockResolvedValue({})}};
+  const tx:any={$queryRaw:jest.fn().mockResolvedValue([{id:'partner-1'}]),deliveryPartner:{findUnique:jest.fn().mockResolvedValue({available:true}),updateMany:jest.fn().mockResolvedValue({count:1})},deliveryAssignment:{findFirst:jest.fn().mockResolvedValue(null)},auditLog:{create:jest.fn().mockResolvedValue({})}};
   const db:any={$transaction:jest.fn((callback:any)=>callback(tx))};
   const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
   await expect(controller.updateDeliveryAvailability({available:false},{user:{sub:'user-1',deliveryPartnerId:'partner-1'}})).resolves.toEqual({available:false});

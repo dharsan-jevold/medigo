@@ -119,6 +119,8 @@ let hasPlayedNavbarEntrance = false;
 
 function resolveLocationRoute(pathname: string, hasToken: boolean): RouteInfo {
   const parsed = parseRoute(pathname);
+  if (parsed.invalidPath) return parsed;
+  if (parsed.nav === 'login' && typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('resetToken')) return parsed;
   if (!hasToken) {
     const nav: NavItem = parsed.nav === 'register' ? 'register' : 'login';
     return { nav, path: getPathForNav(nav) };
@@ -127,6 +129,34 @@ function resolveLocationRoute(pathname: string, hasToken: boolean): RouteInfo {
     return { nav: 'dashboard', path: getPathForNav('dashboard') };
   }
   return { nav: parsed.nav, path: getPathForNav(parsed.nav, parsed.param), param: parsed.param };
+}
+
+function getUnauthenticatedDeepLink(pathname: string): {
+  openModal: boolean;
+  mode: 'login' | 'register';
+  target: { nav: NavItem; param?: string } | null;
+  hint: string;
+} {
+  const clean = ((pathname || '/').replace(/\/$/, '') || '/').replace(/^\/customer(?=\/|$)/, '') || '/';
+  if (clean === '/' || clean === '/home' || clean === '/about' || clean === '/how-it-works') {
+    return { openModal: false, mode: 'login', target: null, hint: '' };
+  }
+  const parsed = parseRoute(pathname);
+  if (parsed.invalidPath) {
+    return { openModal: false, mode: 'login', target: null, hint: '' };
+  }
+  if (parsed.nav === 'register') {
+    return { openModal: true, mode: 'register', target: null, hint: '' };
+  }
+  if (parsed.nav === 'login') {
+    return { openModal: true, mode: 'login', target: null, hint: '' };
+  }
+  return {
+    openModal: true,
+    mode: 'login',
+    target: { nav: parsed.nav, param: parsed.param },
+    hint: 'Sign in to open this page in your ZiviPlus account.',
+  };
 }
 
 function getPrimaryNavKey(nav: NavItem): NavItem | null {
@@ -252,6 +282,7 @@ export default function CustomerPortal() {
           localStorage.removeItem(tokenKey);
           setToken('');
           setAuthMode('login');
+          setAuthModalOpen(true);
           setActiveNav('login', true);
         } else setToken(localStorage.getItem(tokenKey) || '');
       } finally {
@@ -262,13 +293,19 @@ export default function CustomerPortal() {
     const timer = window.setInterval(() => void refreshGoogle(), 7 * 60 * 60 * 1000);
     return () => { active = false; window.clearInterval(timer); };
   }, []);
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  const [authModalOpen, setAuthModalOpen] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    return !localStorage.getItem(tokenKey) && parseRoute(window.location.pathname).nav === 'register';
-  });
-  const [authPromptHint, setAuthPromptHint] = useState('');
-  const pendingPostAuthNavRef = useRef<NavItem | null>(null);
+  const initialDeepLink = useMemo(() => {
+    if (typeof window === 'undefined') {
+      return { openModal: false, mode: 'login' as const, target: null, hint: '' };
+    }
+    const deepLink = getUnauthenticatedDeepLink(window.location.pathname);
+    const hasSavedSession = Boolean(localStorage.getItem(tokenKey) || localStorage.getItem(googleRefreshKey)) && !new URLSearchParams(window.location.search).has('resetToken');
+    return hasSavedSession ? { ...deepLink, openModal: false } : deepLink;
+  }, []);
+  const [authMode, setAuthMode] = useState<'login' | 'register'>(() => initialDeepLink.mode);
+  const [authModalOpen, setAuthModalOpen] = useState<boolean>(() => initialDeepLink.openModal);
+  const [authPromptHint, setAuthPromptHint] = useState(() => initialDeepLink.hint);
+  const pendingPostAuthNavRef = useRef<NavItem | null>(initialDeepLink.target?.nav ?? null);
+  const pendingPostAuthParamRef = useRef<string | undefined>(initialDeepLink.target?.param);
   const [landingDeliveryLocation, setLandingDeliveryLocation] = useState<{
     label: string;
     area: string;
@@ -325,7 +362,10 @@ export default function CustomerPortal() {
   }, []);
 
   const handleOpenLandingAuth = (mode: 'login' | 'register', targetNav?: NavItem, hint?: string) => {
-    pendingPostAuthNavRef.current = targetNav || null;
+    if (targetNav) {
+      pendingPostAuthNavRef.current = targetNav;
+      pendingPostAuthParamRef.current = undefined;
+    }
     setAuthPromptHint(hint || '');
     setGlobalError('');
     setGlobalNotice('');
@@ -488,6 +528,16 @@ export default function CustomerPortal() {
       if (nextPublic !== 'landing') {
         window.scrollTo({ top: 0, behavior: 'auto' });
         return;
+      }
+      if (!localStorage.getItem(tokenKey)) {
+        const deepLink = getUnauthenticatedDeepLink(window.location.pathname);
+        pendingPostAuthNavRef.current = deepLink.target?.nav ?? null;
+        pendingPostAuthParamRef.current = deepLink.target?.param;
+        setAuthPromptHint(deepLink.hint);
+        if (deepLink.openModal) {
+          setAuthMode(deepLink.mode);
+          setAuthModalOpen(true);
+        }
       }
       const nextState = resolveLocationRoute(window.location.pathname, Boolean(localStorage.getItem(tokenKey)));
       if (window.location.pathname !== nextState.path) {
@@ -959,6 +1009,11 @@ export default function CustomerPortal() {
   // Sync valid order for estimate review (only when Admin final quotation exists)
   useEffect(() => {
     if (activeNav === 'estimate-review') {
+      if (routeState.param) {
+        const targeted = orders.find((o) => o.publicId === routeState.param || o.id === routeState.param);
+        setActiveEstimateOrder(targeted || null);
+        return;
+      }
       if (activeEstimateOrder && (isAwaitingCustomerQuotationReview(activeEstimateOrder) || needsCustomerPayment(activeEstimateOrder))) {
         return;
       }
@@ -968,7 +1023,7 @@ export default function CustomerPortal() {
         (!token ? SAMPLE_ORDERS[0] : null);
       if (fallback) setActiveEstimateOrder(fallback);
     }
-  }, [activeNav, activeEstimateOrder, orders, token]);
+  }, [activeNav, activeEstimateOrder, orders, routeState.param, token]);
 
   // Sync valid order for order tracking ONLY after payment confirmation
   useEffect(() => {
@@ -1031,6 +1086,11 @@ export default function CustomerPortal() {
 
   // Handle Session Expiration Gracefully
   const handleSessionExpired = useCallback((customMsg?: string) => {
+    const intended = getUnauthenticatedDeepLink(window.location.pathname);
+    pendingPostAuthNavRef.current = intended.target?.nav ?? null;
+    pendingPostAuthParamRef.current = intended.target?.param;
+    setAuthMode('login');
+    setAuthModalOpen(true);
     localStorage.removeItem(tokenKey);
     localStorage.removeItem(googleRefreshKey);
     localStorage.removeItem('medigo_customer_email');
@@ -1442,10 +1502,12 @@ export default function CustomerPortal() {
       setActiveTrackingOrder(null);
       setShowAddressOnboarding(session.needsAddressSetup);
       const nextNav = pendingPostAuthNavRef.current || 'dashboard';
+      const nextParam = pendingPostAuthParamRef.current;
       pendingPostAuthNavRef.current = null;
+      pendingPostAuthParamRef.current = undefined;
       setAuthPromptHint('');
       setAuthModalOpen(false);
-      setActiveNav(nextNav);
+      setActiveNav(nextNav, nextParam);
     } catch (cause) {
       setGlobalError(cause instanceof Error ? cause.message : 'Google Sign-In failed.');
     } finally { setBusy(false); }
@@ -1513,11 +1575,13 @@ export default function CustomerPortal() {
           // ignore
         }
         const nextNav = pendingPostAuthNavRef.current || 'dashboard';
+        const nextParam = pendingPostAuthParamRef.current;
         pendingPostAuthNavRef.current = null;
+        pendingPostAuthParamRef.current = undefined;
         setAuthPromptHint('');
         setAuthModalOpen(false);
         setGlobalNotice('Welcome back! Loading your account.');
-        setActiveNav(nextNav);
+        setActiveNav(nextNav, nextParam);
       } else {
         // authMode === 'register'
         if (!personalDetailsValid) {
@@ -1619,11 +1683,13 @@ export default function CustomerPortal() {
             // ignore
           }
           const nextNav = pendingPostAuthNavRef.current || 'dashboard';
+          const nextParam = pendingPostAuthParamRef.current;
           pendingPostAuthNavRef.current = null;
+          pendingPostAuthParamRef.current = undefined;
           setAuthPromptHint('');
           setAuthModalOpen(false);
           setGlobalNotice('Welcome back! You are now signed in.');
-          setActiveNav(nextNav);
+          setActiveNav(nextNav, nextParam);
         } else {
           // New account: MUST show blank/default avatar and clear previous user's data
           setAvatarUrl('');
@@ -1652,11 +1718,13 @@ export default function CustomerPortal() {
           setActiveTrackingOrder(null);
           setShowAddressOnboarding(true);
           const nextNav = pendingPostAuthNavRef.current || 'dashboard';
+          const nextParam = pendingPostAuthParamRef.current;
           pendingPostAuthNavRef.current = null;
+          pendingPostAuthParamRef.current = undefined;
           setAuthPromptHint('');
           setAuthModalOpen(false);
           setGlobalNotice('Account created successfully! Welcome to ZIVIPLUS.');
-          setActiveNav(nextNav);
+          setActiveNav(nextNav, nextParam);
         }
       }
     } catch (cause: any) {
@@ -2977,6 +3045,17 @@ export default function CustomerPortal() {
     </>
   );
 
+  if (routeState.invalidPath) {
+    return (
+      <main className="empty-state-card" style={{ minHeight: '100vh', display: 'grid', placeContent: 'center', textAlign: 'center', padding: 24 }}>
+        <h1 style={{ color: 'var(--color-primary)', fontSize: 30 }}>ZIVIPLUS</h1>
+        <h2 className="empty-state-title">Page Not Found</h2>
+        <p className="empty-state-desc">This link is invalid or has expired.</p>
+        <a className="btn-primary" href="/" style={{ display: 'inline-block', width: 'auto', margin: '20px auto' }}>Go to Home</a>
+      </main>
+    );
+  }
+
   // Landing, Public Info (/about, /how-it-works) & Auth Screen
   if (activeNav === 'login' || activeNav === 'register' || publicPage === 'about' || publicPage === 'how-it-works') {
     const authModalElement = (
@@ -4077,6 +4156,7 @@ export default function CustomerPortal() {
           {activeNav === 'payments' && (
             <Payments
               orders={orders}
+              loading={busy && orders.length === 0}
               selectedOrderId={routeState.param}
               onReorder={handleReorder}
               onNavigate={setActiveNav}

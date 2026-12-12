@@ -150,6 +150,23 @@ export const Orders: React.FC<OrdersProps> = ({
   const filteredOrders = uniqueOrders.filter((order) => orderHistoryFilter === 'ALL' || getOrderGroup(order) === orderHistoryFilter);
 
   if (activeNav === 'order-tracking' && !effectiveTrackingOrder) {
+    if (busy && orders.length === 0) {
+      return (
+        <div style={{ width: '100%', margin: 0 }}>
+          <div className="empty-state-card" style={{ padding: '56px 24px' }}>
+            <div className="empty-state-icon">
+              <ShieldCheck size={30} />
+            </div>
+            <h2 className="empty-state-title" style={{ margin: '0 0 8px', fontSize: 20 }}>
+              Loading Order Tracking…
+            </h2>
+            <p className="empty-state-desc" style={{ margin: '0 auto 22px', maxWidth: 480 }}>
+              Fetching your latest order and delivery tracking details.
+            </p>
+          </div>
+        </div>
+      );
+    }
     return (
       <div style={{ width: '100%', margin: 0 }}>
         <div className="empty-state-card" style={{ padding: '56px 24px' }}>
@@ -157,12 +174,14 @@ export const Orders: React.FC<OrdersProps> = ({
             <ShieldCheck size={30} />
           </div>
           <h2 className="empty-state-title" style={{ margin: '0 0 8px', fontSize: 20 }}>
-            Order Tracking Unlocks After Payment
+            {selectedOrderId && !matchedOrder ? 'Order Tracking Unavailable' : 'Order Tracking Unlocks After Payment'}
           </h2>
           <p className="empty-state-desc" style={{ margin: '0 auto 22px', maxWidth: 480 }}>
             {matchedOrder
               ? `Order tracking for ${matchedOrder.publicId} is not active yet. Tracking becomes available only after ZIVIPLUS Admin sends your final quotation, you accept it, and payment is successfully confirmed.`
-              : 'Live order tracking becomes active only after ZIVIPLUS Admin sends your final quotation, you accept it, and payment is successfully confirmed.'}
+              : selectedOrderId
+                ? 'This tracking link is invalid, expired, or the order is unavailable to your account.'
+                : 'Live order tracking becomes active only after ZIVIPLUS Admin sends your final quotation, you accept it, and payment is successfully confirmed.'}
           </p>
           <div style={{ display: 'flex', justifyContent: 'center', gap: 12, flexWrap: 'wrap' }}>
             {matchedOrder ? (
