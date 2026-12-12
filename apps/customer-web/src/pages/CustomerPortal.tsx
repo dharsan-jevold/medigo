@@ -3538,8 +3538,8 @@ export default function CustomerPortal() {
                 title={globalNotice}
                 icon={<CheckCircle2 size={18} color="#4ADE80" />}
                 onClose={() => setGlobalNotice('')}
-                background="#14261E"
-                color="#F4FAF6"
+                background="#FFFFFF"
+                color="#111827"
                 fuseColor="#22C55E"
                 width={360}
                 radius={14}
@@ -3852,8 +3852,8 @@ export default function CustomerPortal() {
                 actionLabel="View"
                 onAction={() => void handleSelectNotification(notif)}
                 onClose={() => setLiveToastNotifs((prev) => prev.filter((item) => item.id !== notif.id))}
-                background={theme === 'dark' ? '#171C19' : '#14261E'}
-                color="#F4FAF6"
+                background={theme === 'dark' ? '#111111' : '#FFFFFF'}
+                color={theme === 'dark' ? '#F4FAF6' : '#111827'}
                 fuseColor="#22C55E"
                 width={370}
                 radius={14}
@@ -3870,8 +3870,8 @@ export default function CustomerPortal() {
                 title={globalNotice}
                 icon={<CheckCircle2 size={18} color="#4ADE80" />}
                 onClose={() => setGlobalNotice('')}
-                background={theme === 'dark' ? '#171C19' : '#14261E'}
-                color="#F4FAF6"
+                background={theme === 'dark' ? '#111111' : '#FFFFFF'}
+                color={theme === 'dark' ? '#F4FAF6' : '#111827'}
                 fuseColor="#22C55E"
                 width={360}
                 radius={14}
