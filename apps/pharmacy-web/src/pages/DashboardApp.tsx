@@ -5,6 +5,10 @@ import { createPortal } from 'react-dom';
 import SwipeToast from '../components/SwipeToast';
 import AdminOperations from './AdminOperations';
 import { InlineIcon } from '../components/InlineIcon';
+import pharmacyHeroArt from '../../../customer-web/src/assets/landing-right-medicines.webp';
+import prescriptionArt from '../../../customer-web/src/assets/landing-card-rx.webp';
+import quotationArt from '../../../customer-web/src/assets/landing-card-order.webp';
+import pickupArt from '../../../customer-web/src/assets/landing-mascot.webp';
 import {
   formatOrderStatus,
   formatPharmacyStatusBadge,
@@ -104,6 +108,11 @@ type PharmacyDashboardData = {
 const apiUrl = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:3000/api' : '/api');
 const medigoLogo = new URL('../medigo-logo.png', import.meta.url).href;
 const adminPages = ['Dashboard', 'Orders', 'Applications', 'Pharmacies', 'Delivery partners', 'Medicines', 'Customers', 'Reports', 'Audit log'];
+const pharmacyAuthWorkflows = [
+  { title: 'Prescription review', description: 'Check requests and flag missing details.', image: prescriptionArt },
+  { title: 'Quotations', description: 'Send itemized pricing to ZIVIPLUS Admin.', image: quotationArt },
+  { title: 'Courier pickup', description: 'Mark packed orders ready for collection.', image: pickupArt },
+];
 
 function pageSlug(page: string) {
   return page.toLowerCase().replace(/\s+/g, '-');
@@ -713,12 +722,7 @@ function DashboardApp({ application }: { application: Role }) {
   useEffect(() => {
     if (!session || session.user.role !== 'PHARMACY' || application !== 'PHARMACY') return;
     void loadPharmacyNotifications();
-    const interval = window.setInterval(() => {
-      void loadPharmacyNotifications();
-      void loadPharmacyDashboard();
-    }, 15000);
-    return () => window.clearInterval(interval);
-  }, [session, application, loadPharmacyNotifications, loadPharmacyDashboard]);
+  }, [session, application, loadPharmacyNotifications]);
 
   async function signOut() {
     try {
@@ -914,12 +918,13 @@ function DashboardApp({ application }: { application: Role }) {
   }, []);
 
   if (!session) {
+    const authLabelClass = application === 'PHARMACY' && authMode !== 'login' ? 'sr-only' : undefined;
     return (
       <main className={'medigo-auth-page' + (application === 'PHARMACY' ? ' pharmacy-auth-page' : '')}>
         <section className="medigo-branding-panel" aria-label="About ZIVIPLUS">
           <div className="medigo-brand-header">
             <div className="medigo-brand-icon-wrap">
-              <img src={medigoLogo} alt="" className="medigo-brand-mascot" />
+              <img src={application === 'PHARMACY' ? pickupArt : medigoLogo} alt="" className="medigo-brand-mascot" />
             </div>
             <div className="medigo-brand-text">
               <span className="medigo-brand-title">ZIVIPLUS</span>
@@ -929,7 +934,24 @@ function DashboardApp({ application }: { application: Role }) {
 
           <div className="medigo-branding-content">
             {application === 'PHARMACY' ? (
-              <h1 className="medigo-hero-heading">Your pharmacy<br />workspace.</h1>
+              <>
+                <div className="pharmacy-auth-hero">
+                  <div>
+                    <h1 className="medigo-hero-heading">From prescription<br /> to pickup.</h1>
+                    <p className="medigo-hero-description">See your branch’s assigned requests.</p>
+                  </div>
+                  <img className="pharmacy-auth-hero-art" src={pharmacyHeroArt} alt="" loading="lazy" />
+                </div>
+                <ul className="pharmacy-auth-workflows" role="list">
+                  {pharmacyAuthWorkflows.map(({ title, description, image }) => (
+                    <li key={title}>
+                      <h2>{title}</h2>
+                      <p>{description}</p>
+                      <img src={image} alt="" loading="lazy" />
+                    </li>
+                  ))}
+                </ul>
+              </>
             ) : (
               <>
                 <p className="medigo-hero-eyebrow">CARE, CONNECTED</p>
@@ -947,7 +969,7 @@ function DashboardApp({ application }: { application: Role }) {
             )}
           </div>
 
-          {application !== 'PHARMACY' && <div className="medigo-branding-bottom">
+          {application === 'ADMIN' && <div className="medigo-branding-bottom">
             <svg className="medigo-login-illustration" viewBox="0 0 520 340" fill="none" role="img" aria-label="First aid kit surrounded by healthcare symbols">
               <path d="M20 285c78-40 145-45 216-25 73 20 136 10 264-15v95H20v-55Z" fill="#E5F5E0" />
               <path d="M105 180v-36c0-15 12-27 27-27h104c15 0 27 12 27 27v36" stroke="#B1D4C1" strokeWidth="10" />
@@ -974,13 +996,13 @@ function DashboardApp({ application }: { application: Role }) {
 
         <section className="medigo-form-panel" aria-label="Sign in">
           <div className="medigo-floating-card">
-            {application !== 'PHARMACY' && <p className="medigo-card-tag">ZIVIPLUS PORTAL</p>}
+            <p className="medigo-card-tag">{application === 'PHARMACY' ? 'PHARMACY' : 'ZIVIPLUS PORTAL'}</p>
             <h2 className="medigo-card-heading">
-              {authMode === 'login' ? 'Partner sign in' : authMode === 'register' ? 'Partner registration' : 'Forgot password'}
+              {authMode === 'login' ? (application === 'PHARMACY' ? 'Welcome back' : 'Partner sign in') : authMode === 'register' ? 'Partner registration' : 'Forgot password'}
             </h2>
             <p className="medigo-card-subheading">
               {authMode === 'login'
-                ? 'Use your registered email to access your workspace.'
+                ? (application === 'PHARMACY' ? 'Sign in with the email registered to your pharmacy.' : 'Use your registered email to access your workspace.')
                 : authMode === 'register'
                   ? 'Register your pharmacy.'
                   : 'Enter your registered email for a reset link.'}
@@ -990,9 +1012,9 @@ function DashboardApp({ application }: { application: Role }) {
             {notice && <div className="medigo-auth-notice" role="status">{notice}</div>}
 
             {authMode === 'login' ? (
-              <form className="medigo-auth-form" onSubmit={(event) => void login(event)}>
+              <form className={'medigo-auth-form' + (application === 'PHARMACY' ? ' pharmacy-sign-in-form' : '')} onSubmit={(event) => void login(event)}>
                 <div className="medigo-auth-field">
-                  <label htmlFor="partner-email">Email address</label>
+                  <label className={authLabelClass} htmlFor="partner-email">Email address</label>
                   <input
                     name="email" id="partner-email"
                     type="email"
@@ -1004,7 +1026,7 @@ function DashboardApp({ application }: { application: Role }) {
                 </div>
 
                 <div className="medigo-auth-field medigo-password-field">
-                  <label htmlFor="partner-password">Password</label>
+                  <label className={authLabelClass} htmlFor="partner-password">Password</label>
                   <input
                     name="password" id="partner-password"
                     type={showPassword ? 'text' : 'password'}
@@ -1058,27 +1080,27 @@ function DashboardApp({ application }: { application: Role }) {
             ) : authMode === 'register' ? (
               <form className="medigo-auth-form" onSubmit={(event) => void registerPharmacy(event)}>
                 <div className="medigo-auth-field">
-                  <label htmlFor="partner-organizationName">Pharmacy name</label>
+                  <label className={authLabelClass} htmlFor="partner-organizationName">Pharmacy name</label>
                   <input name="organizationName" id="partner-organizationName" required placeholder="Pharmacy name" disabled={busy} />
                 </div>
                 <div className="medigo-auth-field">
-                  <label htmlFor="partner-name">Contact person</label>
+                  <label className={authLabelClass} htmlFor="partner-name">Contact person</label>
                   <input name="name" id="partner-name" required placeholder="Contact person name" disabled={busy} />
                 </div>
                 <div className="medigo-auth-field">
-                  <label htmlFor="partner-email">Email address</label>
+                  <label className={authLabelClass} htmlFor="partner-email">Email address</label>
                   <input name="email" id="partner-email" type="email" required placeholder="Email address" disabled={busy} />
                 </div>
                 <div className="medigo-auth-field">
-                  <label htmlFor="partner-phone">Phone number</label>
+                  <label className={authLabelClass} htmlFor="partner-phone">Phone number</label>
                   <input name="phone" id="partner-phone" type="tel" required placeholder="Phone number (+91...)" disabled={busy} />
                 </div>
                 <div className="medigo-auth-field">
-                  <label htmlFor="partner-area">Neighborhood or area</label>
+                  <label className={authLabelClass} htmlFor="partner-area">Neighborhood or area</label>
                   <input name="area" id="partner-area" required placeholder="Neighborhood / Area" disabled={busy} />
                 </div>
                 <div className="medigo-auth-field medigo-password-field">
-                  <label htmlFor="partner-password">Password</label>
+                  <label className={authLabelClass} htmlFor="partner-password">Password</label>
                   <input
                     name="password" id="partner-password"
                     type={showPassword ? 'text' : 'password'}
@@ -1113,7 +1135,7 @@ function DashboardApp({ application }: { application: Role }) {
             ) : (
               <form className="medigo-auth-form" onSubmit={(event) => void sendResetLink(event)}>
                 <div className="medigo-auth-field">
-                  <label htmlFor="partner-email">Email address</label>
+                  <label className={authLabelClass} htmlFor="partner-email">Email address</label>
                   <input
                     name="email" id="partner-email"
                     type="email"
@@ -1539,7 +1561,7 @@ function DashboardApp({ application }: { application: Role }) {
               if (application === 'PHARMACY') {
                 void loadPharmacyDashboard();
                 void loadPharmacyNotifications();
-                if (page === 'Financials' && window.matchMedia('(max-width: 768px)').matches) {
+                if (page === 'Financials') {
                   setFinancialsRefreshKey((key) => key + 1);
                 }
               }
@@ -1926,17 +1948,19 @@ function PharmacyOrdersPage({
 
       <div className="pharmacy-filters-bar" role="search" aria-label="Order filters">
         <div className="pharmacy-filters-top-row">
-          <div className="pharmacy-search-input-wrap">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="16" height="16" aria-hidden="true" style={{ color: '#94A3B8' }}>
-              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-            </svg>
-            <input
-              type="search"
-              aria-label="Search prescriptions"
-              placeholder="Search order ID, Rx ID, medication..."
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-            />
+          <div className="pharmacy-status-filter-field request-search-field">
+            <label htmlFor="pharmacy-request-search">Search</label>
+            <div className="pharmacy-search-input-wrap">
+              <InlineIcon name="search" size={16} />
+              <input
+                id="pharmacy-request-search"
+                type="search"
+                aria-label="Search prescriptions"
+                placeholder="ID or medicine"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+              />
+            </div>
           </div>
 
           <div className="pharmacy-status-filter-field" ref={statusDropdownRef}>
@@ -2037,37 +2061,22 @@ function PharmacyOrdersPage({
             )}
           </div>
 
-          <div className="request-date-range">
-            <label>
-              <span>From</span>
-              <input
-                type="date"
-                className="pharmacy-date-picker-input"
-                aria-label="From date"
-                value={filters.from}
-                onChange={(e) => onFiltersChange({ from: e.target.value, page: 1 })}
-              />
-            </label>
-            <label>
-              <span>To</span>
-              <input
-                type="date"
-                className="pharmacy-date-picker-input"
-                aria-label="To date"
-                value={filters.to}
-                onChange={(e) => onFiltersChange({ to: e.target.value, page: 1 })}
-              />
-            </label>
-            {(filters.from || filters.to) && (
-              <button
-                type="button"
-                className="pharmacy-clear-dates-btn"
-                onClick={() => onFiltersChange({ from: '', to: '', page: 1 })}
-              >
-                Clear Dates
-              </button>
-            )}
+          <div className="pharmacy-status-filter-field">
+            <label htmlFor="pharmacy-request-from">From date</label>
+            <input type="date" id="pharmacy-request-from" className="pharmacy-date-picker-input"
+              value={filters.from} onChange={(e) => onFiltersChange({ from: e.target.value, page: 1 })} />
           </div>
+          <div className="pharmacy-status-filter-field">
+            <label htmlFor="pharmacy-request-to">To date</label>
+            <input type="date" id="pharmacy-request-to" className="pharmacy-date-picker-input"
+              value={filters.to} onChange={(e) => onFiltersChange({ to: e.target.value, page: 1 })} />
+          </div>
+          {(filters.from || filters.to) && (
+            <button type="button" className="pharmacy-clear-dates-btn"
+              onClick={() => onFiltersChange({ from: '', to: '', page: 1 })}>
+              Clear Dates
+            </button>
+          )}
         </div>
       </div>
 
@@ -2465,25 +2474,35 @@ function PharmacyDashboard({ dashboardData, dashboardWindow, onWindowChange, ope
   const periodCounts = dashboardData?.windowCounts;
   const days = dashboardData?.dailyActivity ?? [];
   const peak = Math.max(1, ...days.map(day => day[activityMetric]));
+  const daySpacing = 100 / Math.max(1, days.length - 1);
+  const activityPoints = days.map((day, index) => {
+    const y = 68 - day[activityMetric] / peak * 66;
+    return days.length === 1 ? `0,${y} 100,${y}` : `${index * daySpacing},${y}`;
+  }).join(' ');
   const medicines = dashboardData?.topMedicines ?? [];
   const stageLabel = PHARMACY_WORKFLOW_FILTERS.find(item => item.value === stage)?.label ?? 'All prescriptions';
   const lastPage = Math.max(1, Math.ceil((result?.total ?? 0) / pageSize));
   return (
     <div className="rx-desk">
       <header className="rx-desk-title">
-        <div><p>{dashboardData?.pharmacy?.name || 'Pharmacy workspace'}</p><h1>Dispensing desk</h1></div>
-        <button className="rx-primary" type="button" onClick={onViewAll}>Open requests <span aria-hidden="true">&rarr;</span></button>
+        <div>
+          <h1>Dispensing desk</h1>
+          {dashboardData?.pharmacy?.name && <p>{dashboardData.pharmacy.name}</p>}
+        </div>
+        <button className="rx-primary" type="button" onClick={onViewAll}>View all requests <span aria-hidden="true">&rarr;</span></button>
       </header>
 
       <DispensingStages stage={stage} counts={counts} onSelect={selectStage} />
 
       <div className="rx-desk-columns">
         <section className="rx-paper rx-worklist" aria-labelledby="worklist-title">
-          <header className="rx-panel-heading"><h2 id="worklist-title">Prescription worklist</h2>
-            <span className="rx-total">{result?.total ?? '—'}</span></header>
+          <header className="rx-panel-heading rx-worklist-heading">
+            <h2 id="worklist-title">Prescription worklist</h2>
+            {result && <span className="rx-total">{result.total} {result.total === 1 ? 'request' : 'requests'}</span>}
+          </header>
           <div className="rx-tools">
             <label className="rx-search"><InlineIcon name="search" size={16} />
-              <input type="search" aria-label="Search prescription worklist" placeholder="Search ID or medicine" value={search}
+              <input type="search" aria-label="Search prescription worklist" placeholder="ID or medicine" value={search}
                 onChange={event => {setSearch(event.target.value); setPage(1);}} /></label>
             <select aria-label="Worklist stage" value={stage} onChange={event => selectStage(event.target.value as PharmacyWorkflowFilter)}>
               <option value="ALL">All stages</option>
@@ -2493,16 +2512,17 @@ function PharmacyDashboard({ dashboardData, dashboardWindow, onWindowChange, ope
           <div className="rx-records" aria-busy={!result && !failure}>
             {result?.data.length ? (
               <table className="rx-table"><caption className="sr-only">Pharmacy prescription worklist</caption>
-                <thead><tr><th>Prescription</th><th>Status</th><th>Received</th><th><span className="sr-only">Open</span></th></tr></thead>
+                <thead><tr><th scope="col">Prescription</th><th scope="col">Status</th><th scope="col">Received</th></tr></thead>
                 <tbody>{result.data.map(order => {
                   const badge = formatPharmacyStatusBadge(order);
                   const items = order.items ?? [];
                   return <tr key={order.id}>
-                    <td><button type="button" className="rx-record-link" onClick={() => openOrder(order.id)}>{order.publicId}</button>
+                    <td><button type="button" className="rx-record-link" onClick={() => openOrder(order.id)} aria-label={`Open order ${order.publicId}`}>
+                      {order.publicId} <span aria-hidden="true">&rsaquo;</span>
+                    </button>
                       <small>{items[0]?.description || (order.files?.length ? 'Uploaded prescription' : 'Prescription request')}{items.length > 1 ? ' +' + (items.length - 1) : ''}</small></td>
                     <td><span className={'pharmacy-status-pill ' + badge.className}><span className="pharmacy-status-dot" aria-hidden="true" />{badge.label}</span></td>
                     <td><time dateTime={order.createdAt}>{formatPharmacyDate(order.createdAt)}</time></td>
-                    <td><button className="rx-open" aria-label={'Open order ' + order.publicId} onClick={() => openOrder(order.id)}>&rarr;</button></td>
                   </tr>;
                 })}</tbody>
               </table>
@@ -2514,14 +2534,16 @@ function PharmacyDashboard({ dashboardData, dashboardWindow, onWindowChange, ope
             </div>}
           </div>
           <footer className="rx-list-footer">
-            <span>{result?.total ? ((page - 1) * pageSize + 1) + '–' + Math.min(page * pageSize, result.total) + ' of ' + result.total : stageLabel}</span>
-            <div><button aria-label="Previous worklist page" disabled={!result || page <= 1} onClick={() => setPage(page - 1)}>&larr;</button>
-              <button aria-label="Next worklist page" disabled={!result || page >= lastPage} onClick={() => setPage(page + 1)}>&rarr;</button></div>
+            <span>{result?.total ? `${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, result.total)} of ${result.total}` : stageLabel}</span>
+            <div>
+              <button type="button" aria-label="Previous worklist page" disabled={!result || page <= 1} onClick={() => setPage(page - 1)}>&larr;</button>
+              <button type="button" aria-label="Next worklist page" disabled={!result || page >= lastPage} onClick={() => setPage(page + 1)}>&rarr;</button>
+            </div>
           </footer>
         </section>
 
         <aside className="rx-insights" aria-label="Pharmacy reporting">
-          <section className="rx-report">
+          <section className="rx-paper rx-report">
             <header><h2>Performance</h2><select aria-label="Reporting period" value={dashboardWindow}
               onChange={event => onWindowChange(event.target.value as PharmacyDashboardWindow)}>
               {DASHBOARD_WINDOW_OPTIONS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
@@ -2533,14 +2555,23 @@ function PharmacyDashboard({ dashboardData, dashboardWindow, onWindowChange, ope
             <div className="rx-activity-heading"><h3>Order activity</h3>
               <select aria-label="Order activity metric" value={activityMetric} onChange={e => setActivityMetric(e.target.value as 'count' | 'completed')}>
                 <option value="count">All orders</option><option value="completed">Completed</option></select></div>
-            {days.length ? <><div className="rx-bars" role="img" aria-label={days.map(d => d.label + ': ' + d[activityMetric]).join(', ')}>
-              {days.map(day => <span key={day.date} style={{height: Math.max(2, day[activityMetric] / peak * 68)}} title={day.label + ': ' + day[activityMetric]} />)}
-            </div><div className="rx-chart-range"><span>{days[0].label}</span>{days.length > 1 && <span>{days[days.length - 1].label}</span>}</div></> :
+            {days.length ? <><svg className="rx-activity-line" viewBox="0 0 100 70" preserveAspectRatio="none" role="img"
+              aria-label={days.map(d => d.label + ': ' + d[activityMetric]).join(', ')}>
+              <path className="rx-chart-grid" d="M0 2H100M0 35H100M0 68H100" vectorEffect="non-scaling-stroke" />
+              <polygon className="rx-chart-fill" points={`0,68 ${activityPoints} 100,68`} />
+              <polyline points={activityPoints} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+              {days.map((day, index) => {
+                const start = Math.max(0, (index - 0.5) * daySpacing);
+                const end = Math.min(100, (index + 0.5) * daySpacing);
+                return <rect key={day.date} x={start} y="0" width={days.length === 1 ? 100 : end - start} height="70" fill="transparent">
+                  <title>{day.label + ': ' + day[activityMetric]}</title>
+                </rect>;
+              })}
+            </svg><div className="rx-chart-range"><span>{days[0].label}</span>{days.length > 1 && <span>{days[days.length - 1].label}</span>}</div></> :
               <p className="rx-chart-empty">No activity recorded for this period.</p>}
           </section>
           <section className="rx-paper rx-demand"><header className="rx-panel-heading"><h2>Medicine demand</h2></header>
-            {medicines.length ? <ol>{medicines.slice(0, 5).map((item, index) => <li key={item.name}>
-              <span className="rx-rank">{String(index + 1).padStart(2,'0')}</span>
+            {medicines.length ? <ol role="list">{medicines.slice(0, 5).map(item => <li key={item.name}>
               <span>{item.name}</span><strong>{item.units} <small>units</small></strong>
             </li>)}</ol> : <p>No medicine demand for this period.</p>}
           </section>
@@ -2670,12 +2701,7 @@ function PharmacyFinancialsPage({
   return (
     <div className="pharmacy-orders-view pharmacy-financials-view">
       <header className="pharmacy-page-header">
-        <div>
-          <h1>Settlements &amp; billing</h1>
-        </div>
-        <button type="button" className="pharmacy-btn-secondary pharmacy-financials-refresh" onClick={() => void loadFinancials(filters)}>
-          Refresh
-        </button>
+        <h1>Settlements &amp; billing</h1>
       </header>
 
       {error && <div className="error">{error}</div>}
@@ -2733,17 +2759,20 @@ function PharmacyFinancialsPage({
 
       <div className="pharmacy-filters-bar" role="search" aria-label="Financial filters">
         <div className="pharmacy-filters-top-row">
-          <div className="pharmacy-search-input-wrap">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="16" height="16" aria-hidden="true">
-              <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
-            </svg>
-            <input
-              type="search"
-              aria-label="Search financial records"
-              placeholder="Search Order ID, UTR / reference, notes..."
-              value={filters.search}
-              onChange={(e) => setFilters((prev) => ({ ...prev, search: e.target.value }))}
-            />
+          <div className="pharmacy-status-filter-field financial-search-field">
+            <label htmlFor="pharmacy-fin-search">Search</label>
+            <div className="pharmacy-search-input-wrap">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="16" height="16" aria-hidden="true">
+                <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+              <input
+                type="search"
+                id="pharmacy-fin-search"
+                placeholder="Order ID, reference or notes"
+                value={filters.search}
+                onChange={(e) => setFilters((prev) => ({ ...prev, search: e.target.value }))}
+              />
+            </div>
           </div>
           <div className="pharmacy-status-filter-field">
             <label htmlFor="pharmacy-fin-status">Status</label>
@@ -2772,22 +2801,27 @@ function PharmacyFinancialsPage({
               <option value="CASH">Cash</option>
             </select>
           </div>
-          <div className="pharmacy-date-pickers-wrap">
+          <div className="pharmacy-status-filter-field">
+            <label htmlFor="pharmacy-fin-from">From date</label>
             <input
               type="date"
               className="pharmacy-date-picker-input"
-              aria-label="From date"
+              id="pharmacy-fin-from"
               value={filters.from}
               onChange={(e) => setFilters((prev) => ({ ...prev, from: e.target.value }))}
             />
+          </div>
+          <div className="pharmacy-status-filter-field">
+            <label htmlFor="pharmacy-fin-to">To date</label>
             <input
               type="date"
               className="pharmacy-date-picker-input"
-              aria-label="To date"
+              id="pharmacy-fin-to"
               value={filters.to}
               onChange={(e) => setFilters((prev) => ({ ...prev, to: e.target.value }))}
             />
-            {(filters.status !== 'ALL' || filters.method !== 'ALL' || filters.from || filters.to || filters.search) && (
+          </div>
+          {(filters.status !== 'ALL' || filters.method !== 'ALL' || filters.from || filters.to || filters.search) && (
               <button
                 type="button"
                 className="pharmacy-clear-dates-btn"
@@ -2795,19 +2829,18 @@ function PharmacyFinancialsPage({
               >
                 Clear
               </button>
-            )}
-          </div>
+          )}
         </div>
       </div>
 
-      <div className="pharmacy-quick-filters" style={{ marginTop: 12 }}>
+      <div className="pharmacy-quick-filters">
         <button
           type="button"
           className={`pharmacy-quick-filter-pill ${activeTab === 'orders' ? 'active' : ''}`}
           aria-label={`Pending payments, ${pendingOrdersList.length}`}
           onClick={() => setActiveTab('orders')}
         >
-          <span data-mobile-label="Pending" aria-hidden="true">Pending History</span>
+          <span data-mobile-label="Pending" aria-hidden="true">Pending payments</span>
           <span className="pharmacy-quick-filter-count" aria-hidden="true">{pendingOrdersList.length}</span>
         </button>
         <button
@@ -2816,7 +2849,7 @@ function PharmacyFinancialsPage({
           aria-label={`Settlement history, ${pharmacyHistoryList.length}`}
           onClick={() => { setActiveTab('history'); setSelectedOrderIds([]); }}
         >
-          <span data-mobile-label="Settlements" aria-hidden="true">Settlement History</span>
+          <span data-mobile-label="Settlements" aria-hidden="true">Settlement history</span>
           <span className="pharmacy-quick-filter-count" aria-hidden="true">{pharmacyHistoryList.length}</span>
         </button>
         <button
@@ -2825,7 +2858,7 @@ function PharmacyFinancialsPage({
           aria-label={`Bills, ${outstandingBills.length}`}
           onClick={() => { setActiveTab('billed'); setSelectedOrderIds([]); }}
         >
-          <span data-mobile-label="Bills" aria-hidden="true">Billed</span>
+          <span data-mobile-label="Bills" aria-hidden="true">Bills</span>
           <span className="pharmacy-quick-filter-count" aria-hidden="true">{outstandingBills.length}</span>
         </button>
       </div>
@@ -3287,10 +3320,8 @@ function PharmacyWorkspacePage({
             </div>
           </form>
         </section>
-        <section className="pharmacy-settings-card pharmacy-mobile-account-card">
-          <div>
-            <h2>Account</h2>
-          </div>
+        <section className="pharmacy-settings-card pharmacy-account-card">
+          <h2>Account</h2>
           <button type="button" className="pharmacy-settings-signout" onClick={onSignOut}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18" aria-hidden="true">
               <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
@@ -3579,34 +3610,32 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
   }
 
   return (
-    <form className="pharmacy-single-estimate-card" onSubmit={handleSubmit}>
-      <div className="estimate-header-block">
-        <div className="estimate-header-top">
-          <div>
-            <h3 className="estimate-header-title">Medicine Quotation Form</h3>
-            <p className="estimate-sub-text">
-              Enter available quantities and unit prices. Sent to ZIVIPLUS Admin for approval.
-            </p>
-          </div>
-          <span className="estimate-review-badge">
-            Admin Review Required
-          </span>
-        </div>
-      </div>
+    <form className="pharmacy-single-estimate-card" aria-labelledby="medicine-quotation-title" onSubmit={handleSubmit}>
+      <header className="estimate-header-block">
+        <h2 className="estimate-header-title" id="medicine-quotation-title">Medicine quotation</h2>
+        <p className="estimate-sub-text">Enter the available medicines, quantities, and unit prices.</p>
+      </header>
 
       {/* Dynamic Medicine Rows Table */}
       <div className="estimate-table-wrap">
-        <table className="estimate-table">
-          <thead>
+        <table className="estimate-table" role="table" aria-label="Medicines in quotation">
+          <colgroup>
+            <col />
+            <col className="estimate-quantity-column" />
+            <col className="estimate-price-column" />
+            <col className="estimate-total-column" />
+            <col className="estimate-action-column" />
+          </colgroup>
+          <thead role="rowgroup">
             <tr>
-              <th style={{ width: '42%' }}>Medicine Name</th>
-              <th style={{ width: '18%', textAlign: 'center' }}>Quantity</th>
-              <th style={{ width: '20%', textAlign: 'right' }}>Unit Price (₹)</th>
-              <th style={{ width: '20%', textAlign: 'right' }}>Total Price (₹)</th>
-              <th style={{ width: '40px', textAlign: 'center' }}></th>
+              <th scope="col">Medicine</th>
+              <th scope="col">Quantity</th>
+              <th scope="col">Unit price (₹)</th>
+              <th scope="col">Line total</th>
+              <th scope="col"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {medicineRows.map((row, index) => {
               const qty = Number(row.quantity) || 0;
               const unitPrice = Number(row.unitPrice) || 0;
@@ -3614,16 +3643,18 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
               const dropdownPortalTarget = medicineInputRefs.current[row.id]?.closest('.pharmacy-shell');
 
               return (
-                <tr key={row.id}>
-                  <td>
+                <tr key={row.id} role="row">
+                  <td className="estimate-medicine-cell" role="cell">
+                    <span className="estimate-mobile-label" aria-hidden="true">Medicine</span>
                     <div className="estimate-medicine-search">
                       <input
                         ref={(element) => { medicineInputRefs.current[row.id] = element; }}
                         type="text"
                         className="admin-input estimate-cell-input"
-                        placeholder="Search medicine by name, strength, or form..."
+                        placeholder="Search medicine"
                         value={row.name}
                         role="combobox"
+                        aria-label={`Medicine for row ${index + 1}`}
                         aria-autocomplete="list"
                         aria-expanded={activeSearchRowId === row.id && (isSearchingMedicines || medicineSearchResults.length > 0 || Boolean(medicineSearchError))}
                         aria-controls={`estimate-medicine-results-${row.id}`}
@@ -3686,40 +3717,46 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
                       )}
                     </div>
                   </td>
-                  <td style={{ textAlign: 'center' }}>
+                  <td role="cell">
+                    <span className="estimate-mobile-label" aria-hidden="true">Quantity</span>
                     <input
                       type="number"
                       className="admin-input estimate-cell-input estimate-qty-input"
                       min="1"
                       step="1"
                       placeholder="Qty"
+                      aria-label={`Quantity for row ${index + 1}`}
                       value={row.quantity}
                       onChange={(e) => updateRow(index, 'quantity', Math.max(1, parseInt(e.target.value, 10) || 1))}
                       onWheel={(e) => e.currentTarget.blur()}
                       required
                     />
                   </td>
-                  <td style={{ textAlign: 'right' }}>
+                  <td role="cell">
+                    <span className="estimate-mobile-label" aria-hidden="true">Unit price (₹)</span>
                     <input
                       type="number"
                       className="admin-input estimate-cell-input estimate-price-input"
                       min="0.01"
                       step="0.01"
                       placeholder="0.00"
+                      aria-label={`Unit price in rupees for row ${index + 1}`}
                       value={row.unitPrice}
                       onChange={(e) => updateRow(index, 'unitPrice', e.target.value)}
                       onWheel={(e) => e.currentTarget.blur()}
                       required
                     />
                   </td>
-                  <td className="estimate-row-total">
-                    ₹{rowTotal}
+                  <td className="estimate-row-total" role="cell">
+                    <span className="estimate-mobile-label">Line total</span>
+                    <span className="estimate-line-amount">₹{rowTotal}</span>
                   </td>
-                  <td style={{ textAlign: 'center' }}>
+                  <td className="estimate-row-action" role="cell">
                     <button
                       type="button"
                       className="estimate-remove-row-btn"
-                      title="Remove Row"
+                      aria-label={`Remove medicine row ${index + 1}`}
+                      title="Remove medicine"
                       disabled={medicineRows.length <= 1}
                       onClick={() => removeRow(index)}
                     >
@@ -3740,76 +3777,63 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
           className="btn-outline estimate-add-row-btn"
           onClick={addRow}
         >
-          <span>+ Add Medicine Row</span>
+          <span aria-hidden="true">+</span> Add medicine
         </button>
       </div>
 
-      {/* Stock Availability Notes */}
-      <div className="estimate-field-group">
-        <label className="estimate-field-label">
-          Discount for ZIVIPLUS (%)
-          <input
-            type="number"
-            className="admin-input estimate-discount-input"
-            min="0"
-            max="100"
-            step="0.01"
-            value={partnerDiscountPercent}
-            placeholder="0"
-            onChange={(event) => setPartnerDiscountPercent(event.target.value)}
-            required
-          />
-        </label>
-        <div className="estimate-calc-summary">
-          Pharmacy price: ₹{subtotal.toFixed(2)} · ZIVIPLUS discount: ₹{discountAmount.toFixed(2)} · Amount payable to pharmacy: <strong>₹{pharmacySettlement.toFixed(2)}</strong>
+      <div className="estimate-bottom">
+        <div className="estimate-fields">
+          <label className="estimate-field-label">
+            ZIVIPLUS discount (%)
+            <input
+              type="number"
+              className="admin-input estimate-discount-input"
+              min="0"
+              max="100"
+              step="0.01"
+              value={partnerDiscountPercent}
+              placeholder="0"
+              onChange={(event) => setPartnerDiscountPercent(event.target.value)}
+              required
+            />
+          </label>
+          <label className="estimate-field-label estimate-notes-field">
+            <span>Stock and dispensing notes <small>(optional)</small></span>
+            <textarea
+              rows={3}
+              className="admin-input estimate-notes-textarea"
+              placeholder="Add stock availability or handling instructions"
+              value={stockNotes}
+              onChange={(e) => setStockNotes(e.target.value)}
+            />
+          </label>
         </div>
-      </div>
-
-      <div className="estimate-field-group">
-        <label className="estimate-field-label">
-          Stock Availability &amp; Dispensing Notes (Optional)
-        </label>
-        <textarea
-          rows={2}
-          className="admin-input estimate-notes-textarea"
-          placeholder="e.g. All medicines in stock. Fresh batch expiry Dec 2027. Cold chain packaging included."
-          value={stockNotes}
-          onChange={(e) => setStockNotes(e.target.value)}
-        />
-      </div>
-
-      {/* Workflow Security Notice */}
-      <div className="estimate-security-notice">
-        <strong>IMPORTANT:</strong> This quotation is submitted to <strong>ZIVIPLUS Admin</strong>. The pharmacy discount is for ZIVIPLUS and is not a customer discount. Admin adds a customer-facing amount and delivery charge before sending the final quotation to the customer.
+        <div className="estimate-pricing-summary">
+          <h3>Quotation summary</h3>
+          <dl className="estimate-calc-summary">
+            <div><dt>Medicine subtotal</dt><dd>₹{subtotal.toFixed(2)}</dd></div>
+            <div><dt>ZIVIPLUS discount</dt><dd>₹{discountAmount.toFixed(2)}</dd></div>
+            <div className="estimate-payable"><dt>Payable to pharmacy</dt><dd>₹{pharmacySettlement.toFixed(2)}</dd></div>
+          </dl>
+          <p>Admin reviews the quote and sets the customer price and delivery charge.</p>
+          <button type="submit" className="primary estimate-submit-action" disabled={isSubmitting || subtotal <= 0}>
+            {isSubmitting ? 'Sending to Admin…' : 'Send quotation to Admin'}
+          </button>
+        </div>
       </div>
 
       {/* Inline Feedback Alerts */}
       {localError && (
-        <div className="estimate-inline-alert is-error">
+        <div className="estimate-inline-alert is-error" role="alert">
           <InlineIcon name="alert" size={15} /> {localError}
         </div>
       )}
       {localSuccess && (
-        <div className="estimate-inline-alert is-success">
+        <div className="estimate-inline-alert is-success" role="status">
           <InlineIcon name="check" size={15} /> {localSuccess}
         </div>
       )}
 
-      {/* Subtotal & Submit Action */}
-      <div className="estimate-footer-bar">
-        <div>
-          <span className="estimate-subtotal-label">Quotation Subtotal</span>
-          <strong className="estimate-subtotal-value">₹{subtotal.toFixed(2)}</strong>
-        </div>
-
-        <button
-          type="submit"
-          className="primary estimate-submit-action"
-          disabled={isSubmitting || subtotal <= 0}
-        >
-          {isSubmitting ? 'Submitting to Admin…' : 'Send Quotation to Admin'}
-        </button>
-      </div>
     </form>
   );
 }
@@ -3846,10 +3870,13 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
     if (prescriptionPreview) URL.revokeObjectURL(prescriptionPreview.url);
   }, [prescriptionPreview]);
 
-  return <section className="panel detail">
-    <button type="button" className="detail-back-button" onClick={back}>
-      <span aria-hidden="true">←</span> All orders
-    </button>
+  const isPharmacy = application === 'PHARMACY';
+  const canQuote = isPharmacy && order.prescriptionVerificationStatus !== 'REJECTED'
+    && ['ASSIGNED', 'REVIEWING', 'NEEDS_DETAILS', 'PHARMACY_ASSIGNED', 'AWAITING_PHARMACY_QUOTATION', 'NEW'].includes(order.status);
+  const backButton = <button type="button" className="detail-back-button" onClick={back}>
+    <span aria-hidden="true">←</span> All orders
+  </button>;
+  const orderMetadata = <>
     <div className="detail-grid">
       <div>
         <span className="muted">STATUS</span>
@@ -3905,7 +3932,9 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
         {order.specialInstructions && order.specialInstructions !== order.customerNotes && <p className="customer-preference-note"><strong>Special Instructions:</strong> {order.specialInstructions}</p>}
       </div>
     )}
+  </>;
 
+  const prescriptionDetails = <>
     {order.files?.length ? <div className="detail-section">
       <div className="prescription-section-header">
         <h3 style={{ margin: 0 }}>Original Prescription Files</h3>
@@ -3981,20 +4010,18 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
       </div>
     ) : null}
 
-    {application === 'PHARMACY' && order.prescriptionVerificationStatus !== 'REJECTED' && ['ASSIGNED', 'REVIEWING', 'NEEDS_DETAILS', 'PHARMACY_ASSIGNED', 'AWAITING_PHARMACY_QUOTATION', 'NEW'].includes(order.status) && (
-      <PharmacyEstimateForm orderId={order.id} requestedItems={order.items || []} hasPrescription={Boolean(order.files?.length)} mutate={mutate} onError={onError} />
-    )}
+  </>;
 
-    {order.estimates?.[0] && <div className="estimate-summary">
+  const currentEstimate = order.estimates?.[0] && <div className="estimate-summary">
       <h3>Current estimate · v{order.estimates[0].version}</h3>
       {order.estimates[0].items.map((item, index) => <div className="list-row" key={index}>
         <span>{item.description} × {item.quantity}</span>
         <strong>₹{item.unitPrice}</strong>
       </div>)}
       <div className="estimate-category-total"><span>Total</span><strong>₹{order.estimates[0].total}</strong></div>
-    </div>}
+    </div>;
 
-    {application === 'ADMIN' ? <div className="action-grid">
+  const orderActions = application === 'ADMIN' ? <div className="action-grid">
       <label>Assign pharmacy<select id="pharmacy-choice"><option value="">Choose pharmacy</option>{pharmacies.filter((item) => item.active !== false).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button onClick={() => { const pharmacyId = (document.getElementById('pharmacy-choice') as HTMLSelectElement).value; if (pharmacyId) void mutate(`/orders/${order.id}/assign-pharmacy`, { pharmacyId }, 'Pharmacy assigned'); }}>Assign</button></label>
     </div> : <div className="pharmacy-actions">
       <h3>Pharmacy workflow</h3>
@@ -4090,8 +4117,30 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
           </div>
         );
       })()}
-    </div>}
+    </div>;
 
+  return <section className={isPharmacy ? 'pharmacy-order-detail' : 'panel detail'}>
+    {isPharmacy ? (
+      <>
+        <header className="pharmacy-order-heading">
+          {backButton}
+          <h1>Order {order.publicId}</h1>
+        </header>
+        {orderMetadata}
+        <div className={`pharmacy-order-layout${canQuote || currentEstimate ? ' has-quotation' : ''}`}>
+          <div className="pharmacy-order-context">
+            {prescriptionDetails}
+            {orderActions}
+          </div>
+          {(canQuote || currentEstimate) && (
+            <div className="pharmacy-order-quotation">
+              {canQuote && <PharmacyEstimateForm orderId={order.id} requestedItems={order.items || []} hasPrescription={Boolean(order.files?.length)} mutate={mutate} onError={onError} />}
+              {currentEstimate}
+            </div>
+          )}
+        </div>
+      </>
+    ) : <>{backButton}{orderMetadata}{prescriptionDetails}{currentEstimate}{orderActions}</>}
     {verificationModalOpen && (
       <div className="prescription-viewer-backdrop" onClick={() => setVerificationModalOpen(false)}>
         <section className="prescription-viewer pharmacy-action-modal" role="dialog" aria-modal="true" aria-label="Mark Verification Required" onClick={(e) => e.stopPropagation()}>
