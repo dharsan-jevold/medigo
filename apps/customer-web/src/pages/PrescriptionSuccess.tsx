@@ -1,3 +1,4 @@
+import { routeStatus, isSearching } from '../../../shared-assets/PrescriptionRoute';
 import React, { useState } from 'react';
 import type { Order, NavItem } from '../types';
 import {
@@ -89,7 +90,7 @@ export const PrescriptionSuccess: React.FC<PrescriptionSuccessProps> = ({
             Prescription Submitted Successfully
           </h1>
           <p className="page-subheading" style={{ margin: 0, fontSize: 13, color: 'var(--color-text-secondary)' }}>
-            Your doctor prescription has been received centrally by ZIVIPLUS Admin for compliance verification.
+            Your request has been sent for pharmacy review.
           </p>
         </div>
       </div>
@@ -151,7 +152,7 @@ export const PrescriptionSuccess: React.FC<PrescriptionSuccessProps> = ({
               Your Prescription Has Been Submitted!
             </h2>
             <p style={{ margin: 0, fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.5, maxWidth: 640 }}>
-              Your doctor's prescription has been securely transmitted directly to ZIVIPLUS Admin. Our healthcare compliance team will verify it and assign an authorized partner pharmacy to prepare your quotation.
+              A pharmacy serving your address will review your prescription and check stock. You can review the quotation before payment.
             </p>
           </div>
         </div>
@@ -217,7 +218,7 @@ export const PrescriptionSuccess: React.FC<PrescriptionSuccessProps> = ({
               }}
             >
               <Clock size={11} />
-              <span>Pending Admin Review</span>
+              <span>{(order && routeStatus(order)) || 'Request received'}</span>
             </span>
           </div>
         </div>
@@ -280,7 +281,7 @@ export const PrescriptionSuccess: React.FC<PrescriptionSuccessProps> = ({
                   <span>Pharmacy Routing</span>
                 </div>
                 <div style={{ fontSize: 12.5, color: 'var(--color-text-primary)', fontWeight: 500 }}>
-                  {order?.preferredPharmacy ? `Preferred: ${order.preferredPharmacy}` : 'Centrally matched to nearest verified pharmacy'}
+                  {order?.preferredPharmacy ? `${order.pharmacyRouting === 'ONLY' ? 'Only' : 'First choice'}: ${order.preferredPharmacy}` : 'Any available pharmacy'}
                 </div>
               </div>
             </div>
@@ -386,8 +387,8 @@ export const PrescriptionSuccess: React.FC<PrescriptionSuccessProps> = ({
                   <Check size={16} strokeWidth={2.4} />
                 </div>
                 <div>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-primary)' }}>1. Received by ZIVIPLUS Admin</div>
-                  <div style={{ fontSize: 11.5, color: 'var(--color-text-muted)' }}>Securely logged in clinical compliance queue</div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-primary)' }}>1. Request received</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--color-text-muted)' }}>{order?.acceptsAlternatives ? 'Alternatives allowed for review' : 'Exact medicines only'}</div>
                 </div>
               </div>
 
@@ -396,8 +397,8 @@ export const PrescriptionSuccess: React.FC<PrescriptionSuccessProps> = ({
                   <Clock size={15} />
                 </div>
                 <div>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-primary)' }}>2. Pharmacist Review &amp; Verification</div>
-                  <div style={{ fontSize: 11.5, color: '#D97706', fontWeight: 600 }}>In progress · Doctor stamp &amp; validity check</div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-primary)' }}>{order && isSearching(order) ? '2. Pharmacy search' : '2. Pharmacy review'}</div>
+                  <div style={{ fontSize: 11.5, color: '#D97706', fontWeight: 600 }}>{order && isSearching(order) ? 'Waiting for an eligible pharmacy to accept' : order?.pharmacyRouting === 'ONLY' ? 'Only your selected pharmacy can fill this request' : 'If stock is unavailable, other pharmacies can accept'}</div>
                 </div>
               </div>
 
@@ -407,7 +408,7 @@ export const PrescriptionSuccess: React.FC<PrescriptionSuccessProps> = ({
                 </div>
                 <div>
                   <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)' }}>3. Itemized Quotation Prepared</div>
-                  <div style={{ fontSize: 11.5, color: 'var(--color-text-muted)' }}>Assigned to local partner shop with transparent pricing</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--color-text-muted)' }}>Review the items and total before payment</div>
                 </div>
               </div>
 
@@ -416,8 +417,8 @@ export const PrescriptionSuccess: React.FC<PrescriptionSuccessProps> = ({
                   4
                 </div>
                 <div>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)' }}>4. Doorstep Express Delivery</div>
-                  <div style={{ fontSize: 11.5, color: 'var(--color-text-muted)' }}>Live temperature-controlled rider tracking</div>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)' }}>4. Delivery</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--color-text-muted)' }}>Follow delivery after pickup</div>
                 </div>
               </div>
             </div>

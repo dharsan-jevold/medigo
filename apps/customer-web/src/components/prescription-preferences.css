@@ -1,0 +1,29 @@
+.rx-preferences {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+  color: var(--color-text-primary);
+  font-size: 14px;
+  font-weight: 650;
+}
+.rx-preferences select, .rx-choice-pair label {
+  min-height: 46px;
+  padding: 10px 12px;
+  background: var(--color-card);
+  color: inherit;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.rx-preferences select { display: block; width: 100%; margin-top: 8px; text-overflow: ellipsis; }
+.rx-preferences fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.rx-preferences legend { padding: 0; margin: 0 0 8px; }
+.rx-choice-pair { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(142px,100%),1fr)); gap: 8px; }
+.rx-choice-pair label { display: flex; align-items: center; gap: 8px; line-height: 1.35; }
+.rx-choice-pair input[type=radio] { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--color-primary); }
+.rx-choice-pair label:has(:checked) { border-color: var(--color-primary); background: var(--color-primary-light); }
+.rx-choice-pair label:focus-within { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.rx-preferences small { margin-top: -9px; font-size: 13px; font-weight: 400; line-height: 1.45; color: var(--color-text-secondary); }

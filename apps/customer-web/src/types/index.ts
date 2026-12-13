@@ -123,6 +123,8 @@ export type Order = {
   prescriptionExpiryDate?: string | null;
   issueDateUnconfirmed?: boolean;
   prescriptionVerificationStatus?: string | null;
+  pharmacyRouting?: string | null;
+  acceptsAlternatives?: boolean;
   preferredPharmacy?: string | null;
   specialInstructions?: string | null;
   retailPrice?: string | number | null;

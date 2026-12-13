@@ -93,13 +93,13 @@ function AdminOverview({
       <div className="admin-operation-grid">
         <button type="button" className="admin-operation-card" onClick={() => navigate('Prescription Requests')}>
           <span className="admin-operation-count">{workflowCounts?.prescriptionRequests.toLocaleString() ?? '—'}</span>
-          <span className="admin-operation-copy"><strong>Prescription requests to review</strong><small>Review new requests and assign a pharmacy.</small></span>
-          <span className="admin-operation-action">Review requests<b aria-hidden="true">&rarr;</b></span>
+          <span className="admin-operation-copy"><strong>Manual assignments</strong><small>Monitor pharmacy searches and manage older requests.</small></span>
+          <span className="admin-operation-action">View requests<b aria-hidden="true">&rarr;</b></span>
         </button>
         <button type="button" className="admin-operation-card" onClick={() => navigate('Pharmacy Quotations')}>
           <span className="admin-operation-count">{workflowCounts?.pharmacyQuotations.toLocaleString() ?? '—'}</span>
-          <span className="admin-operation-copy"><strong>Quotations to approve</strong><small>Review pharmacy pricing and approve the quote.</small></span>
-          <span className="admin-operation-action">Review quotations<b aria-hidden="true">&rarr;</b></span>
+          <span className="admin-operation-copy"><strong>Awaiting customer</strong><small>Track quotes sent to customers.</small></span>
+          <span className="admin-operation-action">View quotations<b aria-hidden="true">&rarr;</b></span>
         </button>
       </div>
     </section>

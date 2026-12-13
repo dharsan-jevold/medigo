@@ -1,3 +1,4 @@
+import { routeStatus } from '../../../shared-assets/PrescriptionRoute';
 import React from 'react';
 import cartoonDeliveryGuyImg from '../assets/cartoon-delivery-guy-transparent.png';
 import mascotImg from '../assets/landing-mascot.webp';
@@ -77,7 +78,6 @@ export interface DashboardProps {
   onReviewEstimate: (order: Order) => void;
   onProceedToPayment?: (order: Order) => void;
   onTrackOrder: (order: Order) => void;
-  onSetPreferredPharmacy?: (pharmacyName: string) => void;
   onCancelOrder?: (orderId: string, reason?: string) => void;
 }
 
@@ -92,7 +92,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onReviewEstimate,
   onProceedToPayment,
   onTrackOrder,
-  onSetPreferredPharmacy,
   onCancelOrder,
 }) => {
   const DISMISSED_ALERTS_KEY = 'medigo_dismissed_dashboard_alerts';
@@ -214,22 +213,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
     dismissedAlertOrderIds.includes(o.id) || (Boolean(o.publicId) && dismissedAlertOrderIds.includes(o.publicId));
 
   const safePharmacies = Array.isArray(pharmacies) && pharmacies.length > 0 ? pharmacies : [];
-  const safePharmacy =
-    selectedPharmacy ||
-    safePharmacies[0] || {
-      id: 'seed-apollo',
-      name: 'Apollo Pharmacy',
-      area: 'Adyar',
-      operatingHours: '8:00 AM – 11:00 PM',
-      coverage: 'Express 30-min Delivery Available',
-      licenseRef: 'State Licensed',
-    };
-
   const safeOrders = Array.isArray(orders) ? orders : [];
   // Only show SAMPLE_ORDERS in unauthenticated guest preview; authenticated users always see their real DB orders
   const activeOrders = isAuthenticated ? safeOrders : (safeOrders.length > 0 ? safeOrders : SAMPLE_ORDERS);
   const isNewUser = activeOrders.length === 0;
-  const preferredPharmacyId = selectedPharmacy?.id || safePharmacies[0]?.id;
+  const preferredPharmacyId = selectedPharmacy?.id;
   const displayedPharmacies = safePharmacies.slice(0, 4);
 
   const pendingEstimate = isAuthenticated
@@ -558,8 +546,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     type="button"
                     className={`dashboard-partner-shop-card themed-card${isPreferred ? ' is-preferred' : ''}`}
                     onClick={() => {
-                      if (onSetPreferredPharmacy) onSetPreferredPharmacy(pharm.name);
-                      onNavigate('pharmacies');
+                      onNavigate('pharmacy-detail', pharm.id);
                     }}
                   >
                     <div className="dashboard-partner-card-inner">
@@ -722,7 +709,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                           <span className="dashboard-recent-order-date">{formattedDate}</span>
                         </div>
                         <div className="dashboard-recent-order-bottom">
-                          <span className="dashboard-recent-order-status">{displayStatus}</span>
+                          <span className="dashboard-recent-order-status">{routeStatus(ord) || displayStatus}</span>
                           {awaitingQuoteReview ? (
                             <button
                               type="button"

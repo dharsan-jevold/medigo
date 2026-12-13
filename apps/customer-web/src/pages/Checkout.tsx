@@ -145,7 +145,7 @@ export const Checkout: React.FC<CheckoutProps> = ({
     !isRejected &&
     !isVerificationRequired;
 
-  // CASE 0A: Final quotation sent by Admin, awaiting Customer acceptance before payment
+  // CASE 0A: Final quotation sent by the pharmacy, awaiting Customer acceptance before payment
   if (awaitingCustomerAcceptance && activeEstimateOrder) {
     return (
       <div style={{ width: '100%', margin: 0 }}>
@@ -239,7 +239,7 @@ export const Checkout: React.FC<CheckoutProps> = ({
         <div className="page-header-row">
           <div>
             <h1 className="page-heading">Checkout &amp; Payment</h1>
-            <p className="page-subheading">Payment is unlocked only after reviewing and accepting Admin&apos;s final quotation.</p>
+            <p className="page-subheading">Payment is unlocked only after reviewing and accepting the pharmacy’s quotation.</p>
           </div>
         </div>
 
@@ -252,8 +252,8 @@ export const Checkout: React.FC<CheckoutProps> = ({
           </h2>
           <p style={{ margin: '0 auto 22px', fontSize: 14, color: 'var(--color-text-secondary)', lineHeight: 1.6 }}>
             {medicineCart.length > 0
-              ? 'You do not pay upfront for medicines. Open your Cart and submit your request. ZIVIPLUS Admin will assign a partner pharmacy, prepare your final quotation, and notify you to accept before payment.'
-              : 'Payment is only available after ZIVIPLUS Admin sends your final quotation and you accept it.'}
+              ? 'You do not pay upfront for medicines. Open your Cart and submit your request. A pharmacy will check stock, then you can review the final quotation before payment.'
+              : 'Payment is only available after the pharmacy sends your final quotation and you accept it.'}
           </p>
 
           <div style={{ display: 'flex', justifyContent: 'center', gap: 14, flexWrap: 'wrap' }}>
@@ -505,7 +505,7 @@ export const Checkout: React.FC<CheckoutProps> = ({
               </div>
               {platformMargin > 0 && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, marginBottom: 8 }}>
-                  <span>Platform Fee &amp; Healthcare Handling:</span>
+                  <span>Platform fee</span>
                   <span style={{ fontWeight: 600 }}>₹{platformMargin.toFixed(2)}</span>
                 </div>
               )}

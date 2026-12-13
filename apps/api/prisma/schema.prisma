@@ -457,6 +457,8 @@ model Order {
   paymentRef                     String?
   customerNotes                  String?
   preferredPharmacy              String?
+  pharmacyRouting                String?
+  acceptsAlternatives            Boolean               @default(false)
   specialInstructions            String?
   retailPrice                    Decimal?              @db.Decimal(12, 2)
   partnerDiscountPercent         Decimal?              @db.Decimal(5, 2)

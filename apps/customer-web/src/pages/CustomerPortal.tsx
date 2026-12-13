@@ -1,3 +1,4 @@
+import { PrescriptionPreferences } from '../components/PrescriptionPreferences';
 import { confirmAction } from "../../../shared-assets/confirm-action";
 import { requestErrorMessage, requestFetch } from "../../../shared-assets/request-state";
 import React, { useEffect, useLayoutEffect, useState, useMemo, useCallback, useRef, type FormEvent } from 'react';
@@ -919,7 +920,7 @@ export default function CustomerPortal() {
   // Core Data: Authenticated accounts start empty (until loaded), guest/demo accounts start with sample data
   const [orders, setOrders] = useState<Order[]>(() => (localStorage.getItem(tokenKey) ? [] : SAMPLE_ORDERS));
   const [medicines, setMedicines] = useState<Medicine[]>(SAMPLE_MEDICINES);
-  const [pharmacies, setPharmacies] = useState<Pharmacy[]>(SAMPLE_PHARMACIES);
+  const [pharmacies, setPharmacies] = useState<Pharmacy[]>(token ? [] : SAMPLE_PHARMACIES);
   const [selectedPharmacyId, setSelectedPharmacyId] = useState<string>('seed-apollo');
   const [savedAddresses, setSavedAddresses] = useState<Address[]>([]);
   const [selectedAddress, setSelectedAddress] = useState<Address | null>(null);
@@ -939,11 +940,36 @@ export default function CustomerPortal() {
   const [prescriptionNotes, setPrescriptionNotes] = useState('');
   const [prescriptionIssueDate, setPrescriptionIssueDate] = useState<string>('');
   const [isIssueDateUnconfirmed, setIsIssueDateUnconfirmed] = useState<boolean>(false);
-  const [preferredPharmacy, setPreferredPharmacy] = useState<string>('');
+  const [preferredPharmacy, setPreferredPharmacy] = useState('');
+  const [strictPharmacy, setStrictPharmacy] = useState(false);
+  const [acceptsAlternatives, setAcceptsAlternatives] = useState(false);
+  const [eligibleShops, setEligibleShops] = useState<Pharmacy[]>([]);
+  const deliveryPin = selectedAddress?.postalCode;
+  useEffect(() => {
+    let cancelled = false;
+    setEligibleShops([]);
+    if (token && deliveryPin) {
+      request<Pharmacy[]>(`/pharmacies?postalCode=${encodeURIComponent(deliveryPin)}`, token)
+        .then(shops => { if (!cancelled) setEligibleShops(shops); })
+        .catch(() => { if (!cancelled) setGlobalError('Could not load pharmacies for your PIN code.'); });
+    }
+    return () => { cancelled = true; };
+  }, [deliveryPin, token]);
+
+  const routingFields = (
+    <PrescriptionPreferences
+      shops={eligibleShops}
+      selectedId={preferredPharmacy}
+      strict={strictPharmacy}
+      alternatives={acceptsAlternatives}
+      onSelect={id => { setPreferredPharmacy(id); setStrictPharmacy(false); }}
+      onStrict={setStrictPharmacy}
+      onAlternatives={setAcceptsAlternatives}
+    />
+  );
 
   // Active Flow Objects (Full-Page Workflow State)
   const [activeEstimateOrder, setActiveEstimateOrder] = useState<Order | null>(null);
-  const [approvedAlternatives, setApprovedAlternatives] = useState<Record<string, boolean>>({ 'est-item-3': true });
   const [activeCheckoutOrder, setActiveCheckoutOrder] = useState<Order | null>(null);
   const [activeTrackingOrder, setActiveTrackingOrder] = useState<Order | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<'COD' | 'ONLINE'>('COD');
@@ -989,7 +1015,7 @@ export default function CustomerPortal() {
     }, 320);
   }, [setActiveNav]);
 
-  // Sync valid order for checkout (only after customer accepted Admin's final quotation and before payment succeeds)
+  // Sync valid order for checkout (only after customer accepted the quotation and before payment succeeds)
   useEffect(() => {
     if (activeNav === 'checkout') {
       if (activeCheckoutOrder && needsCustomerPayment(activeCheckoutOrder)) return;
@@ -1006,7 +1032,7 @@ export default function CustomerPortal() {
     }
   }, [activeNav, activeCheckoutOrder, activeEstimateOrder, orders]);
 
-  // Sync valid order for estimate review (only when Admin final quotation exists)
+  // Sync valid order for estimate review (only when the final quotation exists)
   useEffect(() => {
     if (activeNav === 'estimate-review') {
       if (routeState.param) {
@@ -1340,7 +1366,7 @@ export default function CustomerPortal() {
         setMedicines(medRes);
       }
 
-      if (token && pharmRes.length > 0) {
+      if (token) {
         setPharmacies(pharmRes);
         setSelectedPharmacyId((current) => pharmRes.some((pharmacy) => pharmacy.id === current) ? current : pharmRes[0]?.id || '');
       } else if (pharmRes.length > 0) {
@@ -1829,7 +1855,6 @@ export default function CustomerPortal() {
     setPrescriptionError('');
     setPrescriptionIssueDate('');
     setIsIssueDateUnconfirmed(false);
-    setPreferredPharmacy('');
   }
 
   // Request Submission
@@ -1843,6 +1868,10 @@ export default function CustomerPortal() {
     if (prescriptionFile && !prescriptionIssueDate.trim()) {
       setPrescriptionIssueDate(new Date().toISOString().slice(0, 10));
       setIsIssueDateUnconfirmed(true);
+    }
+    if (token && preferredPharmacy && !eligibleShops.some(shop => shop.id === preferredPharmacy)) {
+      setGlobalError('Choose a pharmacy serving your delivery address.');
+      return;
     }
     if (!selectedAddress) {
       setGlobalError('Please specify a delivery address.');
@@ -1973,7 +2002,9 @@ export default function CustomerPortal() {
       body.set('area', selectedAddress.area);
       body.set('city', selectedAddress.city);
       if (selectedAddress.postalCode) body.set('postalCode', selectedAddress.postalCode);
-      if (preferredPharmacy.trim()) body.set('preferredPharmacy', preferredPharmacy.trim());
+      if (preferredPharmacy) body.set('pharmacyId', preferredPharmacy);
+      body.set('pharmacyRouting', preferredPharmacy ? (strictPharmacy ? 'ONLY' : 'PREFERRED') : 'ANY');
+      body.set('acceptsAlternatives', String(acceptsAlternatives));
       if (prescriptionNotes.trim()) {
         body.set('notes', prescriptionNotes.trim());
         body.set('specialInstructions', prescriptionNotes.trim());
@@ -1999,7 +2030,7 @@ export default function CustomerPortal() {
           status: 'PRESCRIPTION_SUBMITTED',
           createdAt: new Date().toISOString(),
           customerNotes: prescriptionNotes,
-          preferredPharmacy: preferredPharmacy || undefined,
+          preferredPharmacy: eligibleShops.find(shop => shop.id === preferredPharmacy)?.name,
           pharmacyAssignments: [],
           address: selectedAddress,
           items: itemsPayload.map((it, idx) => ({ id: `it-${idx}`, description: it.description, quantity: it.quantity })),
@@ -2014,10 +2045,13 @@ export default function CustomerPortal() {
       setOrders((prev) => [createdOrder, ...prev.filter((o) => o.id !== createdOrder.id)]);
       setMedicineCart([]);
       removePrescription();
+      setPreferredPharmacy('');
+      setStrictPharmacy(false);
+      setAcceptsAlternatives(false);
       setPrescriptionNotes('');
       setSubmittedOrder(createdOrder);
       setActiveNav('prescription-success', createdOrder.publicId);
-      setGlobalNotice(`Prescription Request ${createdOrder.publicId} submitted directly to Admin for review & pharmacy assignment!`);
+      setGlobalNotice(`Prescription Request ${createdOrder.publicId} sent for pharmacy review.`);
       if (token) {
         void refreshLiveState();
       }
@@ -2037,7 +2071,7 @@ export default function CustomerPortal() {
   async function decideEstimate(orderId: string, estimateId: string, decision: 'APPROVED' | 'CANCELLED') {
     const existingOrder = orders.find((o) => o.id === orderId) || activeEstimateOrder;
     if (existingOrder && !hasAdminFinalQuotation(existingOrder)) {
-      setGlobalError('Only an admin-approved final quotation can be accepted or rejected.');
+      setGlobalError('Only a final quotation can be accepted or rejected.');
       return;
     }
     if (decision === 'CANCELLED' && !(await confirmAction('Are you sure you want to decline this quotation?'))) return;
@@ -2134,7 +2168,7 @@ export default function CustomerPortal() {
       return;
     }
     setActiveNav('request-detail', ord.publicId);
-    setGlobalError('Payment is locked until ZIVIPLUS Admin sends the final quotation and you accept it.');
+    setGlobalError('Payment is locked until the pharmacy sends the final quotation and you accept it.');
   }, [setActiveNav]);
 
   // Checkout and Order Confirmation
@@ -2169,7 +2203,7 @@ export default function CustomerPortal() {
 
     if (!needsCustomerPayment(candidate)) {
       checkoutInFlight.current = false;
-      setGlobalError('Accept the admin-approved final quotation before proceeding to payment.');
+      setGlobalError('Accept the pharmacy quotation before proceeding to payment.');
       return;
     }
 
@@ -3911,8 +3945,8 @@ export default function CustomerPortal() {
               name={name}
               orders={orders}
               isAuthenticated={Boolean(token)}
-              pharmacies={pharmacies}
-              selectedPharmacy={selectedPharmacy}
+              pharmacies={token && deliveryPin ? eligibleShops : pharmacies}
+              selectedPharmacy={pharmacies.find(shop => shop.id === preferredPharmacy)}
               selectedAddress={selectedAddress}
               onNavigate={setActiveNav}
               onOpenAddressManager={() => setAddressManagerModal(true)}
@@ -3934,7 +3968,6 @@ export default function CustomerPortal() {
                 setActiveTrackingOrder(ord);
                 setActiveNav('order-tracking', ord.publicId);
               }}
-              onSetPreferredPharmacy={setPreferredPharmacy}
               onCancelOrder={handleCancelRequest}
             />
           )}
@@ -3942,14 +3975,20 @@ export default function CustomerPortal() {
           {/* VIEW 2: SELECT PHARMACY & PHARMACY DETAILS */}
           {(activeNav === 'pharmacies' || activeNav === 'pharmacy-detail') && (
             <Pharmacies
-              pharmacies={pharmacies}
-              selectedPharmacyId={selectedPharmacyId}
+              pharmacies={token && deliveryPin ? eligibleShops : pharmacies}
+              selectedPharmacyId={preferredPharmacy}
               selectedAddress={selectedAddress}
               activeNav={activeNav}
               selectedDetailId={routeState.param}
+              onChooseAny={() => {
+                setPreferredPharmacy('');
+                setStrictPharmacy(false);
+                setActiveNav('upload-rx');
+              }}
               onSelectPharmacy={(pharm) => {
                 setSelectedPharmacyId(pharm.id);
-                setPreferredPharmacy(pharm.name);
+                setPreferredPharmacy(pharm.id);
+                setStrictPharmacy(false);
                 setGlobalNotice(`Selected "${pharm.name}" (${pharm.area}) as your preferred partner pharmacy.`);
               }}
               onNavigate={setActiveNav}
@@ -3974,11 +4013,11 @@ export default function CustomerPortal() {
               onFileSelect={handleFileSelect}
               onRemoveFile={removePrescription}
               onChangeNotes={setPrescriptionNotes}
-              onChangePreferredPharmacy={setPreferredPharmacy}
+              routingFields={routingFields}
               onChangeIssueDate={setPrescriptionIssueDate}
               onChangeUnconfirmed={setIsIssueDateUnconfirmed}
               onNavigate={setActiveNav}
-              onBack={() => handleBack(selectedPharmacyId ? "pharmacies" : "dashboard")}
+              onBack={() => handleBack(preferredPharmacy ? "pharmacies" : "dashboard")}
               onOpenAddressManager={() => setAddressManagerModal(true)}
               onGpsLocate={() => void detectCurrentLocation(true)}
               gpsLocating={locationDetecting}
@@ -3991,8 +4030,8 @@ export default function CustomerPortal() {
           {activeNav === 'prescription-success' && (
             <PrescriptionSuccess
               order={
-                submittedOrder ||
                 (routeState.param ? orders.find((o) => o.publicId === routeState.param || o.id === routeState.param) : null) ||
+                submittedOrder ||
                 orders[0] ||
                 null
               }
@@ -4009,8 +4048,8 @@ export default function CustomerPortal() {
           {/* VIEW: CART */}
           {(activeNav === 'cart' || activeNav === 'request-review') && (
             <Cart
+              routingFields={routingFields}
               medicineCart={medicineCart}
-              selectedPharmacy={selectedPharmacy}
               selectedAddress={selectedAddress}
               prescriptionFile={prescriptionFile}
               prescriptionNotes={prescriptionNotes}
@@ -4059,7 +4098,6 @@ export default function CustomerPortal() {
               prescriptionFile={prescriptionFile}
               activeEstimateOrder={activeEstimateOrder}
               selectedRequestId={routeState.param}
-              approvedAlternatives={approvedAlternatives}
               paymentMethod={paymentMethod}
               checkoutNotes={checkoutNotes}
               busy={busy}
@@ -4079,9 +4117,6 @@ export default function CustomerPortal() {
                 }
               }}
               onDecideEstimate={decideEstimate}
-              onToggleAlternative={(itemId) =>
-                setApprovedAlternatives((prev) => ({ ...prev, [itemId]: !prev[itemId] }))
-              }
               onSetPaymentMethod={setPaymentMethod}
               onSetCheckoutNotes={setCheckoutNotes}
               onConfirmCheckout={handleConfirmCheckout}

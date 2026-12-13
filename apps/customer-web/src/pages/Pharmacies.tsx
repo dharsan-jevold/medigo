@@ -20,6 +20,7 @@ export interface PharmaciesProps {
   selectedAddress: Address | null;
   activeNav?: NavItem;
   selectedDetailId?: string;
+  onChooseAny: () => void;
   onSelectPharmacy: (pharmacy: Pharmacy) => void;
   onNavigate: (nav: NavItem, param?: string) => void;
   onOpenAddressManager: () => void;
@@ -32,17 +33,18 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
   selectedAddress,
   activeNav,
   selectedDetailId,
+  onChooseAny,
   onSelectPharmacy,
   onNavigate,
   onOpenAddressManager,
   onBack,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
-  const [areaFilter, setAreaFilter] = useState(selectedAddress?.area || 'All');
+  const [areaFilter, setAreaFilter] = useState('All');
 
   useEffect(() => {
-    setAreaFilter(selectedAddress?.area || 'All');
-  }, [selectedAddress?.area]);
+    setAreaFilter('All');
+  }, [selectedAddress?.postalCode]);
 
   const uniqueAreas = useMemo(() => {
     const areas = Array.from(new Set(pharmacies.map((p) => p.area).filter(Boolean)));
@@ -61,17 +63,11 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
 
   // PHARMACY DETAILS VIEW FOR /pharmacy/:pharmacyId
   if (activeNav === 'pharmacy-detail' || (selectedDetailId && activeNav !== 'pharmacies')) {
-    const detailPharm =
-      pharmacies.find((p) => p.id === selectedDetailId || p.id === selectedPharmacyId) ||
-      pharmacies[0] || {
-        id: 'seed-apollo',
-        name: 'Apollo Pharmacy',
-        area: 'Adyar',
-        licenseRef: 'DL-TN/2024/091',
-        operatingHours: '8:00 AM – 11:00 PM',
-        phone: '+91 44 2441 0022',
-        isOpen: true,
-      };
+    const detailPharm = pharmacies.find(p => p.id === (selectedDetailId || selectedPharmacyId));
+    if (!detailPharm) return <div className="empty-state-card">
+      <p>This pharmacy is unavailable for the current address.</p>
+      <button type="button" className="btn-outline" onClick={() => onNavigate('pharmacies')}>Browse eligible pharmacies</button>
+    </div>;
 
     const isSelected = selectedPharmacyId === detailPharm.id;
     const isExpress = selectedAddress && selectedAddress.area.toLowerCase() === detailPharm.area.toLowerCase();
@@ -141,7 +137,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
                 style={{ width: 'auto', padding: '10px 22px', fontSize: 13.5 }}
                 onClick={() => onSelectPharmacy(detailPharm)}
               >
-                {isSelected ? <><Check size={16} /> Confirmed as Selected</> : 'Select as Fulfillment Pharmacy'}
+                {isSelected ? <><Check size={16} /> Selected pharmacy</> : 'Choose this pharmacy'}
               </button>
             </div>
           </div>
@@ -156,17 +152,17 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
               </div>
               <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-text-primary)', display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Clock size={16} color="var(--color-primary)" />
-                <span>{detailPharm.operatingHours || '8:00 AM – 11:00 PM'}</span>
+                <span>{detailPharm.operatingHours || 'Hours not listed'}</span>
               </div>
             </div>
 
             <div className="themed-surface-box" style={{ padding: '16px 20px' }}>
               <div style={{ fontSize: 11.5, textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--color-text-muted)', fontWeight: 700, marginBottom: 4 }}>
-                Delivery Speed
+                Delivery coverage
               </div>
               <div style={{ fontSize: 15, fontWeight: 700, color: isExpress ? 'var(--color-success-text)' : 'var(--color-text-primary)', display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Truck size={16} color={isExpress ? 'var(--color-success-text)' : 'var(--color-primary)'} />
-                <span>{isExpress ? 'Express 30-min Delivery' : 'Standard 45–60 min Delivery'}</span>
+                <span>{selectedAddress?.postalCode ? `Serves ${selectedAddress.postalCode}` : 'Choose a delivery address'}</span>
               </div>
             </div>
 
@@ -188,7 +184,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
             About {detailPharm.name}
           </h3>
           <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
-            {detailPharm.name} is a verified licensed dispensing partner in our network. All prescriptions submitted to ZIVIPLUS are reviewed by ZIVIPLUS Admin, who assigns fulfillment to the nearest qualified pharmacy partner.
+            {detailPharm.name} is a verified licensed dispensing partner in our network. Choose this pharmacy first or request it exclusively when uploading.
           </p>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
             <button
@@ -203,7 +199,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
               type="button"
               className="btn-primary"
               style={{ width: 'auto', padding: '10px 24px', display: 'inline-flex', alignItems: 'center', gap: 8 }}
-              onClick={() => onNavigate('upload-rx')}
+              onClick={() => { onSelectPharmacy(detailPharm); onNavigate('upload-rx'); }}
             >
               <FileUp size={16} />
               <span>Upload Prescription to ZIVIPLUS</span>
@@ -221,11 +217,14 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
         <div>
           <h1 className="page-heading">Our Partner Medical Shops</h1>
           <p className="page-subheading">
-            Verified licensed partner pharmacies in our dispensing network. Prescriptions are submitted directly to ZIVIPLUS Admin for compliance review and assigned fulfillment.
+            Verified licensed partner pharmacies in our dispensing network. Choose a preferred pharmacy or let any available partner accept your request.
           </p>
         </div>
       </div>
 
+      <button type="button" className="btn-primary" style={{ marginBottom: 16 }} onClick={onChooseAny}>
+        Use any available pharmacy
+      </button>
       {/* Location delivery context */}
       <div className="pharmacy-location-banner"
         style={{
@@ -260,7 +259,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
               Delivering to: {selectedAddress ? `${selectedAddress.label} · ${selectedAddress.line1}, ${selectedAddress.area}, ${selectedAddress.city}` : 'No Address Set'}
             </span>
             <p className="pharmacy-location-desc" style={{ margin: '2px 0 0', fontSize: 12, color: '#15803d' }}>
-              Pharmacies located in <span style={{ fontWeight: 600 }}>{selectedAddress?.area || 'your area'}</span> are eligible for Express 30-min Delivery. Other pharmacies provide Standard delivery.
+              Your delivery PIN determines which pharmacies can accept your request.
             </p>
           </div>
         </div>
@@ -356,7 +355,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
                         }}
                       >
                         <ShieldCheck size={12} />
-                        <span>Verified License {pharm.licenseRef ? `· ${pharm.licenseRef}` : 'DL-TN/2024'}</span>
+                        <span>{pharm.licenseRef ? `License · ${pharm.licenseRef}` : 'Partner pharmacy'}</span>
                       </span>
                       {pharm.distance && (
                         <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>{pharm.distance}</span>
@@ -384,7 +383,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <Clock size={13} color="var(--color-text-secondary)" />
-                    <span><span style={{ fontWeight: 600 }}>Hours:</span> {pharm.operatingHours || '8:00 AM – 11:00 PM'}</span>
+                    <span><span style={{ fontWeight: 600 }}>Hours:</span> {pharm.operatingHours || 'Hours not listed'}</span>
                   </div>
                   <div
                     style={{
@@ -396,7 +395,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
                     }}
                   >
                     <Truck size={13} color={isExpress ? 'var(--color-success-text)' : 'var(--color-text-secondary)'} />
-                    <span>{isExpress ? 'Express 30-min Delivery Area' : 'Standard 45–60 min Delivery'}</span>
+                    <span>{selectedAddress?.postalCode ? `Serves ${selectedAddress.postalCode}` : 'Choose a delivery address'}</span>
                   </div>
                 </div>
               </div>
@@ -413,7 +412,10 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
                   }}
                   onClick={() => onNavigate('pharmacy-detail', pharm.id)}
                 >
-                  View Partner Details
+                  Details
+                </button>
+                <button type="button" className="btn-primary" onClick={() => { onSelectPharmacy(pharm); onNavigate('upload-rx'); }}>
+                  Choose pharmacy
                 </button>
               </div>
             </AnimatedContent>
