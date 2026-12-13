@@ -1,0 +1,178 @@
+/* Financial overview and the attached records workspace. */
+.finance-workspace .finance-page-description {
+  margin: 6px 0 0;
+  color: var(--desk-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.finance-overview,
+.finance-records {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--desk-rule);
+  border-radius: var(--desk-card-radius);
+  background: var(--desk-paper);
+}
+
+.pharmacy-shell .finance-workspace .rx-finance-totals { gap: 0; margin: 0; }
+.pharmacy-shell .finance-workspace .finance-overview .finance-metric {
+  padding: 20px var(--desk-card-padding);
+  gap: 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none;
+}
+.pharmacy-shell .finance-workspace .finance-overview .finance-metric + .finance-metric { border-left: 1px solid var(--desk-rule); }
+.pharmacy-shell .finance-metric .pharmacy-analytics-kpi-eyebrow {
+  color: var(--desk-muted);
+  font: 500 12px/1.4 var(--desk-heading);
+}
+.pharmacy-shell .finance-metric .pharmacy-analytics-kpi-val {
+  color: var(--desk-ink);
+  font-size: clamp(22px, 2vw, 28px);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -.025em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.pharmacy-shell .finance-metric.is-settled .pharmacy-analytics-kpi-val,
+.finance-workspace .finance-paid-amount { color: var(--desk-action); }
+.pharmacy-shell .finance-metric small { margin: 0; color: var(--desk-muted); font-size: 12px; line-height: 1.4; }
+
+.pharmacy-shell .finance-workspace .finance-tabs {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: nowrap;
+  gap: 24px;
+  margin: 0;
+  padding: 0 var(--desk-card-padding);
+  border-bottom: 1px solid var(--desk-rule);
+}
+.pharmacy-shell .finance-workspace .finance-tabs .pharmacy-quick-filter-pill {
+  flex: 0 0 auto;
+  min-height: 56px;
+  gap: 8px;
+  padding: 12px 2px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--desk-muted);
+  font: 600 13px/1.3 var(--desk-heading);
+  box-shadow: none;
+}
+/* These attached tabs replace the shared filled active-pill treatment. */
+.pharmacy-shell .finance-workspace .finance-tabs .pharmacy-quick-filter-pill.active {
+  border-bottom-color: var(--desk-action);
+  background: transparent !important;
+  color: var(--desk-action) !important;
+  box-shadow: none;
+}
+.finance-tabs .pharmacy-quick-filter-pill:hover { color: var(--desk-ink); }
+.pharmacy-shell .finance-tabs .pharmacy-quick-filter-pill > span:first-child { font-size: 13px; }
+.pharmacy-shell .finance-tabs .pharmacy-quick-filter-pill > span:first-child::after { content: none; }
+.pharmacy-shell .finance-tabs .pharmacy-quick-filter-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  padding: 2px 5px;
+  border-radius: 6px;
+  background: var(--desk-wash);
+  color: var(--desk-muted);
+  font-size: 11px;
+}
+.pharmacy-shell .finance-tabs .active .pharmacy-quick-filter-count { background: var(--desk-selected); color: var(--desk-action); }
+
+.pharmacy-shell .finance-workspace .finance-records .pharmacy-filters-bar {
+  gap: 10px;
+  border: 0;
+  border-bottom: 1px solid var(--desk-rule);
+  border-radius: 0;
+  background: var(--desk-paper) !important;
+  box-shadow: none;
+}
+.finance-filter-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; color: var(--desk-ink); font-size: 12px; font-weight: 600; }
+.finance-reset-filters { min-height: 28px; padding: 0; border: 0; background: transparent; color: var(--desk-action); font: 600 12px var(--desk-heading); cursor: pointer; }
+.finance-reset-filters:hover { text-decoration: underline; }
+.pharmacy-shell .finance-workspace .pharmacy-filters-top-row { grid-template-columns: minmax(200px, 1.8fr) repeat(2, minmax(130px, 1fr)) repeat(2, minmax(140px, 1fr)); }
+.finance-workspace .financial-search-field { grid-column: auto; }
+
+.pharmacy-shell .finance-workspace .finance-records .pharmacy-table-card {
+  display: block;
+  border: 0;
+  border-radius: 0;
+  background: var(--desk-paper) !important;
+  box-shadow: none;
+}
+.pharmacy-shell .finance-workspace .finance-records-heading {
+  flex-direction: row;
+  align-items: center;
+  border: 0;
+  border-bottom: 1px solid var(--desk-rule);
+  border-radius: 0;
+  background: var(--desk-paper);
+}
+.finance-records-heading h2 { margin: 0; color: var(--desk-ink); font: 650 17px/1.3 var(--desk-heading); letter-spacing: -.02em; }
+.pharmacy-shell .finance-records-heading span { color: var(--desk-muted); font-size: 12px; line-height: 1.5; }
+.finance-records-heading > div { flex: 1; }
+.finance-desktop-table { overflow-x: auto; }
+.pharmacy-shell .finance-desktop-table .pharmacy-table-v2 { min-width: 760px; }
+.pharmacy-shell .finance-desktop-table .finance-history-table { min-width: 1040px; }
+.pharmacy-shell .finance-desktop-table .pharmacy-table-v2 th {
+  padding: 12px var(--desk-card-padding);
+  border-top: 0;
+  border-bottom: 1px solid var(--desk-rule);
+  background: var(--desk-paper);
+  color: var(--desk-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .02em;
+}
+.pharmacy-shell .finance-desktop-table .pharmacy-table-v2 td { padding: 14px var(--desk-card-padding); color: var(--desk-ink); border-color: var(--desk-rule); font-size: 13px; }
+.finance-payments-table :is(th, td):nth-child(5),
+.finance-bills-table :is(th, td):nth-child(3),
+.finance-history-table :is(th, td):is(:nth-child(2), :nth-child(3)) { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.finance-payments-table :is(th, td):first-child { width: 44px; }
+.finance-workspace input[type="checkbox"] { accent-color: var(--desk-action); }
+.finance-order-link { padding: 0; border: 0; background: transparent; color: var(--desk-action); font: 650 13px var(--desk-heading); cursor: pointer; }
+.finance-order-link:hover { text-decoration: underline; }
+.pharmacy-shell .finance-desktop-table .pharmacy-table-v2 .finance-empty-cell { padding: 0; }
+.finance-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 180px; box-sizing: border-box; padding: 28px 20px; text-align: center; color: var(--desk-muted); }
+.finance-empty strong { color: var(--desk-ink); font-size: 14px; font-weight: 600; }
+.finance-empty p { max-width: 380px; margin: 0; font-size: 12px; line-height: 1.6; }
+.finance-results-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px var(--desk-card-padding); border-top: 1px solid var(--desk-rule); color: var(--desk-muted); font-size: 11px; }
+.finance-workspace :is(button, input, select):focus-visible { outline: 2px solid var(--desk-action); outline-offset: 2px; }
+
+@container pharmacy-finance (max-width: 1000px) {
+  .pharmacy-shell .finance-workspace .pharmacy-filters-top-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .finance-workspace .financial-search-field { grid-column: 1 / -1; }
+}
+@container pharmacy-finance (max-width: 640px) {
+  .pharmacy-shell .finance-workspace .finance-overview .finance-metric { padding: 16px; }
+  .pharmacy-shell .finance-workspace .finance-overview .finance-metric:nth-child(3) { border-left: 0; }
+  .pharmacy-shell .finance-workspace .finance-overview .finance-metric:nth-child(n + 3) { border-top: 1px solid var(--desk-rule); }
+  .pharmacy-shell .finance-workspace .pharmacy-filters-top-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container pharmacy-finance (max-width: 320px) {
+  .pharmacy-shell .finance-workspace .pharmacy-filters-top-row { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 768px) {
+  .pharmacy-shell .finance-workspace .finance-overview .finance-metric:nth-child(3) { border-left: 0; }
+  .pharmacy-shell .finance-workspace .finance-overview .finance-metric:nth-child(n + 3) { border-top: 1px solid var(--desk-rule); }
+  .pharmacy-shell .finance-workspace .finance-overview .pharmacy-mobile-outstanding-card { padding: 16px; border: 0; border-bottom: 1px solid var(--desk-rule); border-radius: 0; background: var(--desk-paper) !important; }
+  .pharmacy-shell .finance-workspace .finance-overview .pharmacy-mobile-outstanding-card > :is(span, small) { color: var(--desk-muted); }
+  .pharmacy-shell .finance-workspace .finance-overview .pharmacy-mobile-outstanding-card > strong { color: var(--desk-action); }
+  .pharmacy-shell .finance-workspace .finance-tabs { gap: 8px; }
+  .pharmacy-shell .finance-workspace .finance-tabs .pharmacy-quick-filter-pill { flex: 1 1 0; justify-content: center; gap: 4px; padding-inline: 0; min-height: 50px; }
+  .pharmacy-shell .finance-tabs .pharmacy-quick-filter-pill > span:first-child { font-size: 0; }
+  .pharmacy-shell .finance-tabs .pharmacy-quick-filter-pill > span:first-child::after { content: attr(data-mobile-label); font-size: 11px; }
+  .pharmacy-shell .finance-tabs .pharmacy-quick-filter-count { min-width: 16px; padding: 2px 3px; font-size: 10px; }
+  .finance-desktop-table { display: none; }
+  .pharmacy-shell .finance-workspace .finance-records-heading { padding: 16px; }
+  .finance-records-heading .pharmacy-btn-primary { width: 100%; }
+  .pharmacy-shell .finance-workspace .pharmacy-financials-mobile-records { gap: 0; }
+  .pharmacy-shell .finance-workspace .pharmacy-financial-record { padding: 16px; border: 0; border-bottom: 1px solid var(--desk-rule); border-radius: 0; background: var(--desk-paper); box-shadow: none; }
+}

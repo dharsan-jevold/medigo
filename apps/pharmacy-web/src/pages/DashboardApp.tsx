@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import SwipeToast from '../components/SwipeToast';
 import AdminOperations from './AdminOperations';
 import { InlineIcon } from '../components/InlineIcon';
+import PrescriptionPanel from '../components/PrescriptionPanel';
 import pharmacyHeroArt from '../../../customer-web/src/assets/landing-right-medicines.webp';
 import prescriptionArt from '../../../customer-web/src/assets/landing-card-rx.webp';
 import quotationArt from '../../../customer-web/src/assets/landing-card-order.webp';
@@ -20,6 +21,7 @@ import {
 } from '../services/order-statuses';
 import '../dashboard.css';
 import '../dispensing-desk.css';
+import '../financials.css';
 import '../../../shared-assets/medigo-card-background.css';
 
 type Role = 'ADMIN' | 'PHARMACY';
@@ -1544,17 +1546,17 @@ function DashboardApp({ application }: { application: Role }) {
             </>}
           </nav>
         )}
-        {application === 'PHARMACY' && (
-          <div className="pharmacy-mobile-identity">
-            <span className="pharmacy-mobile-avatar" aria-hidden="true">
-              {(dashboardData?.pharmacy?.name || session.user.email || 'PH').slice(0, 1).toUpperCase()}
-            </span>
-            <span className="pharmacy-mobile-name" title={dashboardData?.pharmacy?.name || 'Pharmacy'}>
-              {dashboardData?.pharmacy?.name || 'Pharmacy'}
-            </span>
-          </div>
-        )}
         <div className="topbar-actions">
+          {application === 'PHARMACY' && (
+            <div className="pharmacy-mobile-identity pharmacy-header-identity">
+              <span className="pharmacy-mobile-avatar pharmacy-header-avatar" aria-hidden="true">
+                {(dashboardData?.pharmacy?.name || session.user.email || 'PH').slice(0, 1).toUpperCase()}
+              </span>
+              <span className="pharmacy-mobile-name pharmacy-header-name" title={dashboardData?.pharmacy?.name || 'Pharmacy'}>
+                {dashboardData?.pharmacy?.name || 'Pharmacy'}
+              </span>
+            </div>
+          )}
           {application === 'PHARMACY' && (
             <button
               type="button"
@@ -2243,19 +2245,19 @@ function PharmacyOrdersPage({
 
                 return (
                   <tr key={order.id} onClick={() => openOrder(order.id)} style={{ cursor: 'pointer' }}>
-                    <td>
+                    <td data-label="Order ID">
                       <div className="pharmacy-order-id-main">
                         <span className="pharmacy-order-id-hash">#</span>{order.publicId}
                       </div>
                       {order.pharmacyRouting && <MedicinePreference order={order} />}
                     </td>
-                    <td>
+                    <td data-label="Status">
                       <span className={`pharmacy-status-pill ${badge.className}`}>
                         <span className="pharmacy-status-dot" aria-hidden="true" />
                         <span>{badge.label}</span>
                       </span>
                     </td>
-                    <td>
+                    <td data-label="Duration">
                       <span className="pharmacy-duration-badge">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="12" height="12" aria-hidden="true" style={{ opacity: 0.65, flexShrink: 0 }}>
                           <circle cx="12" cy="12" r="10" />
@@ -2264,10 +2266,10 @@ function PharmacyOrdersPage({
                         <span>{ageText}</span>
                       </span>
                     </td>
-                    <td>
+                    <td data-label="Date">
                       <span className="pharmacy-date-text">{dateText}</span>
                     </td>
-                    <td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
+                    <td data-label="Actions" style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
                       <div className="pharmacy-table-actions">
                         {/* Incoming orders go directly to the quotation form. */}
                         {!isRejectedTerminal && ['NEW', 'ASSIGNED', 'NEEDS_DETAILS', 'PHARMACY_ASSIGNED', 'AWAITING_PHARMACY_QUOTATION', 'REVIEWING'].includes(order.status) && (
@@ -2339,6 +2341,7 @@ function PharmacyOrdersPage({
                           <button
                             type="button"
                             className="pharmacy-action-btn secondary"
+                            aria-label="Preview prescription"
                             onClick={(e) => void handleQuickRxView(e, order)}
                             title="Quick preview attached prescription document"
                           >
@@ -2459,7 +2462,7 @@ function PharmacyOrdersPage({
             {rxPreview.mimeType.startsWith('image/') ? (
               <img src={rxPreview.url} alt={`Prescription ${rxPreview.name}`} />
             ) : (
-              <iframe src={rxPreview.url} title={`Prescription ${rxPreview.name}`} />
+              <iframe src={`${rxPreview.url}#toolbar=0`} title={`Prescription ${rxPreview.name}`} />
             )}
           </section>
         </div>
@@ -2588,10 +2591,7 @@ function PharmacyDashboard({ availablePrescriptions, dashboardData, dashboardWin
   return (
     <div className="rx-desk">
       <header className="rx-desk-title">
-        <div>
-          <h1>Dispensing desk</h1>
-          {dashboardData?.pharmacy?.name && <p>{dashboardData.pharmacy.name}</p>}
-        </div>
+        <h1>Dispensing desk</h1>
         <button className="rx-primary" type="button" onClick={onViewAll}>View all requests <span aria-hidden="true">&rarr;</span></button>
       </header>
 
@@ -2779,6 +2779,18 @@ function PharmacyFinancialsPage({
   const activeReminder = data?.activeReminder;
   const formatInr = (val: unknown) =>
     new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(val) || 0);
+  const hasFilters = filters.status !== 'ALL' || filters.method !== 'ALL' || Boolean(filters.from || filters.to || filters.search);
+  const recordCount = activeTab === 'orders' ? pendingOrdersList.length : activeTab === 'history' ? pharmacyHistoryList.length : outstandingBills.length;
+  const recordUnit = { orders: 'eligible order', history: 'settlement', billed: 'unpaid bill' }[activeTab];
+  const recordTitle = activeTab === 'orders' ? 'Pending payments' : activeTab === 'history' ? 'Settlement history' : 'Unpaid bills';
+  const recordDescription = activeTab === 'orders'
+    ? 'Select eligible orders to create a settlement bill.'
+    : activeTab === 'history' ? 'Review payments recorded by Ziviplus and the remaining balance.' : 'Track bills sent to Ziviplus for settlement.';
+  const emptyState = <div className="finance-empty" role="status">
+    <InlineIcon name="file" size={26} />
+    <strong>{loading ? 'Loading records…' : hasFilters ? 'No matching records' : activeTab === 'orders' ? 'No billable orders yet' : activeTab === 'history' ? 'No settlements recorded' : 'No unpaid bills'}</strong>
+    <p>{loading ? 'Fetching your latest settlement details.' : hasFilters ? 'Try a different search or clear the filters.' : activeTab === 'orders' ? 'Delivered, paid orders appear here when they are ready to bill.' : activeTab === 'history' ? 'Payments recorded by Ziviplus will appear here.' : 'Create a bill from pending payments to request settlement.'}</p>
+  </div>;
 
   function openBill(bill: any) {
     setBillModal({ mode: 'view', bill });
@@ -2806,12 +2818,15 @@ function PharmacyFinancialsPage({
   }
 
   return (
-    <div className="pharmacy-orders-view pharmacy-financials-view">
+    <div className="pharmacy-orders-view pharmacy-financials-view finance-workspace">
       <header className="pharmacy-page-header">
-        <h1>Settlements &amp; billing</h1>
+        <div>
+          <h1>Settlements &amp; billing</h1>
+          <p className="finance-page-description">Review your balances, track payments, and manage settlement bills.</p>
+        </div>
       </header>
 
-      {error && <div className="error">{error}</div>}
+      {error && <div className="error" role="alert">{error}</div>}
 
       {activeReminder && (
         <div
@@ -2823,7 +2838,6 @@ function PharmacyFinancialsPage({
             background: '#FFFBEB',
             border: '1px solid #FDE68A',
             color: '#92400E',
-            marginBottom: 16,
           }}
         >
           <strong>Balance Payment Reminder from ZIVIPLUS Admin:</strong> Remaining balance{' '}
@@ -2833,359 +2847,363 @@ function PharmacyFinancialsPage({
         </div>
       )}
 
-      <article className="pharmacy-mobile-outstanding-card">
-        <span>Outstanding Balance</span>
-        <strong>{formatInr(summary.currentBalanceDue)}</strong>
-        <small>{summary.dueCount} orders awaiting settlement</small>
-      </article>
+      <section className="finance-overview" aria-label="Settlement overview">
+        <article className="pharmacy-mobile-outstanding-card">
+          <span>Outstanding Balance</span>
+          <strong>{formatInr(summary.currentBalanceDue)}</strong>
+          <small>{summary.dueCount} {Number(summary.dueCount) === 1 ? 'order' : 'orders'} awaiting settlement</small>
+        </article>
 
-      <div className="pharmacy-analytics-kpis rx-finance-totals">
-        <article className="pharmacy-analytics-kpi-card">
-          <span className="pharmacy-analytics-kpi-eyebrow">Order value</span>
-          <div className="pharmacy-analytics-kpi-val">{formatInr(summary.totalAmount)}</div>
-          <small style={{ color: '#64748B', marginTop: 4 }}>{summary.totalOrders} orders</small>
-        </article>
-        <article className="pharmacy-analytics-kpi-card">
-          <span className="pharmacy-analytics-kpi-eyebrow">Settled</span>
-          <div className="pharmacy-analytics-kpi-val" style={{ color: '#4BA00C' }}>{formatInr(summary.settledAmount)}</div>
-          <small style={{ color: '#64748B', marginTop: 4 }}>{summary.settledCount} settled orders</small>
-        </article>
-        <article className="pharmacy-analytics-kpi-card">
-          <span className="pharmacy-analytics-kpi-eyebrow">Due for settlement</span>
-          <div className="pharmacy-analytics-kpi-val" style={{ color: Number(summary.dueAmount) > 0 ? '#D97706' : '#0F172A' }}>
-            {formatInr(summary.dueAmount)}
-          </div>
-          <small style={{ color: '#64748B', marginTop: 4 }}>{summary.dueCount} delivered &amp; payable</small>
-        </article>
-        <article className="pharmacy-analytics-kpi-card">
-          <span className="pharmacy-analytics-kpi-eyebrow">All unsettled</span>
-          <div className="pharmacy-analytics-kpi-val">{formatInr(summary.pendingAmount)}</div>
-          <small style={{ color: '#64748B', marginTop: 4 }}>{summary.pendingCount} unsettled orders</small>
-        </article>
-      </div>
+        <div className="pharmacy-analytics-kpis rx-finance-totals">
+          <article className="pharmacy-analytics-kpi-card finance-metric">
+            <span className="pharmacy-analytics-kpi-eyebrow">Order value</span>
+            <div className="pharmacy-analytics-kpi-val">{formatInr(summary.totalAmount)}</div>
+            <small>{summary.totalOrders} {Number(summary.totalOrders) === 1 ? 'order' : 'orders'}</small>
+          </article>
+          <article className="pharmacy-analytics-kpi-card finance-metric is-settled">
+            <span className="pharmacy-analytics-kpi-eyebrow">Settled</span>
+            <div className="pharmacy-analytics-kpi-val">{formatInr(summary.settledAmount)}</div>
+            <small>{summary.settledCount} settled {Number(summary.settledCount) === 1 ? 'order' : 'orders'}</small>
+          </article>
+          <article className="pharmacy-analytics-kpi-card finance-metric">
+            <span className="pharmacy-analytics-kpi-eyebrow">Due for settlement</span>
+            <div className="pharmacy-analytics-kpi-val">
+              {formatInr(summary.dueAmount)}
+            </div>
+            <small>{summary.dueCount} delivered &amp; payable</small>
+          </article>
+          <article className="pharmacy-analytics-kpi-card finance-metric">
+            <span className="pharmacy-analytics-kpi-eyebrow">All unsettled</span>
+            <div className="pharmacy-analytics-kpi-val">{formatInr(summary.pendingAmount)}</div>
+            <small>{summary.pendingCount} unsettled {Number(summary.pendingCount) === 1 ? 'order' : 'orders'}</small>
+          </article>
+        </div>
+      </section>
 
-      <div className="pharmacy-filters-bar" role="search" aria-label="Financial filters">
-        <div className="pharmacy-filters-top-row">
-          <div className="pharmacy-status-filter-field financial-search-field">
-            <label htmlFor="pharmacy-fin-search">Search</label>
-            <div className="pharmacy-search-input-wrap">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="16" height="16" aria-hidden="true">
-                <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
-              </svg>
+      <section className="finance-records" aria-label="Settlement records">
+        <nav className="pharmacy-quick-filters finance-tabs" aria-label="Financial records">
+          <button
+            type="button"
+            className={`pharmacy-quick-filter-pill ${activeTab === 'orders' ? 'active' : ''}`}
+            aria-pressed={activeTab === 'orders'}
+            aria-label={`Pending payments, ${pendingOrdersList.length}`}
+            onClick={() => setActiveTab('orders')}
+          >
+            <span data-mobile-label="Pending" aria-hidden="true">Pending payments</span>
+            <span className="pharmacy-quick-filter-count" aria-hidden="true">{pendingOrdersList.length}</span>
+          </button>
+          <button
+            type="button"
+            className={`pharmacy-quick-filter-pill ${activeTab === 'history' ? 'active' : ''}`}
+            aria-pressed={activeTab === 'history'}
+            aria-label={`Settlement history, ${pharmacyHistoryList.length}`}
+            onClick={() => { setActiveTab('history'); setSelectedOrderIds([]); }}
+          >
+            <span data-mobile-label="Settlements" aria-hidden="true">Settlement history</span>
+            <span className="pharmacy-quick-filter-count" aria-hidden="true">{pharmacyHistoryList.length}</span>
+          </button>
+          <button
+            type="button"
+            className={`pharmacy-quick-filter-pill ${activeTab === 'billed' ? 'active' : ''}`}
+            aria-pressed={activeTab === 'billed'}
+            aria-label={`Bills, ${outstandingBills.length}`}
+            onClick={() => { setActiveTab('billed'); setSelectedOrderIds([]); }}
+          >
+            <span data-mobile-label="Bills" aria-hidden="true">Bills</span>
+            <span className="pharmacy-quick-filter-count" aria-hidden="true">{outstandingBills.length}</span>
+          </button>
+        </nav>
+
+        <div className="pharmacy-filters-bar" role="search" aria-label="Financial filters">
+          {hasFilters && <div className="finance-filter-heading">
+            <span>Filters applied</span>
+            <button type="button" className="finance-reset-filters" onClick={() => setFilters({ status: 'ALL', method: 'ALL', from: '', to: '', search: '' })}>Clear filters</button>
+          </div>}
+          <div className="pharmacy-filters-top-row">
+            <div className="pharmacy-status-filter-field financial-search-field">
+              <label htmlFor="pharmacy-fin-search">Search</label>
+              <div className="pharmacy-search-input-wrap">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="16" height="16" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+                <input
+                  type="search"
+                  id="pharmacy-fin-search"
+                  placeholder="Order ID, reference or notes"
+                  value={filters.search}
+                  onChange={(e) => setFilters((prev) => ({ ...prev, search: e.target.value }))}
+                />
+              </div>
+            </div>
+            <div className="pharmacy-status-filter-field">
+              <label htmlFor="pharmacy-fin-status">Status</label>
+              <select
+                id="pharmacy-fin-status"
+                className="pharmacy-status-filter-select"
+                value={filters.status}
+                onChange={(e) => setFilters((prev) => ({ ...prev, status: e.target.value }))}
+              >
+                <option value="ALL">All</option>
+                <option value="DUE">Due (Ready)</option>
+                <option value="PENDING">Pending (All Unsettled)</option>
+                <option value="SETTLED">Settled</option>
+              </select>
+            </div>
+            <div className="pharmacy-status-filter-field">
+              <label htmlFor="pharmacy-fin-method">Method</label>
+              <select
+                id="pharmacy-fin-method"
+                className="pharmacy-status-filter-select"
+                value={filters.method}
+                onChange={(e) => setFilters((prev) => ({ ...prev, method: e.target.value }))}
+              >
+                <option value="ALL">All methods</option>
+                <option value="BANK_TRANSFER">Bank transfer</option>
+                <option value="CASH">Cash</option>
+              </select>
+            </div>
+            <div className="pharmacy-status-filter-field">
+              <label htmlFor="pharmacy-fin-from">From date</label>
               <input
-                type="search"
-                id="pharmacy-fin-search"
-                placeholder="Order ID, reference or notes"
-                value={filters.search}
-                onChange={(e) => setFilters((prev) => ({ ...prev, search: e.target.value }))}
+                type="date"
+                className="pharmacy-date-picker-input"
+                id="pharmacy-fin-from"
+                value={filters.from}
+                onChange={(e) => setFilters((prev) => ({ ...prev, from: e.target.value }))}
               />
             </div>
-          </div>
-          <div className="pharmacy-status-filter-field">
-            <label htmlFor="pharmacy-fin-status">Status</label>
-            <select
-              id="pharmacy-fin-status"
-              className="pharmacy-status-filter-select"
-              value={filters.status}
-              onChange={(e) => setFilters((prev) => ({ ...prev, status: e.target.value }))}
-            >
-              <option value="ALL">All</option>
-              <option value="DUE">Due (Ready)</option>
-              <option value="PENDING">Pending (All Unsettled)</option>
-              <option value="SETTLED">Settled</option>
-            </select>
-          </div>
-          <div className="pharmacy-status-filter-field">
-            <label htmlFor="pharmacy-fin-method">Method</label>
-            <select
-              id="pharmacy-fin-method"
-              className="pharmacy-status-filter-select"
-              value={filters.method}
-              onChange={(e) => setFilters((prev) => ({ ...prev, method: e.target.value }))}
-            >
-              <option value="ALL">All methods</option>
-              <option value="BANK_TRANSFER">Bank transfer</option>
-              <option value="CASH">Cash</option>
-            </select>
-          </div>
-          <div className="pharmacy-status-filter-field">
-            <label htmlFor="pharmacy-fin-from">From date</label>
-            <input
-              type="date"
-              className="pharmacy-date-picker-input"
-              id="pharmacy-fin-from"
-              value={filters.from}
-              onChange={(e) => setFilters((prev) => ({ ...prev, from: e.target.value }))}
-            />
-          </div>
-          <div className="pharmacy-status-filter-field">
-            <label htmlFor="pharmacy-fin-to">To date</label>
-            <input
-              type="date"
-              className="pharmacy-date-picker-input"
-              id="pharmacy-fin-to"
-              value={filters.to}
-              onChange={(e) => setFilters((prev) => ({ ...prev, to: e.target.value }))}
-            />
-          </div>
-          {(filters.status !== 'ALL' || filters.method !== 'ALL' || filters.from || filters.to || filters.search) && (
-              <button
-                type="button"
-                className="pharmacy-clear-dates-btn"
-                onClick={() => setFilters({ status: 'ALL', method: 'ALL', from: '', to: '', search: '' })}
-              >
-                Clear
-              </button>
-          )}
-        </div>
-      </div>
-
-      <div className="pharmacy-quick-filters">
-        <button
-          type="button"
-          className={`pharmacy-quick-filter-pill ${activeTab === 'orders' ? 'active' : ''}`}
-          aria-label={`Pending payments, ${pendingOrdersList.length}`}
-          onClick={() => setActiveTab('orders')}
-        >
-          <span data-mobile-label="Pending" aria-hidden="true">Pending payments</span>
-          <span className="pharmacy-quick-filter-count" aria-hidden="true">{pendingOrdersList.length}</span>
-        </button>
-        <button
-          type="button"
-          className={`pharmacy-quick-filter-pill ${activeTab === 'history' ? 'active' : ''}`}
-          aria-label={`Settlement history, ${pharmacyHistoryList.length}`}
-          onClick={() => { setActiveTab('history'); setSelectedOrderIds([]); }}
-        >
-          <span data-mobile-label="Settlements" aria-hidden="true">Settlement history</span>
-          <span className="pharmacy-quick-filter-count" aria-hidden="true">{pharmacyHistoryList.length}</span>
-        </button>
-        <button
-          type="button"
-          className={`pharmacy-quick-filter-pill ${activeTab === 'billed' ? 'active' : ''}`}
-          aria-label={`Bills, ${outstandingBills.length}`}
-          onClick={() => { setActiveTab('billed'); setSelectedOrderIds([]); }}
-        >
-          <span data-mobile-label="Bills" aria-hidden="true">Bills</span>
-          <span className="pharmacy-quick-filter-count" aria-hidden="true">{outstandingBills.length}</span>
-        </button>
-      </div>
-
-      <div className="pharmacy-table-card">
-        {activeTab === 'orders' && (
-          <div className="pharmacy-bill-toolbar">
-            <div>
-              <strong>Pending payments</strong>
-              <span>Select delivered, paid orders to combine into a bill for Admin.</span>
+            <div className="pharmacy-status-filter-field">
+              <label htmlFor="pharmacy-fin-to">To date</label>
+              <input
+                type="date"
+                className="pharmacy-date-picker-input"
+                id="pharmacy-fin-to"
+                value={filters.to}
+                onChange={(e) => setFilters((prev) => ({ ...prev, to: e.target.value }))}
+              />
             </div>
-            <button type="button" className="pharmacy-btn-primary" disabled={!selectedOrders.length || billSubmitting} onClick={() => setBillModal({ mode: 'preview' })}>
-              Create bill{selectedOrders.length ? ` · ${selectedOrders.length} selected` : ''}
-            </button>
+
           </div>
-        )}
-        {activeTab === 'history' ? (
-          <table className="pharmacy-table-v2">
-            <thead>
-              <tr>
-                <th>TYPE / ORDER</th>
-                <th>AMOUNT PAID</th>
-                <th>BALANCE AFTER</th>
-                <th>METHOD</th>
-                <th>REFERENCE</th>
-                <th>REMINDER</th>
-                <th>RECORDED</th>
-                <th>NOTES</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pharmacyHistoryList.length > 0 ? (
-                pharmacyHistoryList.map((rec: any) => (
-                  <tr key={rec.id}>
-                    <td>
-                      {rec.bill ? (
-                        <button type="button" className="text-button" onClick={() => openBill(rec.bill)}>
-                          {rec.bill.billNumber}
-                        </button>
-                      ) : rec.order ? (
-                        <button type="button" className="text-button" onClick={() => openOrder(rec.order.id)}>
-                          {rec.order.publicId}
-                        </button>
-                      ) : (
-                        <>
-                          <div className="pharmacy-order-id-main">Admin Settlement</div>
-                          <div className="pharmacy-patient-name">Due snapshot: {formatInr(rec.totalDueSnapshot || 0)}</div>
-                        </>
-                      )}
-                    </td>
-                    <td><strong style={{ color: '#4BA00C' }}>{formatInr(rec.amount)}</strong></td>
-                    <td>{rec.balanceRemaining != null ? formatInr(rec.balanceRemaining) : '—'}</td>
-                    <td>{rec.method === 'CASH' ? 'Cash' : 'Bank transfer'}</td>
-                    <td>{rec.reference || '—'}</td>
-                    <td>
-                      {rec.balanceReminderAt ? (
-                        <div>
-                          <div>{new Date(rec.balanceReminderAt).toLocaleDateString()}</div>
-                          {rec.balanceReminderNote && <small style={{ color: '#64748B' }}>{rec.balanceReminderNote}</small>}
-                        </div>
-                      ) : '—'}
-                    </td>
-                    <td>{new Date(rec.createdAt).toLocaleString()}</td>
-                    <td>{rec.notes || '—'}</td>
-                  </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan={8} style={{ textAlign: 'center', padding: 32, color: '#64748B' }}>
-                    {loading ? 'Loading settlement history...' : 'No settlements recorded yet.'}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        ) : activeTab === 'billed' ? (
-          <table className="pharmacy-table-v2">
-            <thead><tr><th>BILL</th><th>ORDERS</th><th>TOTAL AMOUNT</th><th>STATUS</th><th>CREATED</th><th>ACTION</th></tr></thead>
-            <tbody>
-              {outstandingBills.length ? outstandingBills.map((bill: any) => (
-                <tr key={bill.id}>
-                  <td><strong>{bill.billNumber}</strong></td>
-                  <td>{bill.orders.length} orders</td>
-                  <td><strong>{formatInr(bill.totalAmount)}</strong></td>
-                  <td><span className="pharmacy-status-pill amber">Awaiting admin</span></td>
-                  <td>{formatPharmacyDate(bill.createdAt)}</td>
-                  <td><button type="button" className="pharmacy-btn-secondary" onClick={() => openBill(bill)}>Open bill</button></td>
-                </tr>
-              )) : <tr><td colSpan={6} style={{ textAlign: 'center', padding: 32, color: '#64748B' }}>{loading ? 'Loading bills...' : 'No unpaid bills. Create a bill from pending payments.'}</td></tr>}
-            </tbody>
-          </table>
-        ) : (
-          <table className="pharmacy-table-v2">
-            <thead>
-              <tr>
-                <th><input type="checkbox" aria-label="Select all billable orders" checked={pendingOrdersList.length > 0 && selectedOrders.length === pendingOrdersList.length} onChange={(event) => setSelectedOrderIds(event.target.checked ? pendingOrdersList.map((order: any) => order.id) : [])} /></th>
-                <th>ORDER ID</th>
-                <th>ORDER STATUS</th>
-                <th>PAYMENT</th>
-                <th>PHARMACY AMOUNT</th>
-                <th>SETTLEMENT</th>
-                <th>DATE</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pendingOrdersList.length > 0 ? (
-                pendingOrdersList.map((ord: any) => {
-                  const amount = Number(ord.pharmacySettlementAmount ?? ord.partnerPrice ?? 0);
-                  return (
-                    <tr key={ord.id} onClick={() => openOrder(ord.id)} style={{ cursor: 'pointer' }}>
-                      <td onClick={(event) => event.stopPropagation()}><input type="checkbox" aria-label={`Select order ${ord.publicId}`} checked={selectedOrderIds.includes(ord.id)} onChange={(event) => setSelectedOrderIds((current) => event.target.checked ? [...new Set([...current, ord.id])] : current.filter((id) => id !== ord.id))} /></td>
-                      <td>
-                        <div className="pharmacy-order-id-main">{ord.publicId}</div>
-                      </td>
-                      <td>{formatOrderStatus(ord.status)}</td>
-                      <td>{ord.paymentStatus || 'PENDING'}</td>
-                      <td><strong>{formatInr(amount)}</strong></td>
-                      <td>
-                        <span className="pharmacy-status-pill amber">Pending</span>
-                      </td>
-                      <td>{formatPharmacyDate(ord.createdAt)}</td>
-                    </tr>
-                  );
-                })
-              ) : (
-                <tr>
-                  <td colSpan={7} style={{ textAlign: 'center', padding: 32, color: '#64748B' }}>
-                    {loading ? 'Loading pending payments...' : 'No pending payments found.'}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        )}
-        <div className="pharmacy-financials-mobile-records">
-          {activeTab === 'history' ? (
-            pharmacyHistoryList.length ? pharmacyHistoryList.map((record: any) => (
-              <article className="pharmacy-financial-record" key={record.id}>
-                <header className="pharmacy-financial-record-heading">
-                  <div>
-                    {record.bill ? (
-                      <button type="button" className="pharmacy-financial-record-link" onClick={() => openBill(record.bill)}>
-                        {record.bill.billNumber}
-                      </button>
-                    ) : record.order ? (
-                      <button type="button" className="pharmacy-financial-record-link" onClick={() => openOrder(record.order.id)}>
-                        {record.order.publicId}
-                      </button>
-                    ) : <strong>Admin settlement</strong>}
-                    <small>{formatPharmacyDate(record.createdAt)}</small>
-                  </div>
-                  <span className="pharmacy-financial-status settled">Settled</span>
-                </header>
-                <div className="pharmacy-financial-record-details">
-                  <div><small>Amount paid</small><strong>{formatInr(record.amount)}</strong></div>
-                  <div><small>Method</small><strong>{record.method === 'CASH' ? 'Cash' : 'Bank transfer'}</strong></div>
-                  {record.balanceRemaining != null && <div><small>Balance after</small><strong>{formatInr(record.balanceRemaining)}</strong></div>}
-                  {record.reference && <div><small>Reference</small><strong>{record.reference}</strong></div>}
-                </div>
-                {record.balanceReminderAt && (
-                  <p className="pharmacy-financial-record-note">
-                    Reminder: {new Date(record.balanceReminderAt).toLocaleDateString()}
-                    {record.balanceReminderNote ? ` · ${record.balanceReminderNote}` : ''}
-                  </p>
-                )}
-                {record.notes && <p className="pharmacy-financial-record-note">{record.notes}</p>}
-              </article>
-            )) : <p className="pharmacy-financial-empty">{loading ? 'Loading settlement history…' : 'No settlements recorded yet.'}</p>
-          ) : activeTab === 'billed' ? (
-            outstandingBills.length ? outstandingBills.map((bill: any) => (
-              <article className="pharmacy-financial-record" key={bill.id}>
-                <header className="pharmacy-financial-record-heading">
-                  <div><strong>{bill.billNumber}</strong><small>{bill.orders.length} orders · {formatPharmacyDate(bill.createdAt)}</small></div>
-                  <span className="pharmacy-financial-status pending">Pending</span>
-                </header>
-                <div className="pharmacy-financial-record-details">
-                  <div><small>Total amount</small><strong>{formatInr(bill.totalAmount)}</strong></div>
-                  <div><small>Payment</small><strong>Awaiting admin</strong></div>
-                </div>
-                <button type="button" className="pharmacy-financial-record-action" onClick={() => openBill(bill)}>View bill</button>
-              </article>
-            )) : <p className="pharmacy-financial-empty">{loading ? 'Loading bills…' : 'No unpaid bills.'}</p>
-          ) : (
-            pendingOrdersList.length ? pendingOrdersList.map((order: any) => (
-              <article className="pharmacy-financial-record" key={order.id}>
-                <header className="pharmacy-financial-record-heading">
-                  <div>
-                    <button type="button" className="pharmacy-financial-record-link" onClick={() => openOrder(order.id)}>
-                      {order.publicId}
-                    </button>
-                    <small>{formatPharmacyDate(order.createdAt)}</small>
-                  </div>
-                  <span className="pharmacy-financial-status pending">Pending</span>
-                </header>
-                <div className="pharmacy-financial-record-details">
-                  <div>
-                    <small>Pharmacy amount</small>
-                    <strong>{formatInr(order.pharmacySettlementAmount ?? order.partnerPrice ?? 0)}</strong>
-                  </div>
-                  <div>
-                    <small>Customer payment</small>
-                    <strong>{order.paymentStatus || 'PENDING'}</strong>
-                  </div>
-                  <div><small>Order status</small><strong>{formatOrderStatus(order.status)}</strong></div>
-                </div>
-                <label className="pharmacy-financial-select-order">
-                  <input
-                    type="checkbox"
-                    checked={selectedOrderIds.includes(order.id)}
-                    onChange={(event) => setSelectedOrderIds((current) => event.target.checked
-                      ? [...new Set([...current, order.id])]
-                      : current.filter((id) => id !== order.id))}
-                  />
-                  <span>Select for bill</span>
-                </label>
-              </article>
-            )) : <p className="pharmacy-financial-empty">{loading ? 'Loading pending payments…' : 'No pending payments found.'}</p>
-          )}
         </div>
-      </div>
+
+        <div className="pharmacy-table-card" aria-busy={loading}>
+          <div className="pharmacy-bill-toolbar finance-records-heading">
+            <div>
+              <h2>{recordTitle}</h2>
+              <span>{recordDescription}</span>
+            </div>
+            {activeTab === 'orders' && <button type="button" className="pharmacy-btn-primary" disabled={!selectedOrders.length || billSubmitting} onClick={() => setBillModal({ mode: 'preview' })}>
+              Create bill{selectedOrders.length ? ` · ${selectedOrders.length} selected` : ''}
+            </button>}
+          </div>
+          <div className="finance-desktop-table">
+            {activeTab === 'history' ? (
+              <table className="pharmacy-table-v2 finance-history-table" aria-label="Settlement history">
+                <thead>
+                  <tr>
+                    <th>TYPE / ORDER</th>
+                    <th>AMOUNT PAID</th>
+                    <th>BALANCE AFTER</th>
+                    <th>METHOD</th>
+                    <th>REFERENCE</th>
+                    <th>REMINDER</th>
+                    <th>RECORDED</th>
+                    <th>NOTES</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pharmacyHistoryList.length > 0 ? (
+                    pharmacyHistoryList.map((rec: any) => (
+                      <tr key={rec.id}>
+                        <td>
+                          {rec.bill ? (
+                            <button type="button" className="text-button" onClick={() => openBill(rec.bill)}>
+                              {rec.bill.billNumber}
+                            </button>
+                          ) : rec.order ? (
+                            <button type="button" className="text-button" onClick={() => openOrder(rec.order.id)}>
+                              {rec.order.publicId}
+                            </button>
+                          ) : (
+                            <>
+                              <div className="pharmacy-order-id-main">Admin Settlement</div>
+                              <div className="pharmacy-patient-name">Due snapshot: {formatInr(rec.totalDueSnapshot || 0)}</div>
+                            </>
+                          )}
+                        </td>
+                        <td><strong className="finance-paid-amount">{formatInr(rec.amount)}</strong></td>
+                        <td>{rec.balanceRemaining != null ? formatInr(rec.balanceRemaining) : '—'}</td>
+                        <td>{rec.method === 'CASH' ? 'Cash' : 'Bank transfer'}</td>
+                        <td>{rec.reference || '—'}</td>
+                        <td>
+                          {rec.balanceReminderAt ? (
+                            <div>
+                              <div>{new Date(rec.balanceReminderAt).toLocaleDateString()}</div>
+                              {rec.balanceReminderNote && <small style={{ color: '#64748B' }}>{rec.balanceReminderNote}</small>}
+                            </div>
+                          ) : '—'}
+                        </td>
+                        <td>{new Date(rec.createdAt).toLocaleString()}</td>
+                        <td>{rec.notes || '—'}</td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={8} className="finance-empty-cell">{emptyState}</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            ) : activeTab === 'billed' ? (
+              <table className="pharmacy-table-v2 finance-bills-table" aria-label="Unpaid bills">
+                <thead><tr><th>BILL</th><th>ORDERS</th><th>TOTAL AMOUNT</th><th>STATUS</th><th>CREATED</th><th>ACTION</th></tr></thead>
+                <tbody>
+                  {outstandingBills.length ? outstandingBills.map((bill: any) => (
+                    <tr key={bill.id}>
+                      <td><strong>{bill.billNumber}</strong></td>
+                      <td>{bill.orders.length} {bill.orders.length === 1 ? 'order' : 'orders'}</td>
+                      <td><strong>{formatInr(bill.totalAmount)}</strong></td>
+                      <td><span className="pharmacy-status-pill amber">Awaiting admin</span></td>
+                      <td>{formatPharmacyDate(bill.createdAt)}</td>
+                      <td><button type="button" className="pharmacy-btn-secondary" onClick={() => openBill(bill)}>Open bill</button></td>
+                    </tr>
+                  )) : <tr><td colSpan={6} className="finance-empty-cell">{emptyState}</td></tr>}
+                </tbody>
+              </table>
+            ) : (
+              <table className="pharmacy-table-v2 finance-payments-table" aria-label="Pending payments">
+                <thead>
+                  <tr>
+                    <th><input type="checkbox" aria-label="Select all billable orders" checked={pendingOrdersList.length > 0 && selectedOrders.length === pendingOrdersList.length} onChange={(event) => setSelectedOrderIds(event.target.checked ? pendingOrdersList.map((order: any) => order.id) : [])} /></th>
+                    <th>ORDER ID</th>
+                    <th>ORDER STATUS</th>
+                    <th>PAYMENT</th>
+                    <th>PHARMACY AMOUNT</th>
+                    <th>SETTLEMENT</th>
+                    <th>DATE</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pendingOrdersList.length > 0 ? (
+                    pendingOrdersList.map((ord: any) => {
+                      const amount = Number(ord.pharmacySettlementAmount ?? ord.partnerPrice ?? 0);
+                      return (
+                        <tr key={ord.id} onClick={() => openOrder(ord.id)} style={{ cursor: 'pointer' }}>
+                          <td onClick={(event) => event.stopPropagation()}><input type="checkbox" aria-label={`Select order ${ord.publicId}`} checked={selectedOrderIds.includes(ord.id)} onChange={(event) => setSelectedOrderIds((current) => event.target.checked ? [...new Set([...current, ord.id])] : current.filter((id) => id !== ord.id))} /></td>
+                          <td>
+                            <button type="button" className="finance-order-link" onClick={(event) => { event.stopPropagation(); openOrder(ord.id); }}>{ord.publicId}</button>
+                          </td>
+                          <td>{formatOrderStatus(ord.status)}</td>
+                          <td>{ord.paymentStatus || 'PENDING'}</td>
+                          <td><strong>{formatInr(amount)}</strong></td>
+                          <td>
+                            <span className="pharmacy-status-pill amber">Pending</span>
+                          </td>
+                          <td>{formatPharmacyDate(ord.createdAt)}</td>
+                        </tr>
+                      );
+                    })
+                  ) : (
+                    <tr>
+                      <td colSpan={7} className="finance-empty-cell">{emptyState}</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            )}
+          </div>
+          <div className="pharmacy-financials-mobile-records">
+            {activeTab === 'history' ? (
+              pharmacyHistoryList.length ? pharmacyHistoryList.map((record: any) => (
+                <article className="pharmacy-financial-record" key={record.id}>
+                  <header className="pharmacy-financial-record-heading">
+                    <div>
+                      {record.bill ? (
+                        <button type="button" className="pharmacy-financial-record-link" onClick={() => openBill(record.bill)}>
+                          {record.bill.billNumber}
+                        </button>
+                      ) : record.order ? (
+                        <button type="button" className="pharmacy-financial-record-link" onClick={() => openOrder(record.order.id)}>
+                          {record.order.publicId}
+                        </button>
+                      ) : <strong>Admin settlement</strong>}
+                      <small>{formatPharmacyDate(record.createdAt)}</small>
+                    </div>
+                    <span className="pharmacy-financial-status settled">Settled</span>
+                  </header>
+                  <div className="pharmacy-financial-record-details">
+                    <div><small>Amount paid</small><strong>{formatInr(record.amount)}</strong></div>
+                    <div><small>Method</small><strong>{record.method === 'CASH' ? 'Cash' : 'Bank transfer'}</strong></div>
+                    {record.balanceRemaining != null && <div><small>Balance after</small><strong>{formatInr(record.balanceRemaining)}</strong></div>}
+                    {record.reference && <div><small>Reference</small><strong>{record.reference}</strong></div>}
+                  </div>
+                  {record.balanceReminderAt && (
+                    <p className="pharmacy-financial-record-note">
+                      Reminder: {new Date(record.balanceReminderAt).toLocaleDateString()}
+                      {record.balanceReminderNote ? ` · ${record.balanceReminderNote}` : ''}
+                    </p>
+                  )}
+                  {record.notes && <p className="pharmacy-financial-record-note">{record.notes}</p>}
+                </article>
+              )) : emptyState
+            ) : activeTab === 'billed' ? (
+              outstandingBills.length ? outstandingBills.map((bill: any) => (
+                <article className="pharmacy-financial-record" key={bill.id}>
+                  <header className="pharmacy-financial-record-heading">
+                    <div><strong>{bill.billNumber}</strong><small>{bill.orders.length} {bill.orders.length === 1 ? 'order' : 'orders'} · {formatPharmacyDate(bill.createdAt)}</small></div>
+                    <span className="pharmacy-financial-status pending">Pending</span>
+                  </header>
+                  <div className="pharmacy-financial-record-details">
+                    <div><small>Total amount</small><strong>{formatInr(bill.totalAmount)}</strong></div>
+                    <div><small>Payment</small><strong>Awaiting admin</strong></div>
+                  </div>
+                  <button type="button" className="pharmacy-financial-record-action" onClick={() => openBill(bill)}>View bill</button>
+                </article>
+              )) : emptyState
+            ) : (
+              pendingOrdersList.length ? pendingOrdersList.map((order: any) => (
+                <article className="pharmacy-financial-record" key={order.id}>
+                  <header className="pharmacy-financial-record-heading">
+                    <div>
+                      <button type="button" className="pharmacy-financial-record-link" onClick={() => openOrder(order.id)}>
+                        {order.publicId}
+                      </button>
+                      <small>{formatPharmacyDate(order.createdAt)}</small>
+                    </div>
+                    <span className="pharmacy-financial-status pending">Pending</span>
+                  </header>
+                  <div className="pharmacy-financial-record-details">
+                    <div>
+                      <small>Pharmacy amount</small>
+                      <strong>{formatInr(order.pharmacySettlementAmount ?? order.partnerPrice ?? 0)}</strong>
+                    </div>
+                    <div>
+                      <small>Customer payment</small>
+                      <strong>{order.paymentStatus || 'PENDING'}</strong>
+                    </div>
+                    <div><small>Order status</small><strong>{formatOrderStatus(order.status)}</strong></div>
+                  </div>
+                  <label className="pharmacy-financial-select-order">
+                    <input
+                      type="checkbox"
+                      checked={selectedOrderIds.includes(order.id)}
+                      onChange={(event) => setSelectedOrderIds((current) => event.target.checked
+                        ? [...new Set([...current, order.id])]
+                        : current.filter((id) => id !== order.id))}
+                    />
+                    <span>Select for bill</span>
+                  </label>
+                </article>
+              )) : emptyState
+            )}
+          </div>
+        </div>
+
+        <footer className="finance-results-footer" aria-live="polite">
+          <span>{loading ? 'Updating records…' : `${recordCount} ${recordUnit}${recordCount === 1 ? '' : 's'}`}</span>
+          <span>{hasFilters ? 'Filtered results' : 'All records'}</span>
+        </footer>
+      </section>
 
       {billModal && (() => {
         const isPreview = billModal.mode === 'preview';
@@ -3223,7 +3241,7 @@ function PharmacyFinancialsPage({
                 </table>
               </div>
               <footer className="pharmacy-bill-modal-footer">
-                <div><span>{billOrders.length} orders</span><strong>Total {formatInr(billAmount)}</strong></div>
+                <div><span>{billOrders.length} {billOrders.length === 1 ? 'order' : 'orders'}</span><strong>Total {formatInr(billAmount)}</strong></div>
                 {isPreview ? (
                   <button type="button" className="pharmacy-btn-primary" disabled={!selectedOrders.length || billSubmitting} onClick={() => void createBill()}>
                     {billSubmitting ? 'Sending bill…' : 'Create and send bill'}
@@ -3505,7 +3523,19 @@ function OrdersPanel({
   </section>;
 }
 
-function PharmacyEstimateForm({ acceptsAlternatives, orderId, requestedItems, hasPrescription, mutate, onError }: { acceptsAlternatives?: boolean; orderId: string; requestedItems: Array<{ description: string; quantity: number }>; hasPrescription: boolean; mutate: (path: string, body: unknown, message: string) => Promise<void>; onError: (message: string) => void }) {
+function PharmacyEstimateForm({ acceptsAlternatives, orderId, requestedItems, hasPrescription, mutate, onError, workflow, requestedItemsPanel, prescription, previousEstimate }: {
+  acceptsAlternatives?: boolean;
+  orderId: string;
+  requestedItems: Array<{ description: string; quantity: number }>;
+  hasPrescription: boolean;
+  mutate: (path: string, body: unknown, message: string) => Promise<void>;
+  onError: (message: string) => void;
+  workflow: ReactNode;
+  requestedItemsPanel: ReactNode;
+  prescription: ReactNode;
+  previousEstimate: ReactNode;
+}) {
+  const formId = `pharmacy-quotation-${orderId}`;
   const initialRows = useMemo(() => {
     const validItems = requestedItems.filter((i) => !i.description.toLowerCase().includes('prescription attached'));
     if (validItems.length > 0) {
@@ -3640,8 +3670,6 @@ function PharmacyEstimateForm({ acceptsAlternatives, orderId, requestedItems, ha
       return acc + (q * p);
     }, 0);
   }, [medicineRows]);
-  const platformFee = 30;
-  const deliveryFee = 40;
   const discountAmount = Math.round(Math.round(subtotal * 100) / 10) / 100;
   const pharmacySettlement = subtotal - discountAmount;
 
@@ -3719,232 +3747,241 @@ function PharmacyEstimateForm({ acceptsAlternatives, orderId, requestedItems, ha
   }
 
   return (
-    <form className="pharmacy-single-estimate-card" aria-labelledby="medicine-quotation-title" onSubmit={handleSubmit}>
-      <header className="estimate-header-block">
-        <h2 className="estimate-header-title" id="medicine-quotation-title">Medicine quotation</h2>
-        <strong>{acceptsAlternatives ? 'Mark each proposed alternative for customer review.' : 'Exact medicines only'}</strong>
-        <p className="estimate-sub-text">Enter the available medicines, quantities, and unit prices.</p>
-      </header>
+    <div className={`pharmacy-order-layout has-quotation${hasPrescription ? ' has-prescription' : ''}`}>
+      <div className="pharmacy-order-workbench">
+        {workflow}
+        {requestedItemsPanel}
+        <form id={formId} className="pharmacy-single-estimate-card" aria-labelledby="medicine-quotation-title" onSubmit={handleSubmit}>
+          <header className="estimate-header-block">
+            <div className="estimate-header-top">
+              <h2 className="estimate-header-title" id="medicine-quotation-title">Medicine quotation</h2>
+              <span className="estimate-medicine-policy">{acceptsAlternatives ? 'Alternatives allowed' : 'Exact medicines only'}</span>
+            </div>
+            <p className="estimate-sub-text">Enter the available medicines, quantities, and unit prices.</p>
+            {acceptsAlternatives && <p className="estimate-sub-text">Mark each proposed alternative for customer review.</p>}
+          </header>
 
-      {/* Dynamic Medicine Rows Table */}
-      <div className="estimate-table-wrap">
-        <table className="estimate-table" role="table" aria-label="Medicines in quotation">
-          <colgroup>
-            <col />
-            <col className="estimate-quantity-column" />
-            <col className="estimate-price-column" />
-            <col className="estimate-total-column" />
-            <col className="estimate-action-column" />
-          </colgroup>
-          <thead role="rowgroup">
-            <tr>
-              <th scope="col">Medicine</th>
-              <th scope="col">Quantity</th>
-              <th scope="col">Unit price (₹)</th>
-              <th scope="col">Line total</th>
-              <th scope="col"><span className="sr-only">Actions</span></th>
-            </tr>
-          </thead>
-          <tbody role="rowgroup">
-            {medicineRows.map((row, index) => {
-              const qty = Number(row.quantity) || 0;
-              const unitPrice = Number(row.unitPrice) || 0;
-              const rowTotal = (qty * unitPrice).toFixed(2);
-              const dropdownPortalTarget = medicineInputRefs.current[row.id]?.closest('.pharmacy-shell');
-
-              return (
-                <tr key={row.id} role="row">
-                  <td className="estimate-medicine-cell" role="cell">
-                    <span className="estimate-mobile-label" aria-hidden="true">Medicine</span>
-                    {acceptsAlternatives && <label>
-                      <input type="checkbox" checked={alternativeRows.includes(row.id)}
-                        onChange={event => {
-                          const checked = event.target.checked;
-                          setAlternativeRows(ids => checked ? [...ids, row.id] : ids.filter(id => id !== row.id));
-                        }} /> Proposed alternative
-                    </label>}
-                    <div className="estimate-medicine-search">
-                      <input
-                        ref={(element) => { medicineInputRefs.current[row.id] = element; }}
-                        type="text"
-                        className="admin-input estimate-cell-input"
-                        placeholder="Search medicine"
-                        value={row.name}
-                        role="combobox"
-                        aria-label={`Medicine for row ${index + 1}`}
-                        aria-autocomplete="list"
-                        aria-expanded={activeSearchRowId === row.id && (isSearchingMedicines || medicineSearchResults.length > 0 || Boolean(medicineSearchError))}
-                        aria-controls={`estimate-medicine-results-${row.id}`}
-                        onFocus={() => {
-                          setMedicineSearchError(null);
-                          setActiveSearchRowId(row.id);
-                        }}
-                        onBlur={() => setActiveSearchRowId(null)}
-                        onChange={(e) => {
-                          updateRow(index, 'name', e.target.value);
-                          setActiveSearchRowId(row.id);
-                        }}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Escape') setActiveSearchRowId(null);
-                        }}
-                        required
-                      />
-                      {activeSearchRowId === row.id && activeSearchQuery.length >= 2 && (
-                        medicineDropdownPosition && dropdownPortalTarget
-                          ? createPortal(
-                            <div
-                              id={`estimate-medicine-results-${row.id}`}
-                              className="estimate-medicine-results"
-                              role="listbox"
-                              aria-label="Medicine search results"
-                              style={{
-                                position: 'fixed',
-                                top: medicineDropdownPosition.top,
-                                left: medicineDropdownPosition.left,
-                                right: 'auto',
-                                width: medicineDropdownPosition.width,
-                                maxHeight: medicineDropdownPosition.maxHeight,
-                              }}
-                            >
-                              {isSearchingMedicines ? (
-                                <p className="muted" role="status">Searching medicines…</p>
-                              ) : medicineSearchError ? (
-                                <p className="muted" role="alert">{medicineSearchError}</p>
-                              ) : medicineSearchResults.length ? (
-                                medicineSearchResults.map((medicine) => (
-                                  <button
-                                    key={medicine.id}
-                                    type="button"
-                                    role="option"
-                                    aria-selected={false}
-                                    onMouseDown={(event) => event.preventDefault()}
-                                    onClick={() => selectMedicine(index, medicine)}
-                                  >
-                                    <strong>{medicine.name} {medicine.strength} {medicine.dosageForm}</strong>
-                                    {medicine.genericName ? <small>{medicine.genericName}</small> : null}
-                                  </button>
-                                ))
-                              ) : (
-                                <p className="muted" role="status">No medicines found. Try a different search.</p>
-                              )}
-                            </div>,
-                            dropdownPortalTarget
-                          )
-                          : null
-                      )}
-                    </div>
-                  </td>
-                  <td role="cell">
-                    <span className="estimate-mobile-label" aria-hidden="true">Quantity</span>
-                    <input
-                      type="number"
-                      className="admin-input estimate-cell-input estimate-qty-input"
-                      min="1"
-                      step="1"
-                      placeholder="Qty"
-                      aria-label={`Quantity for row ${index + 1}`}
-                      value={row.quantity}
-                      onChange={(e) => updateRow(index, 'quantity', Math.max(1, parseInt(e.target.value, 10) || 1))}
-                      onWheel={(e) => e.currentTarget.blur()}
-                      required
-                    />
-                  </td>
-                  <td role="cell">
-                    <span className="estimate-mobile-label" aria-hidden="true">Unit price (₹)</span>
-                    <input
-                      type="number"
-                      className="admin-input estimate-cell-input estimate-price-input"
-                      min="0.01"
-                      step="0.01"
-                      placeholder="0.00"
-                      aria-label={`Unit price in rupees for row ${index + 1}`}
-                      value={row.unitPrice}
-                      onChange={(e) => updateRow(index, 'unitPrice', e.target.value)}
-                      onWheel={(e) => e.currentTarget.blur()}
-                      required
-                    />
-                  </td>
-                  <td className="estimate-row-total" role="cell">
-                    <span className="estimate-mobile-label">Line total</span>
-                    <span className="estimate-line-amount">₹{rowTotal}</span>
-                  </td>
-                  <td className="estimate-row-action" role="cell">
-                    <button
-                      type="button"
-                      className="estimate-remove-row-btn"
-                      aria-label={`Remove medicine row ${index + 1}`}
-                      title="Remove medicine"
-                      disabled={medicineRows.length <= 1}
-                      onClick={() => removeRow(index)}
-                    >
-                      ×
-                    </button>
-                  </td>
+          {/* Dynamic Medicine Rows Table */}
+          <div className="estimate-table-wrap">
+            <table className="estimate-table" role="table" aria-label="Medicines in quotation">
+              <colgroup>
+                <col />
+                <col className="estimate-quantity-column" />
+                <col className="estimate-price-column" />
+                <col className="estimate-total-column" />
+                <col className="estimate-action-column" />
+              </colgroup>
+              <thead role="rowgroup">
+                <tr>
+                  <th scope="col">Medicine</th>
+                  <th scope="col">Quantity</th>
+                  <th scope="col">Unit price (₹)</th>
+                  <th scope="col">Line total</th>
+                  <th scope="col"><span className="sr-only">Actions</span></th>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+              </thead>
+              <tbody role="rowgroup">
+                {medicineRows.map((row, index) => {
+                  const qty = Number(row.quantity) || 0;
+                  const unitPrice = Number(row.unitPrice) || 0;
+                  const rowTotal = (qty * unitPrice).toFixed(2);
+                  const dropdownPortalTarget = medicineInputRefs.current[row.id]?.closest('.pharmacy-shell');
 
-      {/* Button to add dynamic medicine rows */}
-      <div className="estimate-add-row-wrap">
-        <button
-          type="button"
-          className="btn-outline estimate-add-row-btn"
-          onClick={addRow}
-        >
-          <span aria-hidden="true">+</span> Add medicine
-        </button>
-      </div>
+                  return (
+                    <tr key={row.id} role="row">
+                      <td className="estimate-medicine-cell" role="cell">
+                        <span className="estimate-mobile-label" aria-hidden="true">Medicine</span>
+                        {acceptsAlternatives && <label>
+                          <input type="checkbox" checked={alternativeRows.includes(row.id)}
+                            onChange={event => {
+                              const checked = event.target.checked;
+                              setAlternativeRows(ids => checked ? [...ids, row.id] : ids.filter(id => id !== row.id));
+                            }} /> Proposed alternative
+                        </label>}
+                        <div className="estimate-medicine-search">
+                          <input
+                            ref={(element) => { medicineInputRefs.current[row.id] = element; }}
+                            type="text"
+                            className="admin-input estimate-cell-input"
+                            placeholder="Search medicine"
+                            value={row.name}
+                            role="combobox"
+                            aria-label={`Medicine for row ${index + 1}`}
+                            aria-autocomplete="list"
+                            aria-expanded={activeSearchRowId === row.id && (isSearchingMedicines || medicineSearchResults.length > 0 || Boolean(medicineSearchError))}
+                            aria-controls={`estimate-medicine-results-${row.id}`}
+                            onFocus={() => {
+                              setMedicineSearchError(null);
+                              setActiveSearchRowId(row.id);
+                            }}
+                            onBlur={() => setActiveSearchRowId(null)}
+                            onChange={(e) => {
+                              updateRow(index, 'name', e.target.value);
+                              setActiveSearchRowId(row.id);
+                            }}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Escape') setActiveSearchRowId(null);
+                            }}
+                            required
+                          />
+                          {activeSearchRowId === row.id && activeSearchQuery.length >= 2 && (
+                            medicineDropdownPosition && dropdownPortalTarget
+                              ? createPortal(
+                                <div
+                                  id={`estimate-medicine-results-${row.id}`}
+                                  className="estimate-medicine-results"
+                                  role="listbox"
+                                  aria-label="Medicine search results"
+                                  style={{
+                                    position: 'fixed',
+                                    top: medicineDropdownPosition.top,
+                                    left: medicineDropdownPosition.left,
+                                    right: 'auto',
+                                    width: medicineDropdownPosition.width,
+                                    maxHeight: medicineDropdownPosition.maxHeight,
+                                  }}
+                                >
+                                  {isSearchingMedicines ? (
+                                    <p className="muted" role="status">Searching medicines…</p>
+                                  ) : medicineSearchError ? (
+                                    <p className="muted" role="alert">{medicineSearchError}</p>
+                                  ) : medicineSearchResults.length ? (
+                                    medicineSearchResults.map((medicine) => (
+                                      <button
+                                        key={medicine.id}
+                                        type="button"
+                                        role="option"
+                                        aria-selected={false}
+                                        onMouseDown={(event) => event.preventDefault()}
+                                        onClick={() => selectMedicine(index, medicine)}
+                                      >
+                                        <strong>{medicine.name} {medicine.strength} {medicine.dosageForm}</strong>
+                                        {medicine.genericName ? <small>{medicine.genericName}</small> : null}
+                                      </button>
+                                    ))
+                                  ) : (
+                                    <p className="muted" role="status">No medicines found. Try a different search.</p>
+                                  )}
+                                </div>,
+                                dropdownPortalTarget
+                              )
+                              : null
+                          )}
+                        </div>
+                      </td>
+                      <td role="cell">
+                        <span className="estimate-mobile-label" aria-hidden="true">Quantity</span>
+                        <input
+                          type="number"
+                          className="admin-input estimate-cell-input estimate-qty-input"
+                          min="1"
+                          step="1"
+                          placeholder="Qty"
+                          aria-label={`Quantity for row ${index + 1}`}
+                          value={row.quantity}
+                          onChange={(e) => updateRow(index, 'quantity', Math.max(1, parseInt(e.target.value, 10) || 1))}
+                          onWheel={(e) => e.currentTarget.blur()}
+                          required
+                        />
+                      </td>
+                      <td role="cell">
+                        <span className="estimate-mobile-label" aria-hidden="true">Unit price (₹)</span>
+                        <input
+                          type="number"
+                          className="admin-input estimate-cell-input estimate-price-input"
+                          min="0.01"
+                          step="0.01"
+                          placeholder="0.00"
+                          aria-label={`Unit price in rupees for row ${index + 1}`}
+                          value={row.unitPrice}
+                          onChange={(e) => updateRow(index, 'unitPrice', e.target.value)}
+                          onWheel={(e) => e.currentTarget.blur()}
+                          required
+                        />
+                      </td>
+                      <td className="estimate-row-total" role="cell">
+                        <span className="estimate-mobile-label">Line total</span>
+                        <span className="estimate-line-amount">₹{rowTotal}</span>
+                      </td>
+                      <td className="estimate-row-action" role="cell">
+                        <button
+                          type="button"
+                          className="estimate-remove-row-btn"
+                          aria-label={`Remove medicine row ${index + 1}`}
+                          title="Remove medicine"
+                          disabled={medicineRows.length <= 1}
+                          onClick={() => removeRow(index)}
+                        >
+                          ×
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
 
-      <div className="estimate-bottom">
-        <div className="estimate-fields">
-          <label className="estimate-field-label estimate-notes-field">
-            <span>Stock and dispensing notes <small>(optional)</small></span>
-            <textarea
-              rows={3}
-              className="admin-input estimate-notes-textarea"
-              placeholder="Add stock availability or handling instructions"
-              value={stockNotes}
-              onChange={(e) => setStockNotes(e.target.value)}
-            />
-          </label>
-        </div>
-        <div className="estimate-pricing-summary">
-          <h3>Quotation summary</h3>
-          <dl className="estimate-calc-summary">
+          {/* Button to add dynamic medicine rows */}
+          <div className="estimate-add-row-wrap">
+            <button
+              type="button"
+              className="btn-outline estimate-add-row-btn"
+              onClick={addRow}
+            >
+              <span aria-hidden="true">+</span> Add medicine
+            </button>
+          </div>
+
+          <div className="estimate-notes-section">
+            <label className="estimate-field-label estimate-notes-field">
+              <span>Stock and dispensing notes <small>(optional)</small></span>
+              <textarea
+                rows={3}
+                className="admin-input estimate-notes-textarea"
+                placeholder="Add stock availability or handling instructions"
+                value={stockNotes}
+                onChange={(e) => setStockNotes(e.target.value)}
+              />
+            </label>
+          </div>
+
+          {/* Inline Feedback Alerts */}
+          {localError && (
+            <div className="estimate-inline-alert is-error" role="alert">
+              <InlineIcon name="alert" size={15} /> {localError}
+            </div>
+          )}
+          {localSuccess && (
+            <div className="estimate-inline-alert is-success" role="status">
+              <InlineIcon name="check" size={15} /> {localSuccess}
+            </div>
+          )}
+
+        </form>
+        {previousEstimate}
+      </div>
+      <div className="pharmacy-order-review">
+        {prescription}
+        <section className="estimate-pricing-summary" aria-labelledby="quotation-summary-title">
+          <h3 id="quotation-summary-title">Quotation summary</h3>
+          <dl className="estimate-calc-summary" aria-live="polite">
             <div><dt>Medicine subtotal</dt><dd>₹{subtotal.toFixed(2)}</dd></div>
-            <div><dt>Platform fee</dt><dd>₹{platformFee.toFixed(2)}</dd></div>
-            <div><dt>Delivery fee</dt><dd>₹{deliveryFee.toFixed(2)}</dd></div>
-            <div className="estimate-payable"><dt>Customer total</dt><dd>₹{(subtotal + platformFee + deliveryFee).toFixed(2)}</dd></div>
             <div><dt>Ziviplus discount (10%)</dt><dd>−₹{discountAmount.toFixed(2)}</dd></div>
             <div className="estimate-payable"><dt>Payable to pharmacy</dt><dd>₹{pharmacySettlement.toFixed(2)}</dd></div>
           </dl>
           <p>Admin settles your medicine subtotal less 10% after delivery.</p>
-          <button type="submit" className="primary estimate-submit-action" disabled={isSubmitting || subtotal <= 0}>
+          <button type="submit" form={formId} className="primary estimate-submit-action" disabled={isSubmitting || subtotal <= 0}>
             {isSubmitting ? 'Sending…' : 'Send quotation to customer'}
           </button>
-        </div>
+        </section>
       </div>
-
-      {/* Inline Feedback Alerts */}
-      {localError && (
-        <div className="estimate-inline-alert is-error" role="alert">
-          <InlineIcon name="alert" size={15} /> {localError}
-        </div>
-      )}
-      {localSuccess && (
-        <div className="estimate-inline-alert is-success" role="status">
-          <InlineIcon name="check" size={15} /> {localSuccess}
-        </div>
-      )}
-
-    </form>
+    </div>
   );
 }
 
 function OrderDetails({ application, order, pharmacies, mutate, back, download, view, onError }: { application: Role; order: Order; pharmacies: Choice[]; mutate: (path: string, body: unknown, message: string) => Promise<void>; back: () => void; download: (orderId: string, fileId: string, filename: string) => Promise<void>; view: (orderId: string, fileId: string) => Promise<string>; onError: (message: string) => void }) {
+  const isPharmacy = application === 'PHARMACY';
   const [prescriptionPreview, setPrescriptionPreview] = useState<{ url: string; name: string; mimeType: string } | null>(null);
   const [prescriptionThumbnails, setPrescriptionThumbnails] = useState<Record<string, string>>({});
   const [rejectionModalOpen, setRejectionModalOpen] = useState(false);
@@ -3954,6 +3991,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
   const [verificationReasonSelect, setVerificationReasonSelect] = useState('Prescription issue date or doctor registration number unclear');
   const [customVerificationText, setCustomVerificationText] = useState('');
   useEffect(() => {
+    if (isPharmacy) return;
     let active = true;
     const objectUrls: string[] = [];
     void Promise.all((order.files || []).filter((file) => file.mimeType.startsWith('image/')).map(async (file) => {
@@ -3971,12 +4009,11 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
       active = false;
       objectUrls.forEach((url) => URL.revokeObjectURL(url));
     };
-  }, [order.id, order.files, view]);
+  }, [isPharmacy, order.id, order.files, view]);
   useEffect(() => () => {
     if (prescriptionPreview) URL.revokeObjectURL(prescriptionPreview.url);
   }, [prescriptionPreview]);
 
-  const isPharmacy = application === 'PHARMACY';
   const canQuote = isPharmacy && order.prescriptionVerificationStatus !== 'REJECTED'
     && ['ASSIGNED', 'REVIEWING', 'NEEDS_DETAILS', 'PHARMACY_ASSIGNED', 'AWAITING_PHARMACY_QUOTATION', 'NEW'].includes(order.status);
   const backButton = <button type="button" className="detail-back-button" onClick={back}>
@@ -4040,8 +4077,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
     )}
   </>;
 
-  const prescriptionDetails = <>
-    {order.files?.length ? <div className="detail-section">
+  const prescriptionFiles = order.files?.length ? <div className="detail-section">
       <div className="prescription-section-header">
         <h3 style={{ margin: 0 }}>Original Prescription Files</h3>
         <div className="prescription-section-badges">
@@ -4093,8 +4129,9 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
           </div>
         </div>)}
       </div>
-    </div> : null}
+    </div> : null;
 
+  const requestedItems = <>
     {order.items?.some((item) => !item.description.toLowerCase().includes('prescription attached')) ? (
       <div className="detail-section">
         <h3>Requested items</h3>
@@ -4131,6 +4168,10 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
       <label>Assign pharmacy<select id="pharmacy-choice"><option value="">Choose pharmacy</option>{pharmacies.filter((item) => item.active !== false).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button onClick={() => { const pharmacyId = (document.getElementById('pharmacy-choice') as HTMLSelectElement).value; if (pharmacyId) void mutate(`/orders/${order.id}/assign-pharmacy`, { pharmacyId }, 'Pharmacy assigned'); }}>Assign</button></label>
     </div> : <div className="pharmacy-actions">
       <h3>Pharmacy workflow</h3>
+      {canQuote && order.pharmacyRouting && <p className="order-stock-guidance">
+        {order.pharmacyRouting === 'ONLY' ? 'This pharmacy only. Reporting missing stock closes the request.'
+          : 'Missing stock? Release this request to other eligible pharmacies.'}
+      </p>}
       {(() => {
         const payStatus = (order.paymentStatus || '').toUpperCase().trim();
         const isPaidOrCod = payStatus === 'PAID' || payStatus === 'COD_PENDING';
@@ -4150,9 +4191,6 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
             </button>}
             {!isRejectedTerminal && ['NEW', 'ASSIGNED', 'NEEDS_DETAILS', 'PHARMACY_ASSIGNED', 'AWAITING_PHARMACY_QUOTATION'].includes(order.status) && (
               <>
-                <p className="pharmacy-workflow-banner tone-neutral">
-                  Check stock and send an itemized quotation to the customer.
-                </p>
                 <button className="workflow-action-btn is-warning-outline" onClick={() => setVerificationModalOpen(true)}>
                   {order.status === 'NEEDS_DETAILS' ? 'Update Verification Request' : 'Mark Verification Required'}
                 </button>
@@ -4233,29 +4271,51 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
     {isPharmacy ? (
       <>
         <header className="pharmacy-order-heading">
-          {backButton}
-          <h1>Order {order.publicId}</h1>
-        </header>
-        {orderMetadata}
-        {canQuote && order.pharmacyRouting && <div className="rx-stock-policy">
-          <MedicinePreference order={order} />
-          {order.pharmacyRouting === 'ONLY' ? 'This pharmacy only. Reporting missing stock closes the request.'
-            : 'If stock is missing, report it to release this request to other eligible pharmacies.'}
-        </div>}
-        <div className={`pharmacy-order-layout${canQuote || currentEstimate ? ' has-quotation' : ''}`}>
-          <div className="pharmacy-order-context">
-            {prescriptionDetails}
-            {orderActions}
+          <div className="pharmacy-order-title">
+            <h1>Order {order.publicId}</h1>
+            <span className={`detail-status-pill detail-status-${order.status.toLowerCase()}`}>
+              {formatOrderStatus(order.status, order.paymentStatus, order.statusHistory?.[0]?.note, order.prescriptionVerificationStatus)}
+            </span>
           </div>
-          {(canQuote || currentEstimate) && (
-            <div className="pharmacy-order-quotation">
-              {canQuote && <PharmacyEstimateForm acceptsAlternatives={order.acceptsAlternatives} orderId={order.id} requestedItems={order.items || []} hasPrescription={Boolean(order.files?.length)} mutate={mutate} onError={onError} />}
-              {currentEstimate}
-            </div>
-          )}
-        </div>
+          {backButton}
+        </header>
+        <dl className="pharmacy-order-meta">
+          <div><dt>Pharmacy</dt><dd>{order.pharmacyAssignments?.[0]?.pharmacy?.name || 'Unassigned'}</dd></div>
+          <div><dt>Ordered</dt><dd>{new Date(order.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</dd></div>
+          {order.prescriptionIssueDate && <div>
+            <dt>Issued</dt>
+            <dd>{new Date(order.prescriptionIssueDate).toLocaleDateString('en-IN', { dateStyle: 'medium' })}
+              {order.issueDateUnconfirmed && <span className="order-date-warning" title="Issue date unconfirmed by customer. Verification required."><InlineIcon name="alert" size={13} /> Date unconfirmed</span>}
+            </dd>
+          </div>}
+          {order.prescriptionExpiryDate && <div><dt>Expires</dt><dd>{new Date(order.prescriptionExpiryDate).toLocaleDateString('en-IN', { dateStyle: 'medium' })}</dd></div>}
+          {order.rejectionReason && <div className="order-rejection-reason"><dt>Rejection reason</dt><dd>{order.rejectionReason}</dd></div>}
+        </dl>
+        {canQuote && !!order.files?.length && <nav className="order-section-shortcuts" aria-label="Order sections">
+          <a href="#rx-document-title">Read prescription</a>
+          <a href="#medicine-quotation-title">Enter medicines <span aria-hidden="true">↓</span></a>
+        </nav>}
+        {canQuote ? <PharmacyEstimateForm
+          acceptsAlternatives={order.acceptsAlternatives}
+          orderId={order.id}
+          requestedItems={order.items || []}
+          hasPrescription={Boolean(order.files?.length)}
+          mutate={mutate}
+          onError={onError}
+          workflow={orderActions}
+          requestedItemsPanel={requestedItems}
+          previousEstimate={currentEstimate}
+          prescription={order.files?.length ? <PrescriptionPanel orderId={order.id} files={order.files} verificationStatus={order.prescriptionVerificationStatus} view={view} /> : null}
+        /> : <div className={`pharmacy-order-layout${order.files?.length ? ' has-prescription' : ''}`}>
+          <div className="pharmacy-order-workbench">
+            {orderActions}
+            {requestedItems}
+            {currentEstimate}
+          </div>
+          {!!order.files?.length && <div className="pharmacy-order-review"><PrescriptionPanel orderId={order.id} files={order.files} verificationStatus={order.prescriptionVerificationStatus} view={view} /></div>}
+        </div>}
       </>
-    ) : <>{backButton}{orderMetadata}{prescriptionDetails}{currentEstimate}{orderActions}</>}
+    ) : <>{backButton}{orderMetadata}{prescriptionFiles}{requestedItems}{currentEstimate}{orderActions}</>}
     {verificationModalOpen && (
       <div className="prescription-viewer-backdrop" onClick={() => setVerificationModalOpen(false)}>
         <section className="prescription-viewer pharmacy-action-modal" role="dialog" aria-modal="true" aria-label="Mark Verification Required" onClick={(e) => e.stopPropagation()}>

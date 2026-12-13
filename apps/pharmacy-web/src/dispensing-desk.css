@@ -14,7 +14,9 @@
   --desk-page-width: 1520px;
   --desk-page-gutter: clamp(16px, 2.5vw, 32px);
   --desk-page-top: 20px;
-  --desk-section-gap: 14px;
+  --desk-section-gap: 16px;
+  --desk-card-padding: 18px;
+  --desk-card-radius: 14px;
   --desk-filter-height: 40px;
   font-family: var(--desk-heading);
 }
@@ -72,7 +74,15 @@
 .pharmacy-shell .topbar .pharmacy-breadcrumb .breadcrumb-current {
   color: var(--desk-muted);
   font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+.pharmacy-shell .topbar .pharmacy-breadcrumb { flex: 1; flex-wrap: nowrap; overflow: hidden; }
+.pharmacy-shell .topbar-actions > .pharmacy-header-identity { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: clamp(120px, 15vw, 220px); margin-right: 2px; color: var(--desk-ink); }
+.pharmacy-shell .pharmacy-header-avatar { display: grid; place-items: center; flex: 0 0 28px; width: 28px; height: 28px; border: 1px solid var(--desk-rule); border-radius: 50%; background: var(--desk-selected); color: var(--desk-action); font-size: 12px; font-weight: 700; }
+.pharmacy-shell .pharmacy-header-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--desk-ink); font: 600 13px/1.3 var(--desk-heading); }
 .pharmacy-shell .pharmacy-main-content > :is(.rx-desk, .pharmacy-orders-view, .pharmacy-analytics-view, .pharmacy-settings-view, .pharmacy-order-detail) {
   box-sizing: border-box;
   width: 100%;
@@ -90,20 +100,46 @@
 .pharmacy-shell .pharmacy-main-content :is(.pharmacy-page-header, .rx-desk-title, .pharmacy-order-heading) h1 {
   margin: 0;
   color: var(--desk-ink);
-  font: 650 clamp(24px, 2.5vw, 34px)/1.15 var(--desk-heading);
+  font: 650 clamp(24px, 2vw, 28px)/1.15 var(--desk-heading);
   letter-spacing: -.04em;
   overflow-wrap: anywhere;
 }
 .pharmacy-shell .pharmacy-main-content :is(.pharmacy-table-card, .pharmacy-analytics-kpi-card, .pharmacy-settings-card, .pharmacy-audit-box, .pharmacy-filters-bar, .panel.detail) {
   background: var(--desk-paper) !important;
   border: 1px solid var(--desk-rule);
-  border-radius: 12px;
+  border-radius: var(--desk-card-radius);
   box-shadow: 0 2px 5px rgb(20 41 64 / 3%);
 }
 .pharmacy-shell:not(.pharmacy-dark) .main :is(.pharmacy-primary-action-btn, .pharmacy-save-btn, .pharmacy-btn-primary, .pharmacy-audit-download-btn) {
   background: var(--desk-action); border-color: var(--desk-action); color: white;
 }
 .pharmacy-shell .pharmacy-table-v2 tbody tr:hover { background: var(--desk-selected); }
+.pharmacy-shell .pharmacy-main-content :is(.pharmacy-settings-card, .pharmacy-analytics-kpi-card, .pharmacy-audit-box, .pharmacy-filters-bar) {
+  padding: var(--desk-card-padding);
+}
+.pharmacy-shell .pharmacy-main-content :is(.pharmacy-table-header-strip, .pharmacy-bill-toolbar) {
+  padding: var(--desk-card-padding);
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.pharmacy-shell .pharmacy-main-content :is(.pharmacy-settings-card h2, .pharmacy-audit-box h2, .pharmacy-table-header-title) {
+  font: 650 17px/1.3 var(--desk-heading);
+  letter-spacing: -.02em;
+}
+.pharmacy-shell .pharmacy-settings-card h2 { margin: 0 0 var(--desk-section-gap); }
+.pharmacy-shell .pharmacy-account-card h2 { margin: 0; }
+.pharmacy-shell .pharmacy-settings-card .branch-details { margin: 0; gap: 0 var(--desk-section-gap); }
+.pharmacy-shell .pharmacy-settings-toggle-row { padding-top: 0; margin-bottom: var(--desk-section-gap); }
+.pharmacy-shell .pharmacy-main-content :is(.pharmacy-analytics-kpis, .rx-finance-totals) { gap: var(--desk-section-gap); }
+.pharmacy-shell .pharmacy-analytics-kpi-card { gap: 8px; }
+.pharmacy-shell .pharmacy-analytics-kpi-card :is(.pharmacy-analytics-kpi-eyebrow, .pharmacy-analytics-kpi-val) { margin: 0; }
+.pharmacy-shell .pharmacy-analytics-kpi-card .pharmacy-analytics-kpi-delta { margin-top: auto; }
+.pharmacy-shell .pharmacy-main-content :is(.pharmacy-primary-action-btn, .pharmacy-save-btn, .pharmacy-audit-download-btn, .pharmacy-btn-primary, .pharmacy-btn-secondary) {
+  min-height: var(--desk-filter-height);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
 @media (min-width: 769px) {
   .pharmacy-shell { --rail-width: clamp(188px, 15vw, 222px); }
   .pharmacy-shell .sidebar {
@@ -141,7 +177,6 @@
 .rx-desk button, .rx-desk input, .rx-desk select { font-family: inherit; }
 .rx-desk :is(button, select, input):focus-visible { outline: 2px solid var(--desk-action); outline-offset: 2px; }
 .rx-desk-title, .rx-panel-heading, .rx-list-footer, .rx-report header, .rx-activity-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.rx-desk-title p { color: var(--desk-muted); margin: 6px 0 0; font-size: 14px; overflow-wrap: anywhere; }
 .rx-desk .rx-primary {
   display: flex;
   flex: 0 0 auto;
@@ -183,20 +218,20 @@
 .rx-desk .rx-stage:first-child { border-start-start-radius: 15px; border-end-start-radius: 15px; }
 .rx-desk .rx-stage:last-child { border-start-end-radius: 15px; border-end-end-radius: 15px; }
 .rx-desk .rx-stage:focus-visible { z-index: 1; outline-offset: -3px; }
-.rx-desk-columns { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(280px, 1fr); gap: 20px; align-items: start; }
-.rx-paper { min-width: 0; background: var(--desk-paper); border: 1px solid var(--desk-rule); border-radius: 16px; box-shadow: 0 1px 3px rgb(24 42 31 / 4%); }
-.rx-desk h2 { margin: 0; color: inherit; font: 650 18px/1.25 var(--desk-heading); letter-spacing: -.025em; }
-.rx-panel-heading { padding: 20px 20px 14px; justify-content: flex-start; gap: 8px; }
+.rx-desk-columns { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(280px, 1fr); gap: var(--desk-section-gap); align-items: stretch; }
+.rx-paper { min-width: 0; background: var(--desk-paper); border: 1px solid var(--desk-rule); border-radius: var(--desk-card-radius); box-shadow: 0 1px 3px rgb(24 42 31 / 4%); }
+.rx-desk h2 { margin: 0; color: inherit; font: 650 17px/1.3 var(--desk-heading); letter-spacing: -.02em; }
+.rx-panel-heading { padding: var(--desk-card-padding) var(--desk-card-padding) 12px; justify-content: flex-start; gap: 8px; }
 .rx-tools { display: flex; gap: 8px; padding: 0 18px 16px; }
-.rx-search { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 0; padding-inline: 11px; border: 1px solid transparent; border-radius: 10px; color: var(--desk-muted); background: var(--desk-wash); }
+.rx-search { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 0; box-sizing: border-box; height: var(--desk-filter-height); padding-inline: 11px; border: 1px solid var(--desk-rule); border-radius: 10px; color: var(--desk-muted); background: var(--desk-paper); }
 .rx-search svg { flex: 0 0 auto; }
 .rx-search:focus-within { outline: 2px solid var(--desk-action); }
-.rx-search input { width: 100%; min-width: 0; height: 40px; border: 0; background: transparent; color: var(--desk-ink); }
+.rx-search input { width: 100%; min-width: 0; height: calc(var(--desk-filter-height) - 2px); border: 0; background: transparent; color: var(--desk-ink); }
 .rx-desk .rx-search input:focus-visible { outline: 0; }
-.rx-tools select { max-width: 43%; border: 1px solid var(--desk-rule); border-radius: 10px; padding: 6px 10px; background: var(--desk-paper); color: var(--desk-ink); font-size: 13px; }
+.rx-tools select { box-sizing: border-box; height: var(--desk-filter-height); max-width: 43%; border: 1px solid var(--desk-rule); border-radius: 10px; padding: 6px 10px; background: var(--desk-paper); color: var(--desk-ink); font-size: 13px; }
 .rx-table { table-layout: fixed; width: 100%; border-collapse: collapse; white-space: normal; }
 .rx-table th, .rx-table td { padding: 10px; border-bottom: 1px solid var(--desk-rule); text-align: left; color: var(--desk-muted); }
-.rx-table thead th { padding-block: 10px; border-top: 1px solid var(--desk-rule); font-size: 11px; letter-spacing: .025em; background: var(--desk-wash); color: var(--desk-muted); }
+.rx-table thead th { padding-block: 10px; border-top: 0; font-size: 11px; letter-spacing: .025em; background: var(--desk-paper); color: var(--desk-muted); }
 .rx-table :is(td,th):first-child { width: 44%; padding-left: 18px; }
 .rx-table :is(td,th):nth-child(2) { width: 31%; }
 .rx-table :is(td,th):last-child { padding-right: 18px; }
@@ -218,8 +253,9 @@
 .rx-list-footer button { min-width: 36px; min-height: 34px; }
 .rx-list-footer button:hover:not(:disabled) { background: var(--desk-selected); }
 .rx-list-footer button:disabled { opacity: .4; cursor: default; }
-.rx-insights { display: grid; gap: 16px; min-width: 0; }
-.rx-report { padding: 20px; color: var(--desk-ink); }
+.rx-insights { display: flex; flex-direction: column; gap: var(--desk-section-gap); min-width: 0; }
+.rx-insights > .rx-demand { flex: 1; }
+.rx-report { padding: var(--desk-card-padding); color: var(--desk-ink); }
 .rx-report select { max-width: 50%; min-height: 34px; border: 1px solid var(--desk-rule); border-radius: 9px; background: var(--desk-paper); color: var(--desk-ink); font-size: 12px; padding: 4px 7px; }
 .rx-report-total { display: flex; gap: 10px; align-items: baseline; margin: 13px 0; color: var(--desk-muted); }
 .rx-report-total strong { font-size: 38px; font-weight: 600; line-height: 1; letter-spacing: -.05em; color: var(--desk-ink); }
@@ -233,14 +269,14 @@
 .rx-chart-fill { fill: var(--desk-chart-fill); }
 .rx-chart-range { display: flex; justify-content: space-between; font-size: 10px; color: var(--desk-muted); margin-top: 4px; }
 .rx-chart-empty { font-size: 12px; color: var(--desk-muted); }
-.rx-demand ol { list-style: none; padding: 0 18px 8px; margin: 0; }
+.rx-demand ol { list-style: none; padding: 0 var(--desk-card-padding) 8px; margin: 0; }
 .rx-demand li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--desk-rule); font-size: 13px; overflow-wrap: anywhere; }
 .rx-demand li strong { font-variant-numeric: tabular-nums; }
 .rx-demand small { font-size: 11px; color: var(--desk-muted); font-weight: 500; }
-.rx-demand p { margin: 0; padding: 4px 18px 18px; color: var(--desk-muted); }
+.rx-demand p { margin: 0; padding: 4px var(--desk-card-padding) var(--desk-card-padding); color: var(--desk-muted); }
 @media (max-width: 1060px) {
   .rx-desk-columns { grid-template-columns: minmax(0,1fr); }
-  .rx-insights { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; }
+  .rx-insights { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: stretch; }
   .pharmacy-shell .rx-stage { padding: 12px; gap: 0 8px; }
 }
 @media (max-width: 700px) {
@@ -259,7 +295,7 @@
   .pharmacy-shell .rx-stage { grid-template-columns: 32px 1fr; padding: 10px; }
   .rx-stage .rx-icon { height: 32px; }
   .pharmacy-shell .rx-stage strong { font-size: 24px; }
-  .rx-panel-heading { padding: 14px 12px 10px; }
+  .rx-panel-heading { padding: var(--desk-card-padding) var(--desk-card-padding) 12px; }
   .rx-tools { padding: 0 10px 12px; }
   .rx-table :is(th,td):nth-child(3) { display: none; }
   .rx-table :is(th,td):first-child { padding-left: 10px; width: 55%; }
@@ -319,13 +355,28 @@
 @container prescription-requests (max-width: 690px) {
   .pharmacy-shell .pharmacy-prescription-requests-view .pharmacy-filters-top-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+@container prescription-requests (max-width: 600px) {
+  .pharmacy-shell .pharmacy-prescription-requests-view .pharmacy-table-v2 { display: block; min-width: 0; width: 100%; }
+  .pharmacy-prescription-requests-view .pharmacy-table-v2 thead { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .pharmacy-prescription-requests-view .pharmacy-table-v2 tbody { display: grid; gap: 12px; padding: var(--desk-card-padding); }
+  .pharmacy-prescription-requests-view .pharmacy-table-v2 tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 14px; border: 1px solid var(--desk-rule); border-radius: 10px; }
+  .pharmacy-shell .pharmacy-prescription-requests-view .pharmacy-table-v2 tbody td { display: block; min-width: 0; padding: 0; border: 0; text-align: left !important; overflow-wrap: anywhere; }
+  .pharmacy-prescription-requests-view td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 5px; color: var(--desk-muted); font-size: 11px; font-weight: 500; }
+  .pharmacy-prescription-requests-view td[data-label="Actions"] { grid-column: 1 / -1; }
+  .pharmacy-prescription-requests-view td[data-label="Actions"]::before { display: none; }
+  .pharmacy-prescription-requests-view .pharmacy-table-actions { display: flex; width: 100%; justify-content: flex-start; flex-wrap: wrap; gap: 8px; }
+  .pharmacy-prescription-requests-view .pharmacy-table-actions .pharmacy-action-btn { min-height: 40px; flex: 1; justify-content: center; }
+  .pharmacy-prescription-requests-view .pharmacy-table-actions .pharmacy-action-btn.secondary { flex: 0 0 40px; }
+  .pharmacy-prescription-requests-view .pharmacy-status-pill { max-width: 100%; white-space: normal; }
+  .pharmacy-prescription-requests-view .pharmacy-table-v2 tbody tr:has(td[colspan]) { display: block; }
+}
 .pharmacy-shell .pharmacy-page-header .pharmacy-primary-action-btn { margin: 0; }
 .pharmacy-shell .pharmacy-financials-view .rx-finance-totals {
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  gap: var(--desk-section-gap);
   margin: 0;
 }
-.pharmacy-shell .rx-finance-totals .pharmacy-analytics-kpi-card { padding: 14px 16px; gap: 5px; min-width: 0; }
+.pharmacy-shell .rx-finance-totals .pharmacy-analytics-kpi-card { padding: var(--desk-card-padding); gap: 8px; min-width: 0; }
 .pharmacy-shell .rx-finance-totals .pharmacy-analytics-kpi-eyebrow { text-transform: none; font-size: 13px; letter-spacing: 0; }
 .pharmacy-shell .rx-finance-totals .pharmacy-analytics-kpi-val { font-size: clamp(20px, 2vw, 28px); line-height: 1.2; font-variant-numeric: tabular-nums; }
 .pharmacy-shell .pharmacy-financials-view .pharmacy-filters-top-row {
@@ -349,7 +400,7 @@
   align-items: center;
   justify-content: flex-start;
   gap: 12px;
-  padding: 18px;
+  padding: var(--desk-card-padding);
   text-align: left;
 }
 .pharmacy-shell .pharmacy-audit-box :is(h2,.pharmacy-audit-icon-box,.pharmacy-audit-download-btn) { margin: 0; }
@@ -391,14 +442,17 @@
 
 /* Order details and quotation */
 .pharmacy-order-detail {
-  --order-card-padding: clamp(14px, 1.65vw, 22px);
+  --order-card-padding: var(--desk-card-padding);
   --order-control-height: 40px;
   container: pharmacy-order / inline-size;
   display: grid;
   color: var(--desk-ink);
 }
-.pharmacy-order-heading { display: grid; justify-items: start; gap: 3px; }
+.pharmacy-shell .pharmacy-main-content > .pharmacy-order-detail { padding-top: var(--desk-page-top); gap: var(--desk-section-gap); }
+.pharmacy-order-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; }
 .pharmacy-order-heading .detail-back-button {
+  flex-shrink: 0;
+  align-self: center;
   min-height: 28px;
   padding: 4px 0;
   border-color: transparent;
@@ -407,33 +461,43 @@
   font: 600 13px var(--desk-heading);
 }
 .pharmacy-order-heading .detail-back-button:hover { text-decoration: underline; }
-.pharmacy-shell .pharmacy-order-detail .detail-grid {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
-  gap: 10px 16px;
+.pharmacy-order-meta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 12px 20px;
   margin: 0;
   padding: 12px 16px;
-  border-color: var(--desk-rule);
-  border-radius: 14px;
+  border: 1px solid var(--desk-rule);
+  border-radius: 10px;
   background: var(--desk-paper);
+  font-size: 12px;
+  line-height: 1.5;
 }
-.pharmacy-order-detail .detail-grid > div { min-width: 0; gap: 3px; }
-.pharmacy-order-detail .detail-grid .muted { color: var(--desk-muted); }
-.pharmacy-order-detail .detail-grid strong { color: var(--desk-ink); font-size: 13px; overflow-wrap: anywhere; }
+.pharmacy-order-meta > div { min-width: 0; }
+.pharmacy-order-meta > div + div { padding-left: 20px; border-left: 1px solid var(--desk-rule); }
+.pharmacy-order-meta dt { margin-bottom: 4px; color: var(--desk-muted); font-size: 12px; }
+.pharmacy-order-meta dd { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; margin: 0; color: var(--desk-ink); font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.order-date-warning { display: inline-flex; align-items: center; gap: 4px; color: #a15c06; font-size: 11px; font-weight: 500; }
+.pharmacy-dark .order-date-warning { color: #fcd34d; }
+.pharmacy-order-meta .order-rejection-reason { grid-column: 1 / -1; border-top: 1px solid var(--desk-rule); border-left: 0; padding: 10px 0 0; }
 .pharmacy-order-detail .detail-status-pill { max-width: 100%; border-color: transparent; }
-.pharmacy-order-detail .detail-rejection-banner { grid-column: 1 / -1; }
-.pharmacy-order-layout, .pharmacy-order-context, .pharmacy-order-quotation {
+.pharmacy-order-layout, .pharmacy-order-workbench, .pharmacy-order-review {
   display: grid;
   min-width: 0;
-  gap: 16px;
+  gap: var(--desk-section-gap);
   align-content: start;
 }
-.pharmacy-order-context { grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); align-items: start; }
+.pharmacy-order-layout { align-items: start; }
+.pharmacy-order-review { align-self: start; }
+.pharmacy-order-title { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; gap: 6px 12px; }
+.order-section-shortcuts { display: none; }
+#rx-document-title, #medicine-quotation-title { scroll-margin-top: 96px; }
 .pharmacy-order-detail :is(.detail-section, .pharmacy-actions, .estimate-summary, .pharmacy-single-estimate-card) {
   min-width: 0;
   margin: 0;
   padding: var(--order-card-padding);
   border: 1px solid var(--desk-rule);
-  border-radius: 14px;
+  border-radius: var(--desk-card-radius);
   background: var(--desk-paper);
   box-shadow: none;
 }
@@ -464,14 +528,63 @@
 }
 .pharmacy-order-detail .prescription-file .actions button:hover { background: var(--desk-selected); }
 .pharmacy-order-detail .pharmacy-workflow-banner { width: 100%; margin: 0; }
-.pharmacy-order-detail .pharmacy-actions .actions { display: grid; grid-template-columns: minmax(0, 1fr); }
-.pharmacy-order-detail .pharmacy-actions .workflow-action-btn { min-height: 36px; border-radius: 8px; }
+.pharmacy-order-detail .pharmacy-actions .actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); }
+.order-stock-guidance { margin: 0; color: var(--desk-muted); font-size: 12px; }
+.pharmacy-order-detail .pharmacy-actions .pharmacy-workflow-banner { grid-column: 1 / -1; grid-row: 1; }
+.pharmacy-order-detail .pharmacy-actions { padding: var(--desk-card-padding); }
+.pharmacy-order-detail .pharmacy-actions .workflow-action-btn { min-height: 44px; padding: 8px 12px; border-radius: 8px; line-height: 1.4; }
+
+.rx-document-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--desk-rule);
+  border-radius: var(--desk-card-radius);
+  background: var(--desk-paper);
+}
+.rx-document-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 14px var(--desk-card-padding); }
+.rx-document-heading h2 { margin: 0; font: 650 17px/1.3 var(--desk-heading); color: var(--desk-ink); letter-spacing: -.02em; }
+.rx-document-heading .rx-verification-pill { font-size: 11px; padding: 5px 8px; }
+.rx-document-filebar { display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 6px 16px; border-block: 1px solid var(--desk-rule); background: var(--desk-wash); }
+.rx-document-count { flex-shrink: 0; margin-left: auto; font-size: 11px; color: var(--desk-muted); }
+.rx-document-select { flex: 1; min-width: 0; }
+.rx-document-select select { width: 100%; min-height: 36px; padding: 6px 8px; border: 1px solid var(--desk-rule); border-radius: 6px; background: var(--desk-paper); color: var(--desk-ink); font: inherit; font-size: 12px; }
+.rx-document-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; padding: 8px 12px; border-block: 1px solid var(--desk-rule); }
+.rx-document-filebar + .rx-document-toolbar { border-top: 0; }
+.rx-document-zoom { display: flex; gap: 2px; margin-right: auto; }
+.rx-document-panel button { min-height: 34px; padding: 6px 10px; border: 1px solid var(--desk-rule); border-radius: 7px; background: var(--desk-paper); color: var(--desk-action); font: 600 12px var(--desk-heading); box-shadow: none; }
+.rx-document-panel button:hover:not(:disabled) { background: var(--desk-selected); }
+.rx-document-panel button:disabled { color: var(--desk-muted); opacity: .5; cursor: not-allowed; }
+.rx-document-zoom button { min-width: 34px; }
+.rx-document-zoom button:nth-child(2) { min-width: 48px; font-variant-numeric: tabular-nums; }
+.rx-document-viewport { height: clamp(180px, calc(100dvh - 650px), 280px); min-height: 180px; overflow: auto; background: var(--desk-wash); }
+.rx-document-image-canvas { display: flex; align-items: center; justify-content: center; min-width: 100%; min-height: 100%; padding: 12px; box-sizing: border-box; }
+.rx-document-image-canvas img { display: block; width: 100%; height: auto; object-fit: contain; max-width: none; max-height: none; }
+.rx-document-image-canvas.is-expanded { width: 100%; height: 100%; }
+.rx-document-image-canvas.is-expanded img { height: 100%; }
+.rx-document-viewport iframe, .rx-document-expanded iframe { display: block; width: 100%; height: 100%; border: 0; background: white; }
+.rx-document-message { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; min-height: 100%; margin: 0; padding: 24px; text-align: center; color: var(--desk-muted); font-size: 13px; }
+.rx-document-message p { margin: 0; }
+.rx-document-checklist { padding: 12px 16px; border-top: 1px solid var(--desk-rule); color: var(--desk-muted); font-size: 12px; }
+.rx-document-checklist summary { cursor: pointer; color: var(--desk-ink); font-weight: 600; }
+.rx-document-checklist p { margin: 8px 0 0; line-height: 1.6; }
+.rx-document-dialog { width: min(1200px, calc(100vw - 32px)); max-width: none; height: calc(100dvh - 40px); max-height: none; padding: 0; border: 1px solid var(--desk-rule); border-radius: 12px; background: var(--desk-paper); color: var(--desk-ink); }
+.rx-document-dialog[open] { display: flex; flex-direction: column; }
+.rx-document-dialog::backdrop { background: rgb(0 0 0 / 65%); }
+.rx-document-dialog > header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 16px; border-bottom: 1px solid var(--desk-rule); }
+.rx-document-dialog > header strong { min-width: 0; overflow-wrap: anywhere; }
+.rx-document-expanded { flex: 1; min-height: 0; overflow: auto; background: var(--desk-wash); }
+.pharmacy-order-detail :is(select, summary, [tabindex]):focus-visible { outline: 2px solid var(--desk-action); outline-offset: 2px; }
 
 .pharmacy-order-detail .pharmacy-single-estimate-card {
   container: pharmacy-quotation / inline-size;
-  gap: 14px;
+  gap: 12px;
+  padding: var(--desk-card-padding);
 }
 .pharmacy-order-detail .estimate-header-block { margin: 0; padding: 0; border: 0; }
+.estimate-medicine-policy { padding: 4px 8px; border-radius: 6px; background: var(--desk-selected); color: var(--desk-action); font-size: 11px; font-weight: 600; }
+.pharmacy-order-detail .estimate-header-top { gap: 6px 12px; }
 .pharmacy-order-detail .pharmacy-single-estimate-card .estimate-sub-text { color: var(--desk-muted); margin-top: 2px; }
 .pharmacy-order-detail .estimate-table-wrap { margin: 0; overflow: visible; }
 .pharmacy-order-detail .estimate-table { table-layout: fixed; min-width: 0; }
@@ -510,16 +623,15 @@
 .pharmacy-order-detail .estimate-add-row-wrap { margin: 0; }
 .pharmacy-order-detail .estimate-add-row-btn { min-height: 36px; border-color: var(--desk-rule); border-radius: 8px; background: var(--desk-paper); color: var(--desk-action); }
 .pharmacy-order-detail .estimate-add-row-btn:hover { background: var(--desk-selected); }
-.estimate-bottom { display: grid; gap: 16px; padding-top: 14px; border-top: 1px solid var(--desk-rule); }
-.estimate-fields { display: grid; grid-template-rows: auto 1fr; gap: 12px; }
+.estimate-notes-section { padding-top: 16px; border-top: 1px solid var(--desk-rule); }
 .pharmacy-order-detail .estimate-field-label { margin: 0; color: var(--desk-ink); font-size: 13px; }
 .pharmacy-order-detail .estimate-field-label small { color: var(--desk-muted); font: inherit; font-weight: 400; }
 .pharmacy-order-detail .estimate-notes-field { display: flex; flex-direction: column; }
 .pharmacy-order-detail :is(.estimate-notes-textarea, .estimate-discount-input) { margin-top: 6px; }
 .pharmacy-order-detail .estimate-discount-input { height: var(--order-control-height); }
 .pharmacy-order-detail .estimate-notes-textarea { flex: 1 0 auto; min-height: 82px; resize: vertical; }
-.estimate-pricing-summary { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--desk-rule); border-radius: 12px; background: var(--desk-wash); }
-.estimate-pricing-summary h3 { margin: 0; color: var(--desk-ink); font: 650 14px/1.3 var(--desk-heading); }
+.estimate-pricing-summary { display: grid; gap: 12px; padding: var(--desk-card-padding); min-width: 0; border: 1px solid var(--desk-rule); border-radius: var(--desk-card-radius); background: var(--desk-paper); }
+.estimate-pricing-summary h3 { margin: 0; color: var(--desk-ink); font: 650 17px/1.3 var(--desk-heading); }
 .pharmacy-order-detail .estimate-calc-summary { display: grid; gap: 6px; margin: 0; color: var(--desk-muted); }
 .estimate-calc-summary div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .estimate-calc-summary dd { margin: 0; text-align: right; color: var(--desk-ink); overflow-wrap: anywhere; }
@@ -544,22 +656,40 @@
 .pharmacy-order-detail .estimate-inline-alert { margin: 0; }
 .pharmacy-order-detail :is(button, input, textarea):focus-visible { outline: 2px solid var(--desk-action); outline-offset: 2px; }
 
-@container pharmacy-order (min-width: 650px) and (max-width: 1040px) {
-  .pharmacy-shell .pharmacy-order-detail .detail-grid:has(> :nth-child(5):not(.detail-rejection-banner)) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-@container pharmacy-order (min-width: 1041px) {
-  .pharmacy-shell .pharmacy-order-detail .detail-grid:has(> :nth-child(5):not(.detail-rejection-banner)) {
-    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.5fr) minmax(0, 1.15fr);
-  }
-}
 @container pharmacy-order (min-width: 900px) {
-  .pharmacy-order-layout.has-quotation { grid-template-columns: minmax(250px, 1fr) minmax(0, 2.7fr); }
-  .has-quotation .pharmacy-order-context { grid-template-columns: minmax(0, 1fr); }
+  .pharmacy-order-layout:is(.has-prescription, .has-quotation) { grid-template-columns: minmax(0, 1.6fr) minmax(340px, 1fr); gap: var(--desk-section-gap); }
+  .pharmacy-order-review { position: sticky; top: 72px; }
+  .pharmacy-order-layout.has-quotation { align-items: stretch; }
+  .has-quotation > .pharmacy-order-workbench,
+  .has-quotation > .pharmacy-order-review { display: flex; flex-direction: column; }
+  .has-quotation > .pharmacy-order-review { position: static; align-self: stretch; }
+  .has-quotation .pharmacy-single-estimate-card { display: flex; flex-direction: column; flex: 1; }
+  .has-quotation .estimate-notes-section,
+  .has-quotation .estimate-notes-field { display: flex; flex-direction: column; flex: 1; }
+  .has-quotation .estimate-notes-textarea { flex: 1; }
+  .has-quotation .estimate-pricing-summary { display: flex; flex-direction: column; flex: 1; }
+  .has-quotation .estimate-submit-action { margin-top: auto; }
 }
-@container pharmacy-quotation (min-width: 560px) {
-  .estimate-bottom { grid-template-columns: minmax(0, 1fr) minmax(248px, .85fr); }
+@container pharmacy-order (max-width: 899px) {
+  .order-section-shortcuts { display: flex; gap: 8px; }
+  .order-section-shortcuts a { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 6px 10px; border: 1px solid var(--desk-rule); border-radius: 8px; background: var(--desk-paper); color: var(--desk-action); font-size: 13px; font-weight: 600; text-decoration: none; }
+  .order-section-shortcuts a:last-child { background: var(--desk-selected); }
+  .order-section-shortcuts a:focus-visible { outline: 2px solid var(--desk-action); outline-offset: 2px; }
+  .pharmacy-order-workbench, .pharmacy-order-review { display: contents; }
+  .pharmacy-order-layout .pharmacy-actions { order: 0; }
+  .rx-document-panel { order: 1; }
+  .pharmacy-order-layout .detail-section { order: 2; }
+  .pharmacy-order-layout .pharmacy-single-estimate-card { order: 3; }
+  .pharmacy-order-layout .estimate-pricing-summary { order: 4; }
+  .pharmacy-order-layout .estimate-summary { order: 5; }
+  .rx-document-panel button { min-height: 44px; }
+}
+@container pharmacy-order (max-width: 649px) {
+  .pharmacy-order-heading .detail-back-button { order: -1; }
+  .pharmacy-order-title { flex-basis: 100%; }
+  .pharmacy-order-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+  .pharmacy-order-meta > div + div { padding-left: 0; border-left: 0; }
+  .pharmacy-order-meta .order-rejection-reason { grid-column: 1 / -1; }
 }
 @container pharmacy-quotation (max-width: 520px) {
   .estimate-table :is(colgroup, thead) { display: none; }
@@ -586,10 +716,11 @@
 }
 
 @media (max-width: 768px) {
-  .pharmacy-shell { --desk-page-gutter: 16px; --desk-page-top: 16px; --desk-section-gap: 12px; --desk-filter-height: 44px; }
+  .pharmacy-shell { --desk-page-gutter: 16px; --desk-page-top: 16px; --desk-card-padding: 16px; --desk-filter-height: 44px; }
   .pharmacy-shell .main { transition: none; }
   .pharmacy-shell .main .topbar { margin-inline: var(--desk-page-gutter); }
-  .rx-desk-title p { display: none; }
+  .pharmacy-shell .topbar-actions { flex: 1; min-width: 0; gap: 8px; }
+  .pharmacy-shell .topbar-actions > .pharmacy-header-identity { flex: 1; max-width: none; margin-right: auto; }
 }
 
 .pharmacy-shell .rx-offers-container {
@@ -600,12 +731,16 @@
   padding: 0 var(--desk-page-gutter) 28px;
 }
 .rx-order-column {
-  display: grid;
-  gap: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--desk-section-gap);
   min-width: 0;
   container-type: inline-size;
 }
-.rx-order-column > .rx-paper { --order-inset: 18px; }
+.rx-order-column > .rx-paper { --order-inset: var(--desk-card-padding); }
+.rx-order-column > .rx-worklist { display: flex; flex-direction: column; flex: 1; }
+.rx-worklist .rx-records { flex: 1; }
+.rx-worklist .rx-list-footer { margin-top: auto; }
 .rx-order-column .rx-panel-heading { padding: 16px var(--order-inset) 12px; }
 .rx-order-column :is(.rx-tools, .rx-list-footer, .rx-offer-list, .rx-offers > p) { padding-inline: var(--order-inset); }
 .rx-order-column .rx-tools { padding-bottom: 12px; }
@@ -613,7 +748,7 @@
 .rx-order-column .rx-table td { padding-block: 9px; vertical-align: middle; }
 .rx-order-column .rx-table :is(th, td):first-child { padding-left: var(--order-inset); }
 .rx-order-column .rx-table :is(th, td):last-child { padding-right: var(--order-inset); text-align: right; }
-.rx-order-column .rx-offers header button { margin-inline-end: 0; background: var(--desk-wash); }
+.rx-order-column .rx-offers header button { margin-inline-end: 0; background: transparent; }
 .rx-order-column .rx-offers header button:hover { background: var(--desk-selected); }
 .rx-order-column .rx-offer-list { padding-bottom: 0; }
 @container (min-width: 640px) {
@@ -629,7 +764,7 @@
   .rx-order-column .rx-offers article button { width: auto; margin-right: var(--order-inset); }
 }
 @container (max-width: 520px) {
-  .rx-order-column > .rx-paper { --order-inset: 14px; }
+  .rx-order-column > .rx-paper { --order-inset: var(--desk-card-padding); }
   .rx-order-column .rx-table :is(th, td):nth-child(2) { padding-inline: 4px var(--order-inset); text-align: right; }
   .rx-order-column .rx-offers time { float: right; margin: 0; }
   .rx-order-column .pharmacy-status-pill { text-align: left; }
