@@ -939,7 +939,46 @@ export default function CustomerPortal() {
   const [prescriptionNotes, setPrescriptionNotes] = useState('');
   const [prescriptionIssueDate, setPrescriptionIssueDate] = useState<string>('');
   const [isIssueDateUnconfirmed, setIsIssueDateUnconfirmed] = useState<boolean>(false);
-  const [preferredPharmacy, setPreferredPharmacy] = useState<string>('');
+  const [preferredPharmacy, setPreferredPharmacy] = useState('');
+  const [strictPharmacy, setStrictPharmacy] = useState(false);
+  const [acceptsAlternatives, setAcceptsAlternatives] = useState(false);
+  const [eligibleShops, setEligibleShops] = useState<Pharmacy[]>([]);
+  const deliveryPin = selectedAddress?.postalCode;
+  useEffect(() => {
+    let cancelled = false;
+    setEligibleShops([]);
+    if (token && deliveryPin) {
+      request<Pharmacy[]>(`/pharmacies?postalCode=${encodeURIComponent(deliveryPin)}`, token)
+        .then(shops => { if (!cancelled) setEligibleShops(shops); })
+        .catch(() => { if (!cancelled) setGlobalError('Could not load pharmacies for your PIN code.'); });
+    }
+    return () => { cancelled = true; };
+  }, [deliveryPin, token]);
+
+  const routingFields = (
+    <div style={{ display: 'grid', gap: 12, fontSize: 14 }}>
+      <label>Pharmacy
+        <select className="form-input upload-rx-input" value={preferredPharmacy}
+          onChange={event => { setPreferredPharmacy(event.target.value); setStrictPharmacy(false); }}>
+          <option value="">Any pharmacy serving my address</option>
+          {preferredPharmacy && !eligibleShops.some(shop => shop.id === preferredPharmacy) &&
+            <option disabled value={preferredPharmacy}>Choose a pharmacy serving this address</option>}
+          {eligibleShops.map(shop => <option key={shop.id} value={shop.id}>{shop.name} · {shop.area}</option>)}
+        </select>
+      </label>
+      {preferredPharmacy && <label>
+        <input type="checkbox" checked={strictPharmacy} onChange={event => setStrictPharmacy(event.target.checked)} />
+        {' '}Only this pharmacy. Otherwise, try others if out of stock.
+      </label>}
+      <label>Medicine preference
+        <select className="form-input upload-rx-input" value={String(acceptsAlternatives)}
+          onChange={event => setAcceptsAlternatives(event.target.value === 'true')}>
+          <option value="false">Exact medicines only</option>
+          <option value="true">Allow proposed alternatives for my review</option>
+        </select>
+      </label>
+    </div>
+  );
 
   // Active Flow Objects (Full-Page Workflow State)
   const [activeEstimateOrder, setActiveEstimateOrder] = useState<Order | null>(null);
@@ -1830,6 +1869,8 @@ export default function CustomerPortal() {
     setPrescriptionIssueDate('');
     setIsIssueDateUnconfirmed(false);
     setPreferredPharmacy('');
+    setStrictPharmacy(false);
+    setAcceptsAlternatives(false);
   }
 
   // Request Submission
@@ -1973,7 +2014,9 @@ export default function CustomerPortal() {
       body.set('area', selectedAddress.area);
       body.set('city', selectedAddress.city);
       if (selectedAddress.postalCode) body.set('postalCode', selectedAddress.postalCode);
-      if (preferredPharmacy.trim()) body.set('preferredPharmacy', preferredPharmacy.trim());
+      if (preferredPharmacy) body.set('pharmacyId', preferredPharmacy);
+      body.set('pharmacyRouting', preferredPharmacy ? (strictPharmacy ? 'ONLY' : 'PREFERRED') : 'ANY');
+      body.set('acceptsAlternatives', String(acceptsAlternatives));
       if (prescriptionNotes.trim()) {
         body.set('notes', prescriptionNotes.trim());
         body.set('specialInstructions', prescriptionNotes.trim());
@@ -1999,7 +2042,7 @@ export default function CustomerPortal() {
           status: 'PRESCRIPTION_SUBMITTED',
           createdAt: new Date().toISOString(),
           customerNotes: prescriptionNotes,
-          preferredPharmacy: preferredPharmacy || undefined,
+          preferredPharmacy: eligibleShops.find(shop => shop.id === preferredPharmacy)?.name,
           pharmacyAssignments: [],
           address: selectedAddress,
           items: itemsPayload.map((it, idx) => ({ id: `it-${idx}`, description: it.description, quantity: it.quantity })),
@@ -2017,7 +2060,7 @@ export default function CustomerPortal() {
       setPrescriptionNotes('');
       setSubmittedOrder(createdOrder);
       setActiveNav('prescription-success', createdOrder.publicId);
-      setGlobalNotice(`Prescription Request ${createdOrder.publicId} submitted directly to Admin for review & pharmacy assignment!`);
+      setGlobalNotice(`Prescription Request ${createdOrder.publicId} sent for pharmacy review.`);
       if (token) {
         void refreshLiveState();
       }
@@ -3934,7 +3977,7 @@ export default function CustomerPortal() {
                 setActiveTrackingOrder(ord);
                 setActiveNav('order-tracking', ord.publicId);
               }}
-              onSetPreferredPharmacy={setPreferredPharmacy}
+              onSetPreferredPharmacy={id => { setSelectedPharmacyId(id); setPreferredPharmacy(id); setStrictPharmacy(false); }}
               onCancelOrder={handleCancelRequest}
             />
           )}
@@ -3943,13 +3986,14 @@ export default function CustomerPortal() {
           {(activeNav === 'pharmacies' || activeNav === 'pharmacy-detail') && (
             <Pharmacies
               pharmacies={pharmacies}
-              selectedPharmacyId={selectedPharmacyId}
+              selectedPharmacyId={preferredPharmacy}
               selectedAddress={selectedAddress}
               activeNav={activeNav}
               selectedDetailId={routeState.param}
               onSelectPharmacy={(pharm) => {
                 setSelectedPharmacyId(pharm.id);
-                setPreferredPharmacy(pharm.name);
+                setPreferredPharmacy(pharm.id);
+                setStrictPharmacy(false);
                 setGlobalNotice(`Selected "${pharm.name}" (${pharm.area}) as your preferred partner pharmacy.`);
               }}
               onNavigate={setActiveNav}
@@ -3974,7 +4018,7 @@ export default function CustomerPortal() {
               onFileSelect={handleFileSelect}
               onRemoveFile={removePrescription}
               onChangeNotes={setPrescriptionNotes}
-              onChangePreferredPharmacy={setPreferredPharmacy}
+              routingFields={routingFields}
               onChangeIssueDate={setPrescriptionIssueDate}
               onChangeUnconfirmed={setIsIssueDateUnconfirmed}
               onNavigate={setActiveNav}
@@ -4009,8 +4053,8 @@ export default function CustomerPortal() {
           {/* VIEW: CART */}
           {(activeNav === 'cart' || activeNav === 'request-review') && (
             <Cart
+              routingFields={routingFields}
               medicineCart={medicineCart}
-              selectedPharmacy={selectedPharmacy}
               selectedAddress={selectedAddress}
               prescriptionFile={prescriptionFile}
               prescriptionNotes={prescriptionNotes}

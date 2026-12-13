@@ -1,5 +1,5 @@
 import React from 'react';
-import type { CartItem, Pharmacy, Address, Medicine, NavItem } from '../types';
+import type { CartItem, Address, Medicine, NavItem } from '../types';
 import {
   ShoppingBag,
   Building2,
@@ -16,15 +16,15 @@ import {
 } from '../components/Icons';
 
 export interface CartProps {
+  routingFields: React.ReactNode;
   medicineCart: CartItem[];
-  selectedPharmacy: Pharmacy;
   selectedAddress: Address | null;
   prescriptionFile: File | null;
   busy?: boolean;
   prescriptionNotes?: string;
   onSetPrescriptionNotes?: (notes: string) => void;
   onSubmitRequest?: () => Promise<void> | void;
-  submittedOrder?: { publicId: string; id: string; status: string } | null;
+  submittedOrder?: { preferredPharmacy?: string | null; publicId: string; id: string; status: string } | null;
   onDismissSubmittedOrder?: () => void;
   onUpdateCartQuantity: (medicine: Medicine, delta: number) => void;
   onUpdatePrescribedQuantity?: (medicine: Medicine, prescribedQty: number) => void;
@@ -35,7 +35,7 @@ export interface CartProps {
 
 export const Cart: React.FC<CartProps> = ({
   medicineCart,
-  selectedPharmacy,
+  routingFields,
   selectedAddress,
   prescriptionFile,
   busy = false,
@@ -289,11 +289,7 @@ export const Cart: React.FC<CartProps> = ({
                   <Building2 size={20} />
                 </div>
                 <div>
-                  <strong style={{ fontSize: 14, color: 'var(--color-text-primary)' }}>{selectedPharmacy.name}</strong>
-                  <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)', marginTop: 2 }}>{selectedPharmacy.area}, Chennai</div>
-                  <div style={{ fontSize: 11.5, color: 'var(--color-text-muted)', marginTop: 2 }}>
-                    Verified Licensed Partner · Hours: {selectedPharmacy.operatingHours || '8:00 AM – 11:00 PM'}
-                  </div>
+                  {routingFields}
                 </div>
               </div>
             </div>
@@ -335,7 +331,7 @@ export const Cart: React.FC<CartProps> = ({
                 Request &amp; Final Quotation Process
               </h4>
               <p style={{ margin: '0 0 14px', fontSize: 12.5, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
-                Submitting your request sends your selected items and preferred store ({selectedPharmacy.name}) to ZIVIPLUS Admin for verification and pharmacy assignment. Once Admin prepares and approves your final quotation, you can review it before paying.
+                Your request goes directly to a pharmacy serving your address. Once Admin prepares and approves your final quotation, you can review it before paying.
               </p>
 
               <div className="medigo-banner medigo-banner--success medigo-banner--compact" style={{ display: 'block', padding: '10px 12px', marginBottom: 16 }}>
@@ -424,7 +420,7 @@ export const Cart: React.FC<CartProps> = ({
               Medicine Request Submitted
             </h2>
             <p style={{ margin: '0 0 16px', fontSize: 13.5, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
-              Your medicine request has been submitted to ZIVIPLUS Admin for verification and partner pharmacy assignment.
+              Your medicine request has been sent for pharmacy review.
             </p>
 
             <div className="themed-surface-box" style={{ padding: 16, marginBottom: 20, textAlign: 'left' }}>
@@ -435,12 +431,12 @@ export const Cart: React.FC<CartProps> = ({
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>Status:</span>
                 <span className="status-badge status-pill-amber" style={{ fontSize: 12, fontWeight: 700, padding: '3px 10px', borderRadius: 20 }}>
-                  Pending Admin Review
+                  Pending pharmacy review
                 </span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>Preferred Pharmacy:</span>
-                <strong style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>{selectedPharmacy.name}</strong>
+                <strong style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>{submittedOrder.preferredPharmacy || 'Any available pharmacy'}</strong>
               </div>
             </div>
 
@@ -450,7 +446,7 @@ export const Cart: React.FC<CartProps> = ({
                 <span>What happens next?</span>
               </strong>
               <ol style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 12, lineHeight: 1.5 }}>
-                <li>ZIVIPLUS Admin reviews your request and assigns an authorized partner pharmacy.</li>
+                <li>A pharmacy checks stock and reviews your request.</li>
                 <li>The pharmacy submits its quote to Admin, who prepares and sends your final quotation.</li>
                 <li>Once Admin submits the final quotation, you can accept or reject it—and live tracking activates after payment confirmation.</li>
               </ol>

@@ -26,7 +26,7 @@ export interface UploadPrescriptionProps {
   onFileSelect: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onRemoveFile: () => void;
   onChangeNotes: (notes: string) => void;
-  onChangePreferredPharmacy?: (preferred: string) => void;
+  routingFields: React.ReactNode;
   onChangeIssueDate?: (date: string) => void;
   onChangeUnconfirmed?: (unconfirmed: boolean) => void;
   onNavigate: (nav: NavItem) => void;
@@ -50,7 +50,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
   onFileSelect,
   onRemoveFile,
   onChangeNotes,
-  onChangePreferredPharmacy,
+  routingFields,
   onChangeIssueDate,
   onChangeUnconfirmed,
   onNavigate,
@@ -85,7 +85,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
       <div className="upload-rx-header">
         <h1 className="page-heading">Upload Doctor&apos;s Prescription</h1>
         <p className="page-subheading">
-          Submit your prescription securely to ZIVIPLUS. We&apos;ll verify it, assign a pharmacy, and deliver your medicines.
+          Upload your prescription and choose how you want it filled.
         </p>
       </div>
 
@@ -97,7 +97,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
         <div>
           <strong>Centrally Managed Prescription Marketplace</strong>
           <span>
-            Prescriptions are verified by ZIVIPLUS Admin for compliance and forwarded to an authorized pharmacy for quotations and delivery.
+            Choose a pharmacy or let the first available partner review your prescription.
           </span>
         </div>
       </div>
@@ -312,20 +312,12 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
               <span className="upload-rx-card-icon" aria-hidden="true">
                 <FileText size={18} />
               </span>
-              <h3>Preferred Medical Shop &amp; Special Instructions (Optional)</h3>
+              <h3>Pharmacy and medicine preferences</h3>
             </div>
           </div>
 
           <div className="upload-rx-fields">
-            <input
-              id="preferredPharmacyInput"
-              type="text"
-              className="form-input upload-rx-input"
-              placeholder="Enter your preferred medical shop name..."
-              value={preferredPharmacy}
-              onChange={(e) => onChangePreferredPharmacy?.(e.target.value)}
-            />
-
+            {routingFields}
             <div className="upload-rx-notes-wrap">
               <textarea
                 id="prescriptionNotesInput"
@@ -374,7 +366,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
             <path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" />
             <path d="m21.854 2.147-10.94 10.939" />
           </svg>
-          <span>{busy ? 'Submitting to Admin…' : 'Submit Prescription'}</span>
+          <span>{busy ? 'Submitting…' : 'Submit Prescription'}</span>
         </button>
       </div>
 

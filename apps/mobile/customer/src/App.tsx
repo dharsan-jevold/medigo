@@ -298,6 +298,8 @@ export type Order = {
   status: string;
   createdAt: string;
   preferredPharmacy?: string | null;
+  pharmacyRouting?: string | null;
+  acceptsAlternatives?: boolean;
   partnerPrice?: string | number;
   retailPrice?: string | number;
   customerMedicinePrice?: string | number;
@@ -2091,7 +2093,49 @@ function CustomerApp({
   const [prescriptionIssueDate, setPrescriptionIssueDate] = useState('');
   const [isIssueDateUnconfirmed, setIsIssueDateUnconfirmed] = useState(false);
   const [prescriptionPreviewModal, setPrescriptionPreviewModal] = useState(false);
-  const [preferredMedicalShop, setPreferredMedicalShop] = useState('');
+  const [requestedShopId, setRequestedShopId] = useState('');
+  const [strictPharmacy, setStrictPharmacy] = useState(false);
+  const [acceptsAlternatives, setAcceptsAlternatives] = useState(false);
+  const [eligibleShops, setEligibleShops] = useState<Pharmacy[]>([]);
+  const submittingRequest = useRef(false);
+  const requestKey = useRef('');
+  const deliveryPin = (selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.postalCode;
+  useEffect(() => {
+    let cancelled = false;
+    setEligibleShops([]);
+    if (token && deliveryPin) {
+      api<Pharmacy[]>(`/pharmacies?postalCode=${encodeURIComponent(deliveryPin)}`, token)
+        .then(shops => { if (!cancelled) setEligibleShops(shops); })
+        .catch(() => { if (!cancelled) setErrorNotice('Could not load pharmacies for this address.'); });
+    }
+    return () => { cancelled = true; };
+  }, [token, deliveryPin]);
+  const preferredMedicalShop = eligibleShops.find(shop => shop.id === requestedShopId)?.name || '';
+  const selectShop = (id: string) => {
+    setRequestedShopId(id);
+    setStrictPharmacy(false);
+  };
+  const routingChoice = (label: string, checked: boolean, choose: () => void) => (
+    <Pressable key={label} accessibilityRole="radio" accessibilityState={{ checked }} onPress={choose}
+      style={{ padding: 12, borderRadius: 10, borderWidth: 1, borderColor: checked ? '#15803d' : '#DCE5DF', backgroundColor: checked ? '#ECFDF5' : '#fff' }}>
+      <Text style={{ color: checked ? '#166534' : '#35433B', fontWeight: checked ? '700' : '500' }}>{checked ? '● ' : '○ '}{label}</Text>
+    </Pressable>
+  );
+  const routingFields = (
+    <View style={{ gap: 8 }}>
+      <Text style={styles.fieldLabel}>Pharmacy</Text>
+      {routingChoice('Any pharmacy serving my address', !requestedShopId, () => selectShop(''))}
+      {eligibleShops.map(shop => routingChoice(`${shop.name} · ${shop.area}`, requestedShopId === shop.id, () => selectShop(shop.id)))}
+      {!!requestedShopId && !preferredMedicalShop && <Text>Choose a pharmacy serving this address.</Text>}
+      {!!requestedShopId && <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: strictPharmacy }}
+        style={{ paddingVertical: 10 }} onPress={() => setStrictPharmacy(value => !value)}>
+        <Text style={styles.metaLineText}>{strictPharmacy ? '☑' : '☐'} Only this pharmacy. Otherwise, try others if out of stock.</Text>
+      </Pressable>}
+      <Text style={styles.fieldLabel}>Medicine preference</Text>
+      {routingChoice('Exact medicines only', !acceptsAlternatives, () => setAcceptsAlternatives(false))}
+      {routingChoice('Allow proposed alternatives for my review', acceptsAlternatives, () => setAcceptsAlternatives(true))}
+    </View>
+  );
 
   // Active Flow Objects (Full-Page Workflow State matching web)
   const [activeEstimateOrder, setActiveEstimateOrder] = useState<Order | null>(null);
@@ -2627,6 +2671,8 @@ function CustomerApp({
       setIsIssueDateUnconfirmed(true);
     }
 
+    if (submittingRequest.current) return;
+    submittingRequest.current = true;
     setBusy(true);
     setErrorNotice('');
     try {
@@ -2644,7 +2690,11 @@ function CustomerApp({
       body.append('area', activeAddress.area);
       body.append('city', activeAddress.city);
       if (activeAddress.postalCode) body.append('postalCode', activeAddress.postalCode);
-      if (preferredMedicalShop.trim()) body.append('preferredPharmacy', preferredMedicalShop.trim());
+      if (requestedShopId) body.append('pharmacyId', requestedShopId);
+      body.append('pharmacyRouting', requestedShopId ? (strictPharmacy ? 'ONLY' : 'PREFERRED') : 'ANY');
+      body.append('acceptsAlternatives', String(acceptsAlternatives));
+      requestKey.current ||= `mobile-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      body.append('idempotencyKey', requestKey.current);
       body.append('items', JSON.stringify(itemsPayload));
       if (prescriptionNotes.trim()) body.append('notes', prescriptionNotes.trim());
       if (prescriptionFile) {
@@ -2669,7 +2719,7 @@ function CustomerApp({
           } as any);
         }
         body.append('prescriptionIssueDate', prescriptionIssueDate || new Date().toISOString().split('T')[0]);
-        body.append('isIssueDateUnconfirmed', String(isIssueDateUnconfirmed));
+        body.append('isIssueDateUnconfirmed', String(!prescriptionIssueDate || isIssueDateUnconfirmed));
       }
 
       let createdOrder: Order;
@@ -2704,14 +2754,17 @@ function CustomerApp({
       setMedicineCart([]);
       removePrescription();
       setPrescriptionNotes('');
-      setPreferredMedicalShop('');
-      setSuccessNotice(`Prescription ${createdOrder.publicId} submitted to Admin for review and pharmacy assignment.`);
+      selectShop('');
+      setAcceptsAlternatives(false);
+      requestKey.current = '';
+      setSuccessNotice(`Prescription ${createdOrder.publicId} sent for pharmacy review.`);
       setActiveNav('requests');
     } catch (cause: any) {
       const msg = cause instanceof Error ? cause.message : 'Could not submit medicine request';
       setErrorNotice(msg);
       Alert.alert('Submission Notice', msg);
     } finally {
+      submittingRequest.current = false;
       setBusy(false);
     }
   }
@@ -4364,6 +4417,11 @@ function CustomerApp({
                             </Text>
                           </View>
                         </View>
+                        {eligibleShops.some(shop => shop.id === pharm.id) && (
+                          <Pressable onPress={() => { selectShop(pharm.id); setActiveNav('upload-rx'); }} style={{ paddingVertical: 10 }}>
+                            <Text style={{ color: '#166534', fontWeight: '700' }}>Choose pharmacy</Text>
+                          </Pressable>
+                        )}
                       </View>
                     );
                   })}
@@ -4470,14 +4528,7 @@ function CustomerApp({
                 {/* Compact Optional Pharmacy & Notes */}
                 <View style={[styles.whiteCard, { paddingVertical: 12, paddingHorizontal: 14, gap: 10 }]}>
                   <View style={{ gap: 4 }}>
-                    <Text style={styles.fieldLabel}>Preferred Pharmacy (Optional)</Text>
-                    <TextInput
-                      style={[styles.textInput, { paddingVertical: 8 }]}
-                      placeholder="e.g. Apollo Pharmacy"
-                      placeholderTextColor="#8F9A94"
-                      value={preferredMedicalShop}
-                      onChangeText={setPreferredMedicalShop}
-                    />
+                    {routingFields}
                   </View>
 
                   <View style={{ gap: 4 }}>
@@ -4550,14 +4601,7 @@ function CustomerApp({
                       <ShieldCheck size={20} color="#146C43" />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.pharmacyTitleName}>Central Admin Review &amp; Assignment</Text>
-                      <Text style={styles.metaLineText}>Your request will be submitted directly to ZIVIPLUS Central Admin for verification and assignment to an authorized partner pharmacy.</Text>
-                      {preferredMedicalShop ? (
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 }}>
-                          <Star size={13} color="#166534" />
-                          <Text style={[styles.metaLineText, { color: '#166534', fontWeight: '700' }]}>Preferred Medical Shop: {preferredMedicalShop}</Text>
-                        </View>
-                      ) : null}
+                      {routingFields}
                     </View>
                   </View>
                 </View>
@@ -4735,7 +4779,7 @@ function CustomerApp({
                 {/* Submission Explanatory Notice */}
                 <View style={styles.submissionNoticeBox}>
                   <Text style={styles.submissionNoticeText}>
-                    <Text style={{ fontWeight: '800' }}>Submitted directly to Admin Backend.</Text> ZIVIPLUS Central Admin reviews your prescription, assigns an authorized partner pharmacy, and approves final customer pricing before payment.
+                    A pharmacy checks stock and prepares a quotation for you to review before payment.
                   </Text>
                 </View>
 
@@ -4869,7 +4913,7 @@ function CustomerApp({
                             })()}
                           </View>
                           <Text style={styles.requestCardSub}>
-                            Fulfilling Pharmacy: <Text style={{ fontWeight: '700' }}>{reqOrd.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy'}</Text> • Submitted: {formatSubmittedDate(reqOrd.createdAt)}
+                            Fulfilling Pharmacy: <Text style={{ fontWeight: '700' }}>{reqOrd.pharmacyAssignments?.[0]?.pharmacy?.name || (reqOrd.status === 'CANCELLED' ? 'Unassigned' : 'Finding a pharmacy')}</Text> • Submitted: {formatSubmittedDate(reqOrd.createdAt)}
                           </Text>
 
                           {/* Rejection Banner - Requirement 2 */}
@@ -4906,6 +4950,10 @@ function CustomerApp({
                           )}
 
                           {/* Prescription Issue & Expiry Metadata */}
+                          {reqOrd.pharmacyRouting && <Text style={styles.metaLineText}>
+                            {reqOrd.pharmacyRouting === 'ONLY' ? 'Selected pharmacy only' : reqOrd.pharmacyRouting === 'PREFERRED' ? 'Fallback allowed' : 'Any pharmacy'}
+                            {' · '}{reqOrd.acceptsAlternatives ? 'Alternatives allowed for review' : 'Exact medicines only'}
+                          </Text>}
                           {reqOrd.prescriptionIssueDate && (
                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 }}>
                               <Clock size={13} color="#6B7280" />
@@ -6007,7 +6055,7 @@ function CustomerApp({
                       const isDeliveredOrderCard = getOrderMilestoneProgress(ord) === 7;
                       const payableAmt = getOrderPayableTotal(ord);
                       const totalQty = ord.items?.reduce((sum, it) => sum + (it.quantity || 1), 0) || ord.items?.length || 1;
-                      const pharmacyName = ord.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy';
+                      const pharmacyName = ord.pharmacyAssignments?.[0]?.pharmacy?.name || 'Partner pharmacy';
                       const statusInfo = formatRequiredStatus(ord.status, ord.prescriptionVerificationStatus, ord.paymentStatus);
 
                       return (

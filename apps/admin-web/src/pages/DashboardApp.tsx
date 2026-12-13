@@ -26,6 +26,8 @@ type Order = {
   paymentMethod?: string | null;
   paymentStatus?: string | null;
   paymentRef?: string | null;
+  pharmacyRouting?: string | null;
+  acceptsAlternatives?: boolean;
   preferredPharmacy?: string | null;
   specialInstructions?: string | null;
   retailPrice?: string | number | null;
@@ -1769,7 +1771,7 @@ function OrderDetails({ application, darkMode, order, pharmacies, serviceAreas, 
   const paymentStatusLabel = order.paymentStatus?.replaceAll('_', ' ') || 'Pending';
 
   const statusGuidance: Record<string, string> = {
-    PRESCRIPTION_SUBMITTED: 'Prescription received. Admin must review and assign a registered pharmacy partner.',
+    PRESCRIPTION_SUBMITTED: 'Prescription received. Awaiting pharmacy assignment.',
     ADMIN_REVIEW: 'Admin is reviewing prescription and selecting an appropriate partner pharmacy.',
     PHARMACY_ASSIGNED: 'Pharmacy partner assigned. Waiting for pharmacy stock verification and wholesale quotation.',
     AWAITING_PHARMACY_QUOTATION: 'Pharmacy is reviewing items and preparing wholesale partner quotation.',
@@ -1807,6 +1809,10 @@ function OrderDetails({ application, darkMode, order, pharmacies, serviceAreas, 
     </header>
     <p className="order-status-guidance">{statusGuidance[order.status] || 'Review the latest order information.'}</p>
 
+    {order.pharmacyRouting && <p className="admin-preferred-pharmacy-note">
+      {order.pharmacyRouting === 'ONLY' ? 'Selected pharmacy only' : order.pharmacyRouting === 'PREFERRED' ? 'Preferred pharmacy with fallback' : 'Any eligible pharmacy'}
+      {' · '}{order.acceptsAlternatives ? 'Alternatives allowed' : 'Exact medicines only'}
+    </p>}
     {order.preferredPharmacy && <div className="admin-preferred-pharmacy-note">
       <div className="admin-preferred-pharmacy-title">
         <InlineIcon name="star" size={15} /> Customer Preferred Medical Shop: {order.preferredPharmacy}
@@ -1893,7 +1899,7 @@ function OrderDetails({ application, darkMode, order, pharmacies, serviceAreas, 
     </div>}
 
     {/* ADMIN ACTION 1: ASSIGN PRESCRIPTION TO REGISTERED PHARMACY */}
-    {application === 'ADMIN' && (['PRESCRIPTION_SUBMITTED', 'ADMIN_REVIEW', 'NEW'].includes(order.status) || (order.status === 'NEEDS_DETAILS' && !order.assignedPharmacyId && !order.pharmacyAssignments?.length)) && <div className="admin-order-action-card">
+    {application === 'ADMIN' && !order.pharmacyRouting && (['PRESCRIPTION_SUBMITTED', 'ADMIN_REVIEW', 'NEW'].includes(order.status) || (order.status === 'NEEDS_DETAILS' && !order.assignedPharmacyId && !order.pharmacyAssignments?.length)) && <div className="admin-order-action-card">
       <h3 style={{ margin: '0 0 8px', fontSize: 16 }}>Assign Registered Pharmacy Partner</h3>
       <p className="admin-order-action-copy">Select a qualified pharmacy to review this prescription and provide a wholesale quotation.</p>
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>

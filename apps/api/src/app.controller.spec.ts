@@ -325,7 +325,7 @@ describe('admin workflow counts',()=>{
    prescriptionRequests:3,
    pharmacyQuotations:2
   });
-  expect(db.order.count).toHaveBeenNthCalledWith(1,{where:{OR:[
+  expect(db.order.count).toHaveBeenNthCalledWith(1,{where:{pharmacyRouting:null,OR:[
    {status:{in:['PRESCRIPTION_SUBMITTED','ADMIN_REVIEW','NEW']}},
    {status:'NEEDS_DETAILS',assignedPharmacyId:null,pharmacyAssignments:{none:{}}}
   ]}});
@@ -2008,6 +2008,7 @@ describe('prescription upload and validation workflow', () => {
       customerNotification: { create: jest.fn().mockResolvedValue({}) },
       user: { findMany: jest.fn().mockResolvedValue([]) },
       serviceArea: { findMany: jest.fn().mockResolvedValue([{ id: 'area-1', pharmacies: [{ pharmacyId: 'pharm-1' }], deliveryPartners: [] }]) },
+      pharmacyNotification: { createMany: jest.fn() },
       adminNotification: { createMany: jest.fn().mockResolvedValue({}) }
     };
     const db: any = {
@@ -2130,8 +2131,8 @@ describe('prescription upload and validation workflow', () => {
     ).rejects.toThrow('This prescription requires verification and cannot proceed to payment');
   });
 
-  describe('Enforced Medicine Delivery Workflow: Customer -> Admin -> Pharmacy -> Admin -> Customer', () => {
-    it('initializes prescription request with assignedPharmacyId=null, status=PRESCRIPTION_SUBMITTED, and notifies only admins', async () => {
+  describe('Direct pharmacy routing and legacy admin assignments', () => {
+    it('initializes prescription request with assignedPharmacyId=null, status=PRESCRIPTION_SUBMITTED, and broadcasts to eligible pharmacies', async () => {
       let createdOrderPayload: any;
       const notificationsCreated: any[] = [];
       const tx: any = {
@@ -2170,7 +2171,7 @@ describe('prescription upload and validation workflow', () => {
             return { count: args.data.length };
           }),
         },
-        pharmacyNotification: { create: jest.fn() },
+        pharmacyNotification: { createMany: jest.fn() },
       };
       const db: any = {
         $transaction: jest.fn((cb: any) => cb(tx)),
@@ -2210,9 +2211,35 @@ describe('prescription upload and validation workflow', () => {
       expect(createdOrderPayload.preferredPharmacy).toBe('Apollo Care');
       expect(res.status).toBe('PRESCRIPTION_SUBMITTED');
 
-      // Verify only admin was notified
-      expect(tx.adminNotification.createMany).toHaveBeenCalled();
-      expect(tx.pharmacyNotification.create).not.toHaveBeenCalled();
+      expect(createdOrderPayload.pharmacyRouting).toBe('ANY');
+      expect(tx.adminNotification.createMany).not.toHaveBeenCalled();
+      expect(tx.pharmacyNotification.createMany).toHaveBeenCalledWith({
+        data: [expect.objectContaining({ pharmacyId: 'pharm-1', type: 'PRESCRIPTION_OFFER' })]
+      });
+    });
+
+    it('returns a conflict without assigning or notifying when another pharmacy wins', async () => {
+      const tx = {
+        serviceArea: { findMany: jest.fn().mockResolvedValue([{ postalCode: '600020' }]) },
+        order: {
+          findUnique: jest.fn().mockResolvedValue({ status: 'PRESCRIPTION_SUBMITTED', assignedPharmacyId: null }),
+          updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+        },
+        pharmacyAssignment: { create: jest.fn() },
+        customerNotification: { create: jest.fn() },
+      };
+      const db: any = { $transaction: (callback: any) => callback(tx) };
+      const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
+      await expect(controller.claimPrescription('rx', {
+        user: { role: 'PHARMACY', sub: 'staff', pharmacyId: 'shop' }
+      })).rejects.toMatchObject({ status: 409 });
+      expect(tx.order.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({ id: 'rx', AND: expect.arrayContaining([
+          expect.objectContaining({ assignedPharmacyId: null, pharmacyAssignments: { none: { pharmacyId: 'shop' } } })
+        ]) })
+      }));
+      expect(tx.pharmacyAssignment.create).not.toHaveBeenCalled();
+      expect(tx.customerNotification.create).not.toHaveBeenCalled();
     });
 
     it('requires admin role to assign pharmacy partner and notifies selected pharmacy', async () => {

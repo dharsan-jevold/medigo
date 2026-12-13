@@ -2047,12 +2047,14 @@ function PrescriptionManagement({
   }
 
   const isReqUnassigned = (r: any) => {
+    if (r.pharmacyRouting) return false;
     if (['PRESCRIPTION_SUBMITTED', 'ADMIN_REVIEW', 'NEW'].includes(r.status)) return true;
     if (r.status === 'NEEDS_DETAILS' && !r.assignedPharmacyId && (!r.pharmacyAssignments || r.pharmacyAssignments.length === 0)) return true;
     return false;
   };
 
   const isReqAssigned = (r: any) => {
+    if (r.pharmacyRouting && r.status === 'PRESCRIPTION_SUBMITTED') return true;
     if (['PHARMACY_ASSIGNED', 'AWAITING_PHARMACY_QUOTATION', 'ASSIGNED', 'REVIEWING'].includes(r.status)) return true;
     if (r.status === 'NEEDS_DETAILS' && (r.assignedPharmacyId || (r.pharmacyAssignments && r.pharmacyAssignments.length > 0))) return true;
     return false;
@@ -2065,7 +2067,7 @@ function PrescriptionManagement({
   const tabs = view === 'requests'
     ? [
       { id: 'UNASSIGNED' as const, label: 'New / Under Review', count: requestList.filter(r => isReqUnassigned(r)).length },
-      { id: 'ASSIGNED' as const, label: 'Assigned to Pharmacy', count: requestList.filter(r => isReqAssigned(r)).length },
+      { id: 'ASSIGNED' as const, label: 'Pharmacy review', count: requestList.filter(r => isReqAssigned(r)).length },
       { id: 'ALL' as const, label: 'All Requests', count: requestList.length },
     ]
     : [
@@ -2223,6 +2225,11 @@ function PrescriptionManagement({
             <div><span>Delivery partner</span><strong>{deliveryPartnerName || (['AWAITING_CUSTOMER_APPROVAL', 'ADMIN_APPROVED_QUOTATION', 'CUSTOMER_APPROVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(req.status) ? 'Pending customer payment' : 'Not assigned')}</strong></div>
           </div>}
 
+          {req.pharmacyRouting && <div className="admin-prescription-preference">
+            {req.assignedPharmacyId ? assignedPharmacyName : 'Waiting for a pharmacy to accept'}
+            {' · '}{req.pharmacyRouting === 'ONLY' ? 'Selected pharmacy only' : req.pharmacyRouting === 'PREFERRED' ? 'Fallback allowed' : 'Any pharmacy'}
+            {' · '}{req.acceptsAlternatives ? 'Alternatives allowed' : 'Exact medicines only'}
+          </div>}
           {!isQuotation && req.preferredPharmacy && <div className="admin-prescription-preference">
             <InlineIcon name="star" size={15} /> <strong>Preferred Medical Shop:</strong> {req.preferredPharmacy}
             {req.specialInstructions && <span>· <em>{req.specialInstructions}</em></span>}

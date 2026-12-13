@@ -353,7 +353,8 @@ export const Requests: React.FC<RequestsProps> = ({
       (effectiveOrder as any).prescriptionVerificationStatus
     );
 
-    const pharmacy = effectiveOrder.pharmacyAssignments?.[0]?.pharmacy || selectedPharmacy;
+    const assignedShop = effectiveOrder.pharmacyAssignments?.[0]?.pharmacy;
+    const pharmacy = assignedShop || { name: 'a partner pharmacy', area: '', operatingHours: '' };
     const adminQuoteReady = hasAdminFinalQuotation(effectiveOrder);
     const hasEstimate = adminQuoteReady && Boolean(effectiveOrder.estimates && effectiveOrder.estimates.length > 0);
     const currentEstimate = hasEstimate ? effectiveOrder.estimates[0] : null;
@@ -415,7 +416,7 @@ export const Requests: React.FC<RequestsProps> = ({
               {adminQuoteReady && (displayStatus === 'Estimate Ready' || displayStatus === 'Estimate Sent')
                 ? `Itemized quotation prepared by ${pharmacy.name} and approved by ZIVIPLUS Admin.`
                 : displayStatus === 'Prescription Uploaded'
-                  ? `Prescription submitted to Admin. Awaiting administrative review and partner pharmacy assignment.`
+                  ? `Waiting for a pharmacy serving your address to accept your request.`
                   : displayStatus === 'Awaiting Pharmacy Review' || displayStatus === 'Pending Pharmacy Review' || displayStatus === 'Pharmacy Reviewing' || displayStatus === 'Accepted by Pharmacy'
                     ? `Your prescription request is under pharmacy & ZIVIPLUS Admin review. You will be notified once the final quotation is ready.`
                     : displayStatus === 'Verification Required'
@@ -611,11 +612,9 @@ export const Requests: React.FC<RequestsProps> = ({
                 <Building2 size={20} />
               </div>
               <div>
-                <strong style={{ fontSize: 14.5, color: 'var(--color-text-primary)' }}>{pharmacy.name}</strong>
-                <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)', marginTop: 2 }}>{pharmacy.area}, Chennai</div>
-                <div style={{ fontSize: 11.5, color: 'var(--color-text-muted)', marginTop: 2 }}>
-                  Verified Licensed Partner · Hours: {pharmacy.operatingHours || '8:00 AM – 11:00 PM'}
-                </div>
+                <strong>{assignedShop?.name || (effectiveOrder.status === 'CANCELLED' ? 'Unassigned' : 'Finding a pharmacy')}</strong>
+                {assignedShop && <div>{assignedShop.area}</div>}
+                {effectiveOrder.pharmacyRouting && <small>{effectiveOrder.acceptsAlternatives ? 'Alternatives allowed for review' : 'Exact medicines only'}</small>}
               </div>
             </div>
           </div>
@@ -880,7 +879,7 @@ export const Requests: React.FC<RequestsProps> = ({
             <div className="medigo-banner medigo-banner--success" style={{ borderRadius: 12, padding: 16, marginBottom: 20, gap: 12 }}>
               <ShieldCheck size={24} style={{ flexShrink: 0 }} />
               <div style={{ fontSize: 12.5, lineHeight: 1.5 }}>
-                <strong>Admin-Controlled Delivery Workflow:</strong> Prescriptions are submitted directly to ZIVIPLUS Admin and assigned to a qualified partner pharmacy. Once finalized by Admin, you can review the quotation and choose whether to proceed to payment and unlock live tracking.
+                <strong>Pharmacy review</strong> Your request goes directly to a pharmacy serving your address. Once finalized by Admin, you can review the quotation and choose whether to proceed to payment and unlock live tracking.
               </div>
             </div>
 

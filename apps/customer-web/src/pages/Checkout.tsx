@@ -252,7 +252,7 @@ export const Checkout: React.FC<CheckoutProps> = ({
           </h2>
           <p style={{ margin: '0 auto 22px', fontSize: 14, color: 'var(--color-text-secondary)', lineHeight: 1.6 }}>
             {medicineCart.length > 0
-              ? 'You do not pay upfront for medicines. Open your Cart and submit your request. ZIVIPLUS Admin will assign a partner pharmacy, prepare your final quotation, and notify you to accept before payment.'
+              ? 'You do not pay upfront for medicines. Open your Cart and submit your request. A pharmacy will check stock, then you can review the final quotation before payment.'
               : 'Payment is only available after ZIVIPLUS Admin sends your final quotation and you accept it.'}
           </p>
 

@@ -77,7 +77,7 @@ export interface DashboardProps {
   onReviewEstimate: (order: Order) => void;
   onProceedToPayment?: (order: Order) => void;
   onTrackOrder: (order: Order) => void;
-  onSetPreferredPharmacy?: (pharmacyName: string) => void;
+  onSetPreferredPharmacy?: (pharmacyId: string) => void;
   onCancelOrder?: (orderId: string, reason?: string) => void;
 }
 
@@ -558,8 +558,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     type="button"
                     className={`dashboard-partner-shop-card themed-card${isPreferred ? ' is-preferred' : ''}`}
                     onClick={() => {
-                      if (onSetPreferredPharmacy) onSetPreferredPharmacy(pharm.name);
-                      onNavigate('pharmacies');
+                      onSetPreferredPharmacy?.(pharm.id);
+                      onNavigate('pharmacy-detail', pharm.id);
                     }}
                   >
                     <div className="dashboard-partner-card-inner">
