@@ -593,3 +593,43 @@
   .pharmacy-shell .main .topbar { margin-inline: var(--desk-page-gutter); }
   .rx-desk-title p { display: none; }
 }
+
+.pharmacy-shell .rx-offers {
+  max-width: var(--desk-page-width);
+  margin: 0 auto var(--desk-section-gap);
+  padding: 16px 20px;
+  border: 1px solid var(--desk-rule);
+  border-radius: 14px;
+  background: var(--desk-paper);
+  color: var(--desk-ink);
+}
+.rx-offers header, .rx-offers article, .rx-stock-policy {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.rx-offers header { justify-content: space-between; }
+.rx-offers h2 { font: 650 16px var(--desk-heading); margin: 0; }
+.rx-offers h2 span { padding: 3px 9px; border-radius: 20px; font-size: 13px; background: var(--desk-selected); }
+.rx-offers p, .rx-offers time { color: var(--desk-muted); font-size: 13px; margin: 5px 0 0; }
+.rx-offers time { margin-left: 12px; }
+.rx-offers header button { background: transparent; border: 0; color: var(--desk-action); font-weight: 650; cursor: pointer; }
+.rx-offer-list { max-height: 310px; overflow-y: auto; }
+.rx-offers article { border-top: 1px solid var(--desk-rule); padding: 12px 0; margin-top: 8px; }
+.rx-offers article > div { flex: 1 1 240px; overflow-wrap: anywhere; }
+.rx-offers article button {
+  padding: 11px 16px;
+  background: var(--desk-action);
+  color: var(--desk-button-text);
+  font-weight: 650;
+  border: 0;
+  border-radius: 9px;
+  cursor: pointer;
+}
+.rx-offers article button:disabled { opacity: .65; cursor: progress; }
+.rx-stock-policy { background: var(--desk-selected); padding: 12px; border-radius: 10px; color: var(--desk-ink); font-size: 13px; }
+@media (max-width: 540px) {
+  .rx-offers article button { width: 100%; }
+  .rx-offers header button { min-height: 40px; }
+}

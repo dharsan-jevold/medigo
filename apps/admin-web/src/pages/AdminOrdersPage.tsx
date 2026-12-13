@@ -1,3 +1,4 @@
+import { isSearching, routeStatus } from '../../../shared-assets/PrescriptionRoute';
 import { useEffect, useRef, useState } from 'react';
 import { formatOrderStatus, orderStatuses } from '../services/order-statuses';
 
@@ -6,6 +7,8 @@ export type AdminOrderListItem = {
   id: string;
   publicId: string;
   status: string;
+  pharmacyRouting?: string | null;
+  assignedPharmacyId?: string | null;
   createdAt: string;
   customer?: { name?: string; phone?: string };
   items?: Array<{ description: string }>;
@@ -148,8 +151,8 @@ export function OrdersPanel({
         return <tr key={order.id}>
           <td data-label="Order"><button type="button" className="text-button" aria-label={`Open order ${order.publicId}`} onClick={() => openOrder(order.id)}>{order.publicId}</button></td>
           <td data-label={showCustomerDetails ? 'Customer' : 'Details'}>{showCustomerDetails ? order.customer?.name || order.customer?.phone || 'Customer' : orderSummary}</td>
-          {showCustomerDetails && <td data-label="Pharmacy">{order.pharmacyAssignments?.[0]?.pharmacy?.name || 'Unassigned'}</td>}
-          <td data-label="Status"><span className="status">{formatOrderStatus(order.status)}</span></td>
+          {showCustomerDetails && <td data-label="Pharmacy">{order.pharmacyAssignments?.[0]?.pharmacy?.name || (isSearching(order) ? 'Awaiting acceptance' : 'Unassigned')}</td>}
+          <td data-label="Status"><span className="status">{routeStatus(order) || formatOrderStatus(order.status)}</span></td>
           <td data-label="Age"><span className={isAwaiting && ageHours >= 24 ? 'overdue' : ''}>{age}</span></td>
           <td data-label="Created">{new Date(order.createdAt).toLocaleDateString()}</td>
         </tr>;
@@ -173,8 +176,8 @@ export default function AdminOrdersPage({
   counts: { prescriptionRequests: number; pharmacyQuotations: number; deliveryAssignments: number } | null;
 }) {
   const sections = [
-    { title: 'Prescription requests', description: 'Review incoming prescriptions and assign a pharmacy.', page: 'Prescription Requests', count: counts?.prescriptionRequests, action: 'Review requests' },
-    { title: 'Pharmacy quotations', description: 'Compare pharmacy quotes and approve the customer price.', page: 'Pharmacy Quotations', count: counts?.pharmacyQuotations, action: 'Review quotations' },
+    { title: 'Prescription requests', description: 'Follow pharmacy searches, stock checks and fallback requests.', page: 'Prescription Requests', action: 'Monitor requests' },
+    { title: 'Pharmacy quotations', description: 'Track quotes awaiting a customer decision.', page: 'Pharmacy Quotations', count: counts?.pharmacyQuotations, action: 'View quotations' },
     { title: 'Order list', description: 'Search orders, review status, and open order details.', page: 'Order list', action: 'Browse orders' },
     { title: 'Delivery assignments', description: 'Review ready orders waiting for a delivery partner and send a priority offer.', page: 'Delivery assignments', count: counts?.deliveryAssignments, action: 'Open assignment queue' },
   ];

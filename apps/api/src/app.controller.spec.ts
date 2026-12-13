@@ -330,7 +330,7 @@ describe('admin workflow counts',()=>{
    {status:'NEEDS_DETAILS',assignedPharmacyId:null,pharmacyAssignments:{none:{}}}
   ]}});
   expect(db.order.count).toHaveBeenNthCalledWith(2,{
-   where:{status:{in:['QUOTATION_RECEIVED','ESTIMATED']}}
+   where:{status:{in:['AWAITING_CUSTOMER_APPROVAL','ADMIN_APPROVED_QUOTATION']}}
   });
  });
 });
@@ -2305,11 +2305,12 @@ describe('prescription upload and validation workflow', () => {
       expect(result.assignedPharmacyId).toBe('pharm-1');
     });
 
-    it.each(['PHARMACY_ASSIGNED', 'NEW'])('calculates pharmacy quotation subtotal directly from %s and notifies admin without sending to customer', async (initialStatus) => {
+    it.each(['PHARMACY_ASSIGNED', 'NEW'])('prices a quotation from %s with fixed fees and ignores the client discount', async (initialStatus) => {
       const order = {
         id: 'order-rx-1',
         publicId: 'REQ-2026-001',
         status: initialStatus,
+        customerId: 'cust-1',
         assignedPharmacyId: 'pharm-1',
         pharmacyAssignments: [{ pharmacyId: 'pharm-1', active: true }],
       };
@@ -2372,19 +2373,21 @@ describe('prescription upload and validation workflow', () => {
         { user: { role: 'PHARMACY', sub: 'u-pharm', pharmacyId: 'pharm-1' } }
       );
 
-      // Retail subtotal is ₹350; the 20% MediGo discount makes settlement ₹280.
       expect(Number(res.order.retailPrice)).toBe(350);
-      expect(Number(res.order.partnerDiscountPercent)).toBe(20);
-      expect(Number(res.order.partnerPrice)).toBe(280);
-      expect(Number(res.order.pharmacySettlementAmount)).toBe(280);
+      expect(Number(res.order.partnerDiscountPercent)).toBe(10);
+      expect(Number(res.order.partnerPrice)).toBe(315);
+      expect(Number(res.order.pharmacySettlementAmount)).toBe(315);
+      expect(res.order.pharmacySettlementStatus).toBe('PENDING');
       expect(Number(res.estimate.total)).toBe(350);
-      expect(Number(res.estimate.partnerTotal)).toBe(280);
-      expect(res.order.status).toBe('QUOTATION_RECEIVED');
-      expect(updatedStatus).toBe('QUOTATION_RECEIVED');
-
-      // Admin is notified, customer is NOT notified directly
-      expect(tx.adminNotification.createMany).toHaveBeenCalled();
-      expect(tx.customerNotification.create).not.toHaveBeenCalled();
+      expect(Number(res.estimate.partnerTotal)).toBe(315);
+      expect(Number(res.estimate.customerTotal)).toBe(420);
+      expect(Number(res.order.finalTotal)).toBe(420);
+      expect(Number(res.order.platformMargin)).toBe(30);
+      expect(Number(res.order.deliveryCharge)).toBe(40);
+      expect(Number(res.order.platformRevenue)).toBe(65);
+      expect(updatedStatus).toBe('AWAITING_CUSTOMER_APPROVAL');
+      expect(tx.adminNotification.createMany).not.toHaveBeenCalled();
+      expect(tx.customerNotification.create).toHaveBeenCalledTimes(1);
     });
 
     it('enforces admin final pricing configuration and dispatches final quotation to customer', async () => {
@@ -2857,7 +2860,7 @@ describe('pharmacy 10-status workflow, counts, isolation, and dashboard', () => 
 });
 
 describe('Quotation, notification gating, payment, and tracking workflow', () => {
-  it('notifies admin only and emits zero customer notifications when pharmacy submits quotation', async () => {
+  it('sends a pharmacy quotation directly to the customer and rounds the discount once', async () => {
     const order = {
       id: 'ord-q-1',
       publicId: 'MG-Q001',
@@ -2872,11 +2875,11 @@ describe('Quotation, notification gating, payment, and tracking workflow', () =>
         findUnique: jest.fn().mockResolvedValue(order),
         update: jest.fn().mockResolvedValue({}),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
-        findUniqueOrThrow: jest.fn().mockResolvedValue({ ...order, status: 'QUOTATION_RECEIVED' }),
+        findUniqueOrThrow: jest.fn().mockResolvedValue({ ...order, status: 'AWAITING_CUSTOMER_APPROVAL' }),
       },
       estimate: {
         count: jest.fn().mockResolvedValue(0),
-        create: jest.fn().mockResolvedValue({ id: 'est-1', status: 'QUOTATION_SUBMITTED', retailTotal: 250, partnerTotal: 225 }),
+        create: jest.fn().mockImplementation(({data}) => ({id:'est-1', ...data})),
       },
       orderItem: { deleteMany: jest.fn().mockResolvedValue({}), createMany: jest.fn().mockResolvedValue({}) },
       orderStatusHistory: { create: jest.fn().mockResolvedValue({}) },
@@ -2890,23 +2893,38 @@ describe('Quotation, notification gating, payment, and tracking workflow', () =>
 
     const res: any = await controller.pharmacyQuotation(
       'ord-q-1',
-      { items: [{ description: 'Paracetamol 500mg', quantity: 2, unitPrice: 125 }], partnerDiscountPercent: 10 },
+      { items: [{ description: 'Paracetamol 500mg', quantity: 3, unitPrice: 10.05, discountPercent: 0 }], partnerDiscountPercent: 0, partnerTotal: 30.15 },
       { user: { role: 'PHARMACY', sub: 'u-pharm-1', pharmacyId: 'pharm-1' } }
     );
 
-    expect(res.estimate.status).toBe('QUOTATION_SUBMITTED');
-    expect(res.order.status).toBe('QUOTATION_RECEIVED');
-    expect(tx.customerNotification.create).not.toHaveBeenCalled();
-    expect(tx.adminNotification.createMany).toHaveBeenCalledWith({
-      data: [expect.objectContaining({
-        recipientId: 'admin-1',
-        type: 'PHARMACY_QUOTATION_RECEIVED',
-        resourceId: 'ord-q-1',
-      })],
+    const pricing = tx.order.update.mock.calls[0][0].data;
+    expect(Number(pricing.platformMargin)).toBe(30);
+    expect(Number(pricing.deliveryCharge)).toBe(40);
+    expect(Number(pricing.partnerDiscountPercent)).toBe(10);
+    expect(Number(pricing.platformRevenue)).toBe(33.02);
+    expect(Number(pricing.pharmacySettlementAmount)).toBe(27.13);
+    expect(pricing.pharmacySettlementStatus).toBe('PENDING');
+    expect(res.estimate.status).toBe('SENT_TO_CUSTOMER');
+    expect(Number(res.estimate.partnerTotal)).toBe(27.13);
+    expect(Number(res.estimate.customerTotal)).toBe(100.15);
+    expect(res.order.status).toBe('AWAITING_CUSTOMER_APPROVAL');
+    expect(tx.customerNotification.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({customerId:'cust-1', orderId:'ord-q-1', type:'QUOTATION_RECEIVED'})
     });
+    expect(tx.adminNotification.createMany).not.toHaveBeenCalled();
   });
 
-  it('notifies customer with a single deduped notification only when admin approves final quotation', async () => {
+  it('prevents admin repricing after a pharmacy has sent the quote directly', async () => {
+    const order = { status: 'AWAITING_CUSTOMER_APPROVAL', estimates: [{ status: 'SENT_TO_CUSTOMER' }] };
+    const tx = { order: { findUnique: jest.fn().mockResolvedValue(order), update: jest.fn() } };
+    const db: any = { $transaction: (cb: any) => cb(tx) };
+    const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
+    await expect(controller.adminPricing('ord-q-1', { platformMargin: 0, deliveryCharge: 0 },
+      { user: { role: 'ADMIN', sub: 'admin-1' } })).rejects.toThrow('already sent directly');
+    expect(tx.order.update).not.toHaveBeenCalled();
+  });
+
+  it('deduplicates notifications when admin approves a legacy quotation', async () => {
     const order = {
       id: 'ord-a-1',
       publicId: 'MG-A001',

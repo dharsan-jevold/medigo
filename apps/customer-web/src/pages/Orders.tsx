@@ -1,3 +1,4 @@
+import { PrescriptionRoute, routeStatus } from '../../../shared-assets/PrescriptionRoute';
 import React, { useState, useMemo, useEffect } from 'react';
 import type { Order, NavItem, TrackingRoute } from '../types';
 import { formatRequiredStatus, isOrderTrackable, isPaymentConfirmed, isAwaitingCustomerQuotationReview, needsCustomerPayment } from '../types';
@@ -178,10 +179,10 @@ export const Orders: React.FC<OrdersProps> = ({
           </h2>
           <p className="empty-state-desc" style={{ margin: '0 auto 22px', maxWidth: 480 }}>
             {matchedOrder
-              ? `Order tracking for ${matchedOrder.publicId} is not active yet. Tracking becomes available only after ZIVIPLUS Admin sends your final quotation, you accept it, and payment is successfully confirmed.`
+              ? `Order tracking for ${matchedOrder.publicId} is not active yet. Tracking becomes available only after the pharmacy sends your final quotation, you accept it, and payment is successfully confirmed.`
               : selectedOrderId
                 ? 'This tracking link is invalid, expired, or the order is unavailable to your account.'
-                : 'Live order tracking becomes active only after ZIVIPLUS Admin sends your final quotation, you accept it, and payment is successfully confirmed.'}
+                : 'Live order tracking becomes active only after the pharmacy sends your final quotation, you accept it, and payment is successfully confirmed.'}
           </p>
           <div style={{ display: 'flex', justifyContent: 'center', gap: 12, flexWrap: 'wrap' }}>
             {matchedOrder ? (
@@ -764,7 +765,7 @@ export const Orders: React.FC<OrdersProps> = ({
                   <div className="order-card-header-identity" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 4 }}>
                     <strong style={{ fontSize: 17, color: 'var(--color-primary)', whiteSpace: 'nowrap' }}>{ord.publicId}</strong>
                     <span className={`status-badge status-${ord.status}`}>
-                      {formatRequiredStatus(ord.status, ord.paymentStatus, ord.decisions?.[0]?.decision, ord.statusHistory?.[0]?.note, (ord as any).prescriptionVerificationStatus)}
+                      {routeStatus(ord) || formatRequiredStatus(ord.status, ord.paymentStatus, ord.decisions?.[0]?.decision, ord.statusHistory?.[0]?.note, (ord as any).prescriptionVerificationStatus)}
                     </span>
                     {ord.paymentStatus && (
                       <span
@@ -785,7 +786,7 @@ export const Orders: React.FC<OrdersProps> = ({
                     )}
                   </div>
                   <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)', marginTop: 4 }}>
-                    Pharmacy: <strong>{ord.pharmacyAssignments?.[0]?.pharmacy?.name || 'Local Partner Pharmacy'}</strong> · Ordered: {new Date(ord.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                    {!ord.pharmacyRouting && ord.pharmacyAssignments?.[0]?.pharmacy?.name && <strong>{ord.pharmacyAssignments[0].pharmacy.name} · </strong>}Ordered: {new Date(ord.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
                   </div>
                 </div>
 
@@ -799,6 +800,7 @@ export const Orders: React.FC<OrdersProps> = ({
                 )}
               </div>
 
+              <PrescriptionRoute order={ord} />
               {/* Item list */}
               <div className="order-items-preview" style={{ background: 'var(--color-surface)', borderRadius: 8, padding: '10px 14px', marginBottom: 14, fontSize: 13 }}>
                 {ord.items?.map((it, idx) => (

@@ -116,7 +116,7 @@ export const Payments: React.FC<PaymentsProps> = ({
                 ))}
                 {Number(paidOrd.platformMargin || 0) > 0 && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', borderTop: '1px solid var(--color-border)', marginTop: 6, paddingTop: 6 }}>
-                    <span>ZIVIPLUS Handling &amp; Care:</span>
+                    <span>Platform fee</span>
                     <span>₹{Number(paidOrd.platformMargin).toFixed(2)}</span>
                   </div>
                 )}

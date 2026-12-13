@@ -1,3 +1,4 @@
+import { PrescriptionRoute, isSearching, routeStatus } from '../../../shared-assets/PrescriptionRoute';
 import React from 'react';
 import type { Order, Pharmacy, Address, CartItem, NavItem } from '../types';
 import {
@@ -39,7 +40,6 @@ export interface RequestsProps {
   prescriptionFile: File | null;
   activeEstimateOrder: Order | null;
   selectedRequestId?: string;
-  approvedAlternatives: Record<string, boolean>;
   paymentMethod: 'COD' | 'ONLINE';
   checkoutNotes: string;
   busy: boolean;
@@ -50,7 +50,6 @@ export interface RequestsProps {
   onReviewEstimate: (order: Order) => void;
   onProceedToPayment?: (order: Order) => void;
   onDecideEstimate: (orderId: string, estimateId: string, decision: 'APPROVED' | 'CANCELLED') => void;
-  onToggleAlternative: (itemId: string) => void;
   onSetPaymentMethod: (method: 'COD' | 'ONLINE') => void;
   onSetCheckoutNotes: (notes: string) => void;
   onConfirmCheckout: (e?: React.FormEvent | React.MouseEvent) => void;
@@ -99,7 +98,6 @@ export const Requests: React.FC<RequestsProps> = ({
   prescriptionFile,
   activeEstimateOrder,
   selectedRequestId,
-  approvedAlternatives,
   paymentMethod,
   checkoutNotes,
   busy,
@@ -110,7 +108,6 @@ export const Requests: React.FC<RequestsProps> = ({
   onReviewEstimate,
   onProceedToPayment,
   onDecideEstimate,
-  onToggleAlternative,
   onSetPaymentMethod,
   onSetCheckoutNotes,
   onConfirmCheckout,
@@ -414,11 +411,13 @@ export const Requests: React.FC<RequestsProps> = ({
             </h1>
             <p className="page-subheading">
               {adminQuoteReady && (displayStatus === 'Estimate Ready' || displayStatus === 'Estimate Sent')
-                ? `Itemized quotation prepared by ${pharmacy.name} and approved by ZIVIPLUS Admin.`
+                ? `Itemized quotation prepared by ${pharmacy.name}.`
+                : isSearching(effectiveOrder)
+                  ? 'We’ll notify you when a pharmacy accepts your request.'
                 : displayStatus === 'Prescription Uploaded'
                   ? `Waiting for a pharmacy serving your address to accept your request.`
                   : displayStatus === 'Awaiting Pharmacy Review' || displayStatus === 'Pending Pharmacy Review' || displayStatus === 'Pharmacy Reviewing' || displayStatus === 'Accepted by Pharmacy'
-                    ? `Your prescription request is under pharmacy & ZIVIPLUS Admin review. You will be notified once the final quotation is ready.`
+                    ? `Your prescription request is under pharmacy review. You will be notified once the final quotation is ready.`
                     : displayStatus === 'Verification Required'
                       ? `Prescription requires verification before quotation can proceed.`
                       : displayStatus === 'Payment Pending' || displayStatus === 'Awaiting Payment' || displayStatus === 'Payment Failed'
@@ -433,10 +432,11 @@ export const Requests: React.FC<RequestsProps> = ({
               padding: '6px 14px',
             }}
           >
-            {displayStatus}
+            {routeStatus(effectiveOrder) || displayStatus}
           </span>
         </div>
 
+        <PrescriptionRoute order={effectiveOrder} />
         {/* Prescription Issue & Expiry Date Overview Box */}
         {(effectiveOrder as any).prescriptionIssueDate && (
           <div className="themed-card" style={{ borderRadius: 12, padding: '14px 18px', marginBottom: 20 }}>
@@ -458,7 +458,7 @@ export const Requests: React.FC<RequestsProps> = ({
             </div>
             {!hasEstimate && effectiveOrder.status !== 'CANCELLED' && (effectiveOrder as any).issueDateUnconfirmed && (
               <div style={{ marginTop: 8, fontSize: 12, color: 'var(--color-warning)', fontWeight: 600 }}>
-                <AlertTriangle size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Issue date was flagged as missing/unclear on upload — pharmacy verification in progress
+                <AlertTriangle size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} /> The pharmacist will verify the prescription issue date.
               </div>
             )}
           </div>
@@ -480,7 +480,7 @@ export const Requests: React.FC<RequestsProps> = ({
         )}
 
         {/* Verification Required Banner */}
-        {effectiveOrder.status !== 'CANCELLED' && !hasEstimate && (displayStatus === 'Verification Required' || (effectiveOrder as any).prescriptionVerificationStatus === 'VERIFICATION_REQUIRED') && (
+        {!isSearching(effectiveOrder) && effectiveOrder.status !== 'CANCELLED' && !hasEstimate && (displayStatus === 'Verification Required' || (effectiveOrder as any).prescriptionVerificationStatus === 'VERIFICATION_REQUIRED') && (
           <div className="medigo-banner medigo-banner--warning">
             <div className="medigo-banner-icon">
               <Clock size={22} />
@@ -501,9 +501,13 @@ export const Requests: React.FC<RequestsProps> = ({
               <X size={22} />
             </div>
             <div>
-              <strong className="medigo-banner-title">Prescription / Request Rejected</strong>
+              <strong className="medigo-banner-title">{routeStatus(effectiveOrder) === 'Out of stock' ? 'Medicines unavailable' : 'Request declined'}</strong>
               <p className="medigo-banner-body">
-                {(effectiveOrder as any).rejectionReason ? `Reason: "${(effectiveOrder as any).rejectionReason}".` : (effectiveOrder.statusHistory?.[0]?.note ? `Reason: "${effectiveOrder.statusHistory[0].note}".` : 'The document was determined not to be a valid medical prescription (e.g. ordinary handwritten note, shopping list, or expired prescription).')} Rejected prescriptions cannot proceed to payment.
+                {routeStatus(effectiveOrder) === 'Out of stock'
+                  ? effectiveOrder.pharmacyRouting === 'ONLY'
+                    ? 'Your chosen pharmacy is out of stock. You can submit a new request to any pharmacy.'
+                    : 'No other eligible pharmacy could fill this request.'
+                  : effectiveOrder.rejectionReason || 'This request is closed. Check your notifications for details.'}
               </p>
             </div>
           </div>
@@ -547,7 +551,7 @@ export const Requests: React.FC<RequestsProps> = ({
             <div>
               <strong className="medigo-banner-title">Under Review</strong>
               <p className="medigo-banner-body">
-                Your prescription request is currently under review by <strong>{pharmacy.name}</strong> and ZIVIPLUS Admin. You will be notified as soon as the final quotation is ready. Payment and tracking remain locked until you approve the final quotation.
+                Your prescription request is currently under review by <strong>{pharmacy.name}</strong>. You will be notified as soon as the final quotation is ready. Payment and tracking remain locked until you approve the final quotation.
               </p>
             </div>
           </div>
@@ -603,7 +607,7 @@ export const Requests: React.FC<RequestsProps> = ({
         {/* Fulfilling Pharmacy & Delivery Destination Row */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: 16, marginBottom: 20 }}>
           {/* Pharmacy Info Card */}
-          <div className="themed-card" style={{ padding: 18 }}>
+          {!effectiveOrder.pharmacyRouting && <div className="themed-card" style={{ padding: 18 }}>
             <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-primary)', letterSpacing: 0.5, marginBottom: 6 }}>
               FULFILLING PHARMACY
             </div>
@@ -617,7 +621,7 @@ export const Requests: React.FC<RequestsProps> = ({
                 {effectiveOrder.pharmacyRouting && <small>{effectiveOrder.acceptsAlternatives ? 'Alternatives allowed for review' : 'Exact medicines only'}</small>}
               </div>
             </div>
-          </div>
+          </div>}
 
           {/* Delivery Address Card */}
           <div className="themed-card" style={{ padding: 18 }}>
@@ -659,7 +663,7 @@ export const Requests: React.FC<RequestsProps> = ({
           </div>
         )}
 
-        {/* CASE A: Pharmacist Estimate / Admin Final Quotation is Ready or Approved */}
+        {/* CASE A: Pharmacist Estimate / Final Quotation is Ready or Approved */}
         {adminQuoteReady && (isAwaitingCustomerQuotationReview(effectiveOrder) || needsCustomerPayment(effectiveOrder)) && (currentEstimate || medicineEstimateItems.length > 0) ? (
           <>
             {/* Pharmacist Dispensing Notes */}
@@ -677,7 +681,7 @@ export const Requests: React.FC<RequestsProps> = ({
             <div className="themed-card" style={{ padding: 20, marginBottom: 20 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
                 <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Itemized Quotation from {pharmacy.name}</h3>
-                <span style={{ fontSize: 12, color: 'var(--color-primary)', fontWeight: 600 }}>Approved by ZIVIPLUS Admin</span>
+                <span style={{ fontSize: 12, color: 'var(--color-primary)', fontWeight: 600 }}>Sent by the pharmacy</span>
               </div>
 
               <div className="mobile-table-scroll">
@@ -693,7 +697,7 @@ export const Requests: React.FC<RequestsProps> = ({
                 </thead>
                 <tbody>
                   {medicineEstimateItems.map((item, idx) => {
-                    const isAlternative = (item as any).isAlternative || (item as any).supplyStatus === 'Alternative Proposed';
+                    const isAlternative = item.description.startsWith('Alternative: ') || (item as any).availability === 'ALTERNATIVE' || (item as any).isAlternative || (item as any).supplyStatus === 'Alternative Proposed';
                     const isUnavailable = (item as any).supplyStatus === 'Unavailable';
 
                     return (
@@ -703,7 +707,7 @@ export const Requests: React.FC<RequestsProps> = ({
                       >
                         <td style={{ padding: '12px' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                            <strong>{item.description}</strong>
+                            <strong>{item.description.replace(/^Alternative: /, '')}</strong>
                             {isAlternative && (
                               <span className="status-badge status-pill-amber" style={{ fontSize: 10, padding: '1px 6px', borderRadius: 4, fontWeight: 600 }}>
                                 Proposed Substitute
@@ -724,7 +728,7 @@ export const Requests: React.FC<RequestsProps> = ({
                             className={isUnavailable ? 'supply-status--danger' : isAlternative ? 'supply-status--warning' : 'supply-status--ok'}
                             style={{ fontSize: 11, fontWeight: 700 }}
                           >
-                            {(item as any).supplyStatus || 'Confirmed In Stock'}
+                            {isAlternative ? 'For your approval' : (item as any).supplyStatus || 'Confirmed In Stock'}
                           </span>
                         </td>
                         <td style={{ padding: '12px', textAlign: 'center', fontWeight: 600 }}>{item.quantity}</td>
@@ -751,7 +755,7 @@ export const Requests: React.FC<RequestsProps> = ({
               </div>
               {platformMarginNumber > 0 && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, marginBottom: 8 }}>
-                  <span>ZIVIPLUS additional amount:</span>
+                  <span>Platform fee</span>
                   <span style={{ fontWeight: 600 }}>₹{platformMarginNumber.toFixed(2)}</span>
                 </div>
               )}
@@ -875,14 +879,6 @@ export const Requests: React.FC<RequestsProps> = ({
               </div>
             </div>
 
-            {/* Workflow Explanatory Notice */}
-            <div className="medigo-banner medigo-banner--success" style={{ borderRadius: 12, padding: 16, marginBottom: 20, gap: 12 }}>
-              <ShieldCheck size={24} style={{ flexShrink: 0 }} />
-              <div style={{ fontSize: 12.5, lineHeight: 1.5 }}>
-                <strong>Pharmacy review</strong> Your request goes directly to a pharmacy serving your address. Once finalized by Admin, you can review the quotation and choose whether to proceed to payment and unlock live tracking.
-              </div>
-            </div>
-
             {/* Action Buttons for Pending / Active Requests */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
               <button
@@ -966,7 +962,7 @@ export const Requests: React.FC<RequestsProps> = ({
           <div className="empty-state-card" style={{ padding: '56px 20px' }}>
             <h2 className="empty-state-title" style={{ margin: '0 0 8px', fontSize: 18 }}>No Order Ready for Payment</h2>
             <p className="empty-state-desc" style={{ margin: '0 auto 20px', maxWidth: 420 }}>
-              Payment becomes available only after ZIVIPLUS Admin sends your final quotation and you accept it.
+              Payment becomes available only after the pharmacy sends your final quotation and you accept it.
             </p>
             <button type="button" className="btn-primary" style={{ width: 'auto' }} onClick={() => onNavigate('orders')}>
               Back to My Orders
@@ -976,6 +972,7 @@ export const Requests: React.FC<RequestsProps> = ({
       );
     }
 
+    const checkoutPlatformFee = Number(effectiveOrder.platformMargin ?? effectiveOrder.estimates?.[0]?.platformMargin ?? 0);
     const checkoutDeliveryFee = Number(
       effectiveOrder.deliveryCharge ?? (effectiveOrder.estimates?.[0] as any)?.deliveryCharge ?? 0
     );
@@ -1088,7 +1085,11 @@ export const Requests: React.FC<RequestsProps> = ({
                 <div style={{ fontSize: 13, background: 'var(--color-surface)', padding: 14, borderRadius: 10, marginBottom: 18 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0' }}>
                     <span>Approved Pharmacy Items</span>
-                    <strong>₹{checkoutTotal}</strong>
+                    <strong>₹{(Number(checkoutTotal) - checkoutDeliveryFee - checkoutPlatformFee).toFixed(2)}</strong>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0' }}>
+                    <span>Platform fee</span>
+                    <strong>₹{checkoutPlatformFee.toFixed(2)}</strong>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderTop: '1px solid var(--color-border)', marginTop: 6, paddingTop: 6 }}>
                     <span>Delivery Fee</span>

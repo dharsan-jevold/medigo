@@ -271,27 +271,8 @@ export const Cart: React.FC<CartProps> = ({
 
           {/* Right Column: Pharmacy, Delivery Address, and Checkout Actions */}
           <div>
-            {/* Fulfillment Pharmacy Card */}
-            <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 16 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-primary)', letterSpacing: 0.5 }}>FULFILLMENT STORE</span>
-                <button
-                  type="button"
-                  style={{ background: 'none', border: 'none', color: 'var(--color-primary)', fontWeight: 700, fontSize: 12, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                  onClick={() => onNavigate('pharmacies')}
-                >
-                  <RotateCcw size={12} />
-                  <span>Change</span>
-                </button>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-                <div style={{ width: 38, height: 38, borderRadius: 10, backgroundColor: 'var(--color-primary-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-primary)', flexShrink: 0 }}>
-                  <Building2 size={20} />
-                </div>
-                <div>
-                  {routingFields}
-                </div>
-              </div>
+            <div className="themed-card" style={{ padding: 18, marginBottom: 16 }}>
+              {routingFields}
             </div>
 
             {/* Delivery Destination Card */}
@@ -331,7 +312,7 @@ export const Cart: React.FC<CartProps> = ({
                 Request &amp; Final Quotation Process
               </h4>
               <p style={{ margin: '0 0 14px', fontSize: 12.5, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
-                Your request goes directly to a pharmacy serving your address. Once Admin prepares and approves your final quotation, you can review it before paying.
+                Your request goes directly to a pharmacy serving your address. Review the pharmacy’s quotation before paying.
               </p>
 
               <div className="medigo-banner medigo-banner--success medigo-banner--compact" style={{ display: 'block', padding: '10px 12px', marginBottom: 16 }}>
@@ -340,7 +321,7 @@ export const Cart: React.FC<CartProps> = ({
                   <span>No payment required now</span>
                 </span>
                 <p style={{ margin: '3px 0 0', fontSize: 11.5, lineHeight: 1.4, opacity: 0.9 }}>
-                  You only pay after ZIVIPLUS Admin sends your final quotation and you choose to approve it.
+                  You only pay after the pharmacy sends your final quotation and you choose to approve it.
                 </p>
               </div>
 
@@ -447,8 +428,8 @@ export const Cart: React.FC<CartProps> = ({
               </strong>
               <ol style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 12, lineHeight: 1.5 }}>
                 <li>A pharmacy checks stock and reviews your request.</li>
-                <li>The pharmacy submits its quote to Admin, who prepares and sends your final quotation.</li>
-                <li>Once Admin submits the final quotation, you can accept or reject it—and live tracking activates after payment confirmation.</li>
+                <li>The pharmacy sends you an itemized quotation.</li>
+                <li>Accept or decline the quotation before payment.</li>
               </ol>
             </div>
 

@@ -1,3 +1,4 @@
+import { routeStatus, isSearching } from '../../../shared-assets/PrescriptionRoute';
 import React, { useState } from 'react';
 import type { Order, NavItem } from '../types';
 import {
@@ -217,7 +218,7 @@ export const PrescriptionSuccess: React.FC<PrescriptionSuccessProps> = ({
               }}
             >
               <Clock size={11} />
-              <span>Pending pharmacy review</span>
+              <span>{(order && routeStatus(order)) || 'Request received'}</span>
             </span>
           </div>
         </div>
@@ -396,8 +397,8 @@ export const PrescriptionSuccess: React.FC<PrescriptionSuccessProps> = ({
                   <Clock size={15} />
                 </div>
                 <div>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-primary)' }}>2. Pharmacist Review &amp; Verification</div>
-                  <div style={{ fontSize: 11.5, color: '#D97706', fontWeight: 600 }}>In progress · Doctor stamp &amp; validity check</div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-primary)' }}>{order && isSearching(order) ? '2. Pharmacy search' : '2. Pharmacy review'}</div>
+                  <div style={{ fontSize: 11.5, color: '#D97706', fontWeight: 600 }}>{order && isSearching(order) ? 'Waiting for an eligible pharmacy to accept' : order?.pharmacyRouting === 'ONLY' ? 'Only your selected pharmacy can fill this request' : 'If stock is unavailable, other pharmacies can accept'}</div>
                 </div>
               </div>
 
@@ -407,7 +408,7 @@ export const PrescriptionSuccess: React.FC<PrescriptionSuccessProps> = ({
                 </div>
                 <div>
                   <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)' }}>3. Itemized Quotation Prepared</div>
-                  <div style={{ fontSize: 11.5, color: 'var(--color-text-muted)' }}>Assigned to local partner shop with transparent pricing</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--color-text-muted)' }}>Review the items and total before payment</div>
                 </div>
               </div>
 
@@ -416,8 +417,8 @@ export const PrescriptionSuccess: React.FC<PrescriptionSuccessProps> = ({
                   4
                 </div>
                 <div>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)' }}>4. Doorstep Express Delivery</div>
-                  <div style={{ fontSize: 11.5, color: 'var(--color-text-muted)' }}>Live temperature-controlled rider tracking</div>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)' }}>4. Delivery</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--color-text-muted)' }}>Follow delivery after pickup</div>
                 </div>
               </div>
             </div>

@@ -1,3 +1,4 @@
+import { MedicinePreference } from '../../../shared-assets/PrescriptionRoute';
 import { requestErrorMessage, requestFetch } from "../../../shared-assets/request-state";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom';
@@ -112,7 +113,7 @@ const medigoLogo = new URL('../medigo-logo.png', import.meta.url).href;
 const adminPages = ['Dashboard', 'Orders', 'Applications', 'Pharmacies', 'Delivery partners', 'Medicines', 'Customers', 'Reports', 'Audit log'];
 const pharmacyAuthWorkflows = [
   { title: 'Prescription review', description: 'Check requests and flag missing details.', image: prescriptionArt },
-  { title: 'Quotations', description: 'Send itemized pricing to ZIVIPLUS Admin.', image: quotationArt },
+  { title: 'Quotations', description: 'Send itemized pricing directly to customers.', image: quotationArt },
   { title: 'Courier pickup', description: 'Mark packed orders ready for collection.', image: pickupArt },
 ];
 
@@ -655,14 +656,14 @@ function DashboardApp({ application }: { application: Role }) {
     }
   }, [application, dashboardWindow]);
 
-  type Offer = Pick<Order, 'id' | 'publicId' | 'items' | 'acceptsAlternatives'>;
+  type Offer = Pick<Order, 'id' | 'publicId' | 'createdAt' | 'items' | 'acceptsAlternatives'>;
   const [offers, setOffers] = useState<Offer[]>([]);
   const [claiming, setClaiming] = useState('');
   const [offerError, setOfferError] = useState('');
   const [offerRefresh, setOfferRefresh] = useState(0);
 
   useEffect(() => {
-    if (!session || application !== 'PHARMACY' || selected) return;
+    if (!session || application !== 'PHARMACY' || selected || !['Dashboard', 'Prescription Requests'].includes(page)) return;
     let current = true;
     async function refreshOffers() {
       try {
@@ -1635,17 +1636,26 @@ function DashboardApp({ application }: { application: Role }) {
         {!selected && application === 'PHARMACY' && ['Dashboard', 'Prescription Requests'].includes(page) && (
           <>
             {offerError && <p role="alert" className="error">{offerError}</p>}
-            {offers.length > 0 && <section className="panel" aria-label="Available prescriptions" style={{ marginBottom: 16 }}>
-              <h2>Available prescriptions</h2>
-              {offers.map(offer => <div className="list-row" key={offer.id}>
-                <div><strong>{offer.publicId}</strong>
-                  <p>{offer.items?.map(item => item.description).join(', ')}</p>
-                  <small>{offer.acceptsAlternatives ? 'Alternatives allowed' : 'Exact medicines only'}</small>
-                </div>
-                <button className="primary" disabled={!!claiming} onClick={() => void claimOffer(offer.id)}>
-                  {claiming === offer.id ? 'Accepting…' : 'Accept and review'}
-                </button>
-              </div>)}
+            {!offerError && <section className="rx-offers" aria-label="Available prescriptions">
+              <header>
+                <h2>Available prescriptions <span aria-live="polite">{offers.length}</span></h2>
+                <button type="button" onClick={() => setOfferRefresh(key => key + 1)}>Refresh offers</button>
+              </header>
+              {offers.length === 0 && <p>No open offers in your service area.</p>}
+              <div className="rx-offer-list">
+                {offers.map(offer => <article key={offer.id}>
+                  <div>
+                    <strong>{offer.publicId}</strong>
+                    <time dateTime={offer.createdAt}>{formatPharmacyDate(offer.createdAt)}</time>
+                    <p>{offer.items?.map(item => item.description.startsWith('Prescription attached')
+                      ? 'Prescription available after acceptance' : `${item.description} × ${item.quantity}`).join(', ')}</p>
+                  </div>
+                  <MedicinePreference order={offer} />
+                  <button type="button" disabled={!!claiming} onClick={() => void claimOffer(offer.id)}>
+                    {claiming === offer.id ? 'Accepting…' : 'Accept and review'}
+                  </button>
+                </article>)}
+              </div>
             </section>}
           </>
         )}
@@ -2214,6 +2224,7 @@ function PharmacyOrdersPage({
                       <div className="pharmacy-order-id-main">
                         <span className="pharmacy-order-id-hash">#</span>{order.publicId}
                       </div>
+                      {order.pharmacyRouting && <MedicinePreference order={order} />}
                     </td>
                     <td>
                       <span className={`pharmacy-status-pill ${badge.className}`}>
@@ -2588,7 +2599,8 @@ function PharmacyDashboard({ dashboardData, dashboardWindow, onWindowChange, ope
                     <td><button type="button" className="rx-record-link" onClick={() => openOrder(order.id)} aria-label={`Open order ${order.publicId}`}>
                       {order.publicId} <span aria-hidden="true">&rsaquo;</span>
                     </button>
-                      <small>{items[0]?.description || (order.files?.length ? 'Uploaded prescription' : 'Prescription request')}{items.length > 1 ? ' +' + (items.length - 1) : ''}</small></td>
+                      <small>{items[0]?.description || (order.files?.length ? 'Uploaded prescription' : 'Prescription request')}{items.length > 1 ? ' +' + (items.length - 1) : ''}</small>
+                      {order.pharmacyRouting && <MedicinePreference order={order} />}</td>
                     <td><span className={'pharmacy-status-pill ' + badge.className}><span className="pharmacy-status-dot" aria-hidden="true" />{badge.label}</span></td>
                     <td><time dateTime={order.createdAt}>{formatPharmacyDate(order.createdAt)}</time></td>
                   </tr>;
@@ -3494,7 +3506,6 @@ function PharmacyEstimateForm({ acceptsAlternatives, orderId, requestedItems, ha
     maxHeight: number;
   } | null>(null);
   const medicineInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
-  const [partnerDiscountPercent, setPartnerDiscountPercent] = useState('');
   const [alternativeRows, setAlternativeRows] = useState<string[]>([]);
   const [stockNotes, setStockNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -3602,7 +3613,9 @@ function PharmacyEstimateForm({ acceptsAlternatives, orderId, requestedItems, ha
       return acc + (q * p);
     }, 0);
   }, [medicineRows]);
-  const discountAmount = subtotal * (Number(partnerDiscountPercent) || 0) / 100;
+  const platformFee = 30;
+  const deliveryFee = 40;
+  const discountAmount = Math.round(Math.round(subtotal * 100) / 10) / 100;
   const pharmacySettlement = subtotal - discountAmount;
 
   async function handleSubmit(e: React.FormEvent) {
@@ -3664,14 +3677,13 @@ function PharmacyEstimateForm({ acceptsAlternatives, orderId, requestedItems, ha
           items: itemsPayload,
           subtotal,
           normalRetailPrice: subtotal,
-          partnerDiscountPercent: Number(partnerDiscountPercent) || 0,
           note: stockNotes.trim() || undefined,
         },
-        'Quotation successfully submitted directly to Admin for pricing approval'
+        'Quotation sent to the customer for review.'
       );
-      setLocalSuccess('Quotation submitted successfully to Admin for pricing approval!');
+      setLocalSuccess('Quotation sent to the customer.');
     } catch (err: any) {
-      const msg = err instanceof Error ? err.message : 'Could not submit quotation to Admin.';
+      const msg = err instanceof Error ? err.message : 'Could not send the quotation.';
       setLocalError(msg);
       onError(msg);
     } finally {
@@ -3861,20 +3873,6 @@ function PharmacyEstimateForm({ acceptsAlternatives, orderId, requestedItems, ha
 
       <div className="estimate-bottom">
         <div className="estimate-fields">
-          <label className="estimate-field-label">
-            ZIVIPLUS discount (%)
-            <input
-              type="number"
-              className="admin-input estimate-discount-input"
-              min="0"
-              max="100"
-              step="0.01"
-              value={partnerDiscountPercent}
-              placeholder="0"
-              onChange={(event) => setPartnerDiscountPercent(event.target.value)}
-              required
-            />
-          </label>
           <label className="estimate-field-label estimate-notes-field">
             <span>Stock and dispensing notes <small>(optional)</small></span>
             <textarea
@@ -3890,12 +3888,15 @@ function PharmacyEstimateForm({ acceptsAlternatives, orderId, requestedItems, ha
           <h3>Quotation summary</h3>
           <dl className="estimate-calc-summary">
             <div><dt>Medicine subtotal</dt><dd>₹{subtotal.toFixed(2)}</dd></div>
-            <div><dt>ZIVIPLUS discount</dt><dd>₹{discountAmount.toFixed(2)}</dd></div>
+            <div><dt>Platform fee</dt><dd>₹{platformFee.toFixed(2)}</dd></div>
+            <div><dt>Delivery fee</dt><dd>₹{deliveryFee.toFixed(2)}</dd></div>
+            <div className="estimate-payable"><dt>Customer total</dt><dd>₹{(subtotal + platformFee + deliveryFee).toFixed(2)}</dd></div>
+            <div><dt>Ziviplus discount (10%)</dt><dd>−₹{discountAmount.toFixed(2)}</dd></div>
             <div className="estimate-payable"><dt>Payable to pharmacy</dt><dd>₹{pharmacySettlement.toFixed(2)}</dd></div>
           </dl>
-          <p>Admin reviews the quote and sets the customer price and delivery charge.</p>
+          <p>Admin settles your medicine subtotal less 10% after delivery.</p>
           <button type="submit" className="primary estimate-submit-action" disabled={isSubmitting || subtotal <= 0}>
-            {isSubmitting ? 'Sending to Admin…' : 'Send quotation to Admin'}
+            {isSubmitting ? 'Sending…' : 'Send quotation to customer'}
           </button>
         </div>
       </div>
@@ -4123,18 +4124,18 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
             {!isRejectedTerminal && ['NEW', 'ASSIGNED', 'NEEDS_DETAILS', 'PHARMACY_ASSIGNED', 'AWAITING_PHARMACY_QUOTATION'].includes(order.status) && (
               <>
                 <p className="pharmacy-workflow-banner tone-neutral">
-                  Review the prescription and prepare a quotation for Admin approval.
+                  Check stock and send an itemized quotation to the customer.
                 </p>
                 <button className="workflow-action-btn is-warning-outline" onClick={() => setVerificationModalOpen(true)}>
                   {order.status === 'NEEDS_DETAILS' ? 'Update Verification Request' : 'Mark Verification Required'}
                 </button>
-                <button className="workflow-action-btn quiet is-danger-outline" onClick={() => setRejectionModalOpen(true)}>Reject Prescription / Request</button>
+                <button className="workflow-action-btn quiet is-danger-outline" onClick={() => setRejectionModalOpen(true)}>Invalid prescription</button>
               </>
             )}
             {!isRejectedTerminal && order.status === 'REVIEWING' && (
               <>
                 <button className="workflow-action-btn is-warning-outline" onClick={() => setVerificationModalOpen(true)}>Mark Verification Required</button>
-                <button className="workflow-action-btn quiet is-danger-outline" onClick={() => setRejectionModalOpen(true)}>Reject Prescription / Request</button>
+                <button className="workflow-action-btn quiet is-danger-outline" onClick={() => setRejectionModalOpen(true)}>Invalid prescription</button>
               </>
             )}
             {order.status === 'QUOTATION_RECEIVED' && (
@@ -4144,7 +4145,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
             )}
             {['ADMIN_APPROVED_QUOTATION', 'AWAITING_CUSTOMER_APPROVAL', 'ESTIMATED'].includes(order.status) && (
               <div className="pharmacy-workflow-banner tone-amber">
-                Pricing approved. Awaiting customer approval.
+                Quotation sent. Waiting for the customer to accept or decline.
               </div>
             )}
             {['CUSTOMER_APPROVED', 'APPROVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(order.status) && !isPaymentConfirmedForPrep && (
@@ -4209,6 +4210,11 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
           <h1>Order {order.publicId}</h1>
         </header>
         {orderMetadata}
+        {canQuote && order.pharmacyRouting && <div className="rx-stock-policy">
+          <MedicinePreference order={order} />
+          {order.pharmacyRouting === 'ONLY' ? 'This pharmacy only. Reporting missing stock closes the request.'
+            : 'If stock is missing, report it to release this request to other eligible pharmacies.'}
+        </div>}
         <div className={`pharmacy-order-layout${canQuote || currentEstimate ? ' has-quotation' : ''}`}>
           <div className="pharmacy-order-context">
             {prescriptionDetails}
@@ -4280,11 +4286,11 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
       <div className="prescription-viewer-backdrop" onClick={() => setRejectionModalOpen(false)}>
         <section className="prescription-viewer pharmacy-action-modal" role="dialog" aria-modal="true" aria-label="Reject Prescription" onClick={(e) => e.stopPropagation()}>
           <header className="pharmacy-action-modal-header">
-            <h3 className="pharmacy-action-modal-title is-danger">Reject Prescription / Order</h3>
+            <h3 className="pharmacy-action-modal-title is-danger">Reject invalid prescription</h3>
             <button type="button" className="pharmacy-action-modal-close" aria-label="Close" onClick={() => setRejectionModalOpen(false)}>×</button>
           </header>
           <p className="pharmacy-action-modal-desc">
-            Select the applicable rejection reason.
+            Use this for document issues. For missing medicines, use Out of stock.
           </p>
           <div className="pharmacy-action-modal-field">
             <label>Standard Rejection Reason</label>
