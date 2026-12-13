@@ -11481,6 +11481,70 @@ body:has(.pharmacy-dark),
   box-shadow: 0 16px 40px rgb(27 55 16 / 8%);
 }
 
+/* Pharmacy sign-in */
+.pharmacy-auth-page .pharmacy-login {
+  background:
+    radial-gradient(circle at 1px 1px, #63944520 1px, transparent 1.2px) 0 0 / 22px 22px,
+    linear-gradient(150deg, #edf8e2, #fafcf7 52%, #e3f2da);
+}
+.pharmacy-login .medigo-floating-card {
+  background: radial-gradient(ellipse 90% 165px at top right, #e8f8da, white);
+  box-shadow: 0 20px 54px -16px #29451933, 0 3px 10px #29451908;
+  container-type: inline-size;
+}
+.pharmacy-login .medigo-floating-card::before {
+  content: "";
+  position: absolute;
+  top: 17px;
+  right: 3%;
+  width: min(29%, 122px);
+  aspect-ratio: 3 / 2;
+  background: url('./pharmacy-storefront.svg') center / contain no-repeat;
+  pointer-events: none;
+}
+.pharmacy-login .medigo-card-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border-radius: 20px;
+  background: #eaf6de;
+  letter-spacing: 1.1px;
+}
+.pharmacy-login .medigo-card-tag::before {
+  content: "";
+  width: 11px;
+  height: 11px;
+  background: currentColor;
+  clip-path: polygon(34% 0, 66% 0, 66% 34%, 100% 34%, 100% 66%, 66% 66%, 66% 100%, 34% 100%, 34% 66%, 0 66%, 0 34%, 34% 34%);
+}
+.pharmacy-auth-page .pharmacy-login .medigo-card-heading { font-size: clamp(19px, 8.5cqi, 30px); }
+.pharmacy-auth-page .pharmacy-login .medigo-card-subheading { margin-top: 12px; }
+.pharmacy-login .login-field-icon {
+  position: absolute;
+  left: 14px;
+  bottom: 15px;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  color: #63806b;
+  pointer-events: none;
+  z-index: 1;
+}
+.pharmacy-login .medigo-auth-field:focus-within .login-field-icon { color: var(--pharmacy-auth-action); }
+.pharmacy-login .medigo-auth-field input { padding-left: 42px; background: #fbfdf9; }
+.pharmacy-login .medigo-submit-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-transform: none;
+  font-size: 15px;
+  letter-spacing: 0;
+  box-shadow: 0 5px 12px #347c0b26;
+}
+.pharmacy-login .medigo-auth-disclaimer { color: #657565; }
+
 .pharmacy-auth-page .medigo-brand-icon-wrap {
   width: 52px;
   height: 52px;

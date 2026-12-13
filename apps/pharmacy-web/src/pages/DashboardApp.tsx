@@ -1,6 +1,6 @@
 import { MedicinePreference } from '../../../shared-assets/PrescriptionRoute';
 import { requestErrorMessage, requestFetch } from "../../../shared-assets/request-state";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import SwipeToast from '../components/SwipeToast';
@@ -1042,9 +1042,9 @@ function DashboardApp({ application }: { application: Role }) {
           </div>}
         </section>
 
-        <section className="medigo-form-panel" aria-label="Sign in">
+        <section className={authMode === 'login' && application === 'PHARMACY' ? 'medigo-form-panel pharmacy-login' : 'medigo-form-panel'} aria-label="Sign in">
           <div className="medigo-floating-card">
-            <p className="medigo-card-tag">{application === 'PHARMACY' ? 'PHARMACY' : 'ZIVIPLUS PORTAL'}</p>
+            <p className="medigo-card-tag">{application === 'PHARMACY' ? (authMode === 'login' ? 'Pharmacy portal' : 'PHARMACY') : 'ZIVIPLUS PORTAL'}</p>
             <h2 className="medigo-card-heading">
               {authMode === 'login' ? (application === 'PHARMACY' ? 'Welcome back' : 'Partner sign in') : authMode === 'register' ? 'Partner registration' : 'Forgot password'}
             </h2>
@@ -1063,6 +1063,12 @@ function DashboardApp({ application }: { application: Role }) {
               <form className={'medigo-auth-form' + (application === 'PHARMACY' ? ' pharmacy-sign-in-form' : '')} onSubmit={(event) => void login(event)}>
                 <div className="medigo-auth-field">
                   <label className={authLabelClass} htmlFor="partner-email">Email address</label>
+                  {application === 'PHARMACY' && (
+                    <svg className="login-field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                      <rect x="3" y="5" width="18" height="14" rx="3" />
+                      <path d="m4 7 8 6 8-6" strokeLinejoin="round" />
+                    </svg>
+                  )}
                   <input
                     name="email" id="partner-email"
                     type="email"
@@ -1075,6 +1081,7 @@ function DashboardApp({ application }: { application: Role }) {
 
                 <div className="medigo-auth-field medigo-password-field">
                   <label className={authLabelClass} htmlFor="partner-password">Password</label>
+                  {application === 'PHARMACY' && <span className="login-field-icon" aria-hidden="true"><InlineIcon name="lock" size={18} /></span>}
                   <input
                     name="password" id="partner-password"
                     type={showPassword ? 'text' : 'password'}
@@ -1122,7 +1129,12 @@ function DashboardApp({ application }: { application: Role }) {
                 )}
 
                 <button className="medigo-submit-button" type="submit" disabled={busy}>
-                  {busy ? 'SIGNING IN…' : 'SIGN IN'}
+                  {busy ? 'Signing in…' : 'Sign in'}
+                  {application === 'PHARMACY' && !busy && (
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M4 12h16m-6-6 6 6-6 6" />
+                    </svg>
+                  )}
                 </button>
               </form>
             ) : authMode === 'register' ? (
@@ -1342,6 +1354,39 @@ function DashboardApp({ application }: { application: Role }) {
     const search = params.toString() ? `?${params.toString()}` : '';
     navigate({ pathname: pharmacyPagePaths['Prescription Requests'], search });
   }
+
+  const offerTitle = page === 'Dashboard' ? 'Select orders' : 'Available prescriptions';
+  const availablePrescriptions = (
+    <section className="rx-paper rx-offers" aria-label={offerTitle}>
+      <header className="rx-panel-heading">
+        <h2>{offerTitle}</h2>
+        {!offerError && <span className="rx-offer-count" aria-live="polite">{offers.length}</span>}
+        <button type="button" aria-label="Refresh offers" title="Refresh offers" onClick={() => setOfferRefresh(key => key + 1)}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="16" height="16" aria-hidden="true">
+            <path d="M21.5 2v6h-6M21.34 15.57a9 9 0 1 1-.57-8.38l6.73-5.19" />
+          </svg>
+        </button>
+      </header>
+      {offerError ? <p role="alert">{offerError}</p> : offers.length === 0 ? (
+        <p>No open offers in your service area.</p>
+      ) : (
+        <div className="rx-offer-list">
+          {offers.map(offer => <article key={offer.id}>
+            <div>
+              <strong>{offer.publicId}</strong>
+              <time dateTime={offer.createdAt}>{formatPharmacyDate(offer.createdAt)}</time>
+              <p>{offer.items?.map(item => item.description.startsWith('Prescription attached')
+                ? 'Prescription available after acceptance' : `${item.description} × ${item.quantity}`).join(', ')}</p>
+            </div>
+            <MedicinePreference order={offer} />
+            <button type="button" disabled={!!claiming} onClick={() => void claimOffer(offer.id)}>
+              {claiming === offer.id ? 'Accepting…' : 'Accept and review'}
+            </button>
+          </article>)}
+        </div>
+      )}
+    </section>
+  );
 
   return <div className={'dashboard-shell ' + (application === 'PHARMACY' ? `pharmacy-shell${sidebarOpen ? '' : ' pharmacy-sidebar-closed'}${sidebarCollapsed ? ' pharmacy-sidebar-collapsed' : ''}${pharmacyDarkMode ? ' pharmacy-dark' : ''}` : '')}>
     {application === 'PHARMACY' && toastQueue[0] && (
@@ -1633,32 +1678,6 @@ function DashboardApp({ application }: { application: Role }) {
         {error && <p className="error" role="alert">{error}</p>}
         {notice && <p className="success" role="status">{notice}</p>}
         {busy && <p className="muted">Loading...</p>}
-        {!selected && application === 'PHARMACY' && ['Dashboard', 'Prescription Requests'].includes(page) && (
-          <>
-            {offerError && <p role="alert" className="error">{offerError}</p>}
-            {!offerError && <section className="rx-offers" aria-label="Available prescriptions">
-              <header>
-                <h2>Available prescriptions <span aria-live="polite">{offers.length}</span></h2>
-                <button type="button" onClick={() => setOfferRefresh(key => key + 1)}>Refresh offers</button>
-              </header>
-              {offers.length === 0 && <p>No open offers in your service area.</p>}
-              <div className="rx-offer-list">
-                {offers.map(offer => <article key={offer.id}>
-                  <div>
-                    <strong>{offer.publicId}</strong>
-                    <time dateTime={offer.createdAt}>{formatPharmacyDate(offer.createdAt)}</time>
-                    <p>{offer.items?.map(item => item.description.startsWith('Prescription attached')
-                      ? 'Prescription available after acceptance' : `${item.description} × ${item.quantity}`).join(', ')}</p>
-                  </div>
-                  <MedicinePreference order={offer} />
-                  <button type="button" disabled={!!claiming} onClick={() => void claimOffer(offer.id)}>
-                    {claiming === offer.id ? 'Accepting…' : 'Accept and review'}
-                  </button>
-                </article>)}
-              </div>
-            </section>}
-          </>
-        )}
         {selected ? (
           <OrderDetails key={selected.id} application={application} order={selected} pharmacies={pharmacies} mutate={mutate} back={() => handleBack(orderOriginPage)} download={downloadPrescription} view={viewPrescription} onError={(message) => setError(message)} />
         ) : routeOrderId && orderDetailsLoading ? (
@@ -1679,6 +1698,7 @@ function DashboardApp({ application }: { application: Role }) {
           <AdminOperations page={page} request={request} openOrder={openOrder} />
         ) : page === 'Dashboard' ? (
           <PharmacyDashboard
+            availablePrescriptions={availablePrescriptions}
             dashboardData={dashboardData}
             refreshKey={deskRefreshKey}
             openOrder={openOrder}
@@ -1711,6 +1731,9 @@ function DashboardApp({ application }: { application: Role }) {
             onViewOrders={() => navigateToPage('Prescription Requests')}
             onSignOut={() => void signOut()}
           />
+        )}
+        {!selected && application === 'PHARMACY' && page === 'Prescription Requests' && (
+          <div className="rx-offers-container">{availablePrescriptions}</div>
         )}
       </section>
     </main>
@@ -2507,7 +2530,8 @@ function DispensingStages({ stage, counts, onSelect }: {
   );
 }
 
-function PharmacyDashboard({ dashboardData, dashboardWindow, onWindowChange, openOrder, onViewAll, refreshKey }: {
+function PharmacyDashboard({ availablePrescriptions, dashboardData, dashboardWindow, onWindowChange, openOrder, onViewAll, refreshKey }: {
+  availablePrescriptions: ReactNode;
   dashboardData: PharmacyDashboardData | null;
   dashboardWindow: PharmacyDashboardWindow;
   onWindowChange: (win: PharmacyDashboardWindow) => void;
@@ -2522,7 +2546,7 @@ function PharmacyDashboard({ dashboardData, dashboardWindow, onWindowChange, ope
   const [failure, setFailure] = useState('');
   const [retry, setRetry] = useState(0);
   const [activityMetric, setActivityMetric] = useState<'count' | 'completed'>('count');
-  const pageSize = 6;
+  const pageSize = 3;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -2574,55 +2598,58 @@ function PharmacyDashboard({ dashboardData, dashboardWindow, onWindowChange, ope
       <DispensingStages stage={stage} counts={counts} onSelect={selectStage} />
 
       <div className="rx-desk-columns">
-        <section className="rx-paper rx-worklist" aria-labelledby="worklist-title">
-          <header className="rx-panel-heading rx-worklist-heading">
-            <h2 id="worklist-title">Prescription worklist</h2>
-            {result && <span className="rx-total">{result.total} {result.total === 1 ? 'request' : 'requests'}</span>}
-          </header>
-          <div className="rx-tools">
-            <label className="rx-search"><InlineIcon name="search" size={16} />
-              <input type="search" aria-label="Search prescription worklist" placeholder="ID or medicine" value={search}
-                onChange={event => {setSearch(event.target.value); setPage(1);}} /></label>
-            <select aria-label="Worklist stage" value={stage} onChange={event => selectStage(event.target.value as PharmacyWorkflowFilter)}>
-              <option value="ALL">All stages</option>
-              {PHARMACY_WORKFLOW_FILTERS.filter(item => item.value !== 'ALL').map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
-            </select>
-          </div>
-          <div className="rx-records" aria-busy={!result && !failure}>
-            {result?.data.length ? (
-              <table className="rx-table"><caption className="sr-only">Pharmacy prescription worklist</caption>
-                <thead><tr><th scope="col">Prescription</th><th scope="col">Status</th><th scope="col">Received</th></tr></thead>
-                <tbody>{result.data.map(order => {
-                  const badge = formatPharmacyStatusBadge(order);
-                  const items = order.items ?? [];
-                  return <tr key={order.id}>
-                    <td><button type="button" className="rx-record-link" onClick={() => openOrder(order.id)} aria-label={`Open order ${order.publicId}`}>
-                      {order.publicId} <span aria-hidden="true">&rsaquo;</span>
-                    </button>
-                      <small>{items[0]?.description || (order.files?.length ? 'Uploaded prescription' : 'Prescription request')}{items.length > 1 ? ' +' + (items.length - 1) : ''}</small>
-                      {order.pharmacyRouting && <MedicinePreference order={order} />}</td>
-                    <td><span className={'pharmacy-status-pill ' + badge.className}><span className="pharmacy-status-dot" aria-hidden="true" />{badge.label}</span></td>
-                    <td><time dateTime={order.createdAt}>{formatPharmacyDate(order.createdAt)}</time></td>
-                  </tr>;
-                })}</tbody>
-              </table>
-            ) : <div className="rx-empty" role="status">
-              <span className="rx-empty-icon"><InlineIcon name="file" size={24} /></span>
-              <strong>{failure ? 'Worklist unavailable' : !result ? 'Loading prescriptions…' : search.trim() ? 'No matching prescriptions' : 'No prescriptions in this queue'}</strong>
-              {failure ? <><p>{failure}</p><button onClick={() => setRetry(value => value + 1)}>Retry</button></> :
-                result && (stage !== 'ALL' || search) && <button onClick={() => {selectStage('ALL'); setSearch('');}}>Clear filters</button>}
-            </div>}
-          </div>
-          <footer className="rx-list-footer">
-            <span>{result?.total ? `${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, result.total)} of ${result.total}` : stageLabel}</span>
-            <div>
-              <button type="button" aria-label="Previous worklist page" disabled={!result || page <= 1} onClick={() => setPage(page - 1)}>&larr;</button>
-              <button type="button" aria-label="Next worklist page" disabled={!result || page >= lastPage} onClick={() => setPage(page + 1)}>&rarr;</button>
+        <div className="rx-order-column">
+          {availablePrescriptions}
+          <section className="rx-paper rx-worklist" aria-labelledby="worklist-title">
+            <header className="rx-panel-heading rx-worklist-heading">
+              <h2 id="worklist-title">Prescription worklist</h2>
+              {result && <span className="rx-offer-count">{result.total}<span className="sr-only"> {result.total === 1 ? 'request' : 'requests'}</span></span>}
+            </header>
+            <div className="rx-tools">
+              <label className="rx-search"><InlineIcon name="search" size={16} />
+                <input type="search" aria-label="Search prescription worklist" placeholder="ID or medicine" value={search}
+                  onChange={event => {setSearch(event.target.value); setPage(1);}} /></label>
+              <select aria-label="Worklist stage" value={stage} onChange={event => selectStage(event.target.value as PharmacyWorkflowFilter)}>
+                <option value="ALL">All stages</option>
+                {PHARMACY_WORKFLOW_FILTERS.filter(item => item.value !== 'ALL').map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
+              </select>
             </div>
-          </footer>
-        </section>
+            <div className="rx-records" aria-busy={!result && !failure}>
+              {result?.data.length ? (
+                <table className="rx-table"><caption className="sr-only">Pharmacy prescription worklist</caption>
+                  <thead><tr><th scope="col">Prescription</th><th scope="col">Status</th><th scope="col">Received</th></tr></thead>
+                  <tbody>{result.data.map(order => {
+                    const badge = formatPharmacyStatusBadge(order);
+                    const items = order.items ?? [];
+                    return <tr key={order.id}>
+                      <td><button type="button" className="rx-record-link" onClick={() => openOrder(order.id)} aria-label={`Open order ${order.publicId}`}>
+                        {order.publicId} <span aria-hidden="true">&rsaquo;</span>
+                      </button>
+                        <small>{items[0]?.description || (order.files?.length ? 'Uploaded prescription' : 'Prescription request')}{items.length > 1 ? ' +' + (items.length - 1) : ''}</small>
+                        {order.pharmacyRouting && <MedicinePreference order={order} />}</td>
+                      <td><span className={'pharmacy-status-pill ' + badge.className}><span className="pharmacy-status-dot" aria-hidden="true" />{badge.label}</span></td>
+                      <td><time dateTime={order.createdAt}>{formatPharmacyDate(order.createdAt)}</time></td>
+                    </tr>;
+                  })}</tbody>
+                </table>
+              ) : <div className="rx-empty" role="status">
+                <span className="rx-empty-icon"><InlineIcon name="file" size={24} /></span>
+                <strong>{failure ? 'Worklist unavailable' : !result ? 'Loading prescriptions…' : search.trim() ? 'No matching prescriptions' : 'No prescriptions in this queue'}</strong>
+                {failure ? <><p>{failure}</p><button onClick={() => setRetry(value => value + 1)}>Retry</button></> :
+                  result && (stage !== 'ALL' || search) && <button onClick={() => {selectStage('ALL'); setSearch('');}}>Clear filters</button>}
+              </div>}
+            </div>
+            <footer className="rx-list-footer">
+              <span>{result?.total ? `${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, result.total)} of ${result.total}` : stageLabel}</span>
+              <div>
+                <button type="button" aria-label="Previous worklist page" disabled={!result || page <= 1} onClick={() => setPage(page - 1)}>&larr;</button>
+                <button type="button" aria-label="Next worklist page" disabled={!result || page >= lastPage} onClick={() => setPage(page + 1)}>&rarr;</button>
+              </div>
+            </footer>
+          </section>
+        </div>
 
-        <aside className="rx-insights" aria-label="Pharmacy reporting">
+        <aside className="rx-insights" aria-label="Pharmacy activity">
           <section className="rx-paper rx-report">
             <header><h2>Performance</h2><select aria-label="Reporting period" value={dashboardWindow}
               onChange={event => onWindowChange(event.target.value as PharmacyDashboardWindow)}>
