@@ -13,6 +13,7 @@ import * as bcrypt from 'bcrypt';
 import * as nodemailer from 'nodemailer';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { PrismaService } from './prisma.service';
+import { renderZiviPlusEmailTemplate } from './customer-email-template';
 
 export type EmailDetailRow = {
   label: string;
@@ -84,141 +85,7 @@ export function formatInrAmount(amount: unknown): string {
   return `₹${numeric.toFixed(2)}`;
 }
 
-export function renderZiviPlusEmailTemplate(input: BrandedEmailTemplateInput): { html: string; text: string } {
-  const detailsRows = (input.details || [])
-    .filter((row) => row.value !== undefined && row.value !== null && String(row.value).trim() !== '')
-    .map(
-      (row) => `
-        <tr>
-          <td style="padding:10px 14px;border-bottom:1px solid #E5F0E3;font-size:14px;color:#4B5563;font-weight:600;width:42%;">${escapeEmailHtml(row.label)}</td>
-          <td style="padding:10px 14px;border-bottom:1px solid #E5F0E3;font-size:15px;color:#111827;font-weight:700;text-align:right;">${escapeEmailHtml(row.value)}</td>
-        </tr>`,
-    )
-    .join('');
-
-  const detailsBlock = detailsRows
-    ? `
-      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:18px 0;background-color:#F7FCF5;border:1px solid #D8EED4;border-radius:12px;border-collapse:separate;overflow:hidden;">
-        ${detailsRows}
-      </table>`
-    : '';
-
-  const highlightBlock = input.highlightValue
-    ? `
-      <div style="margin:20px 0;padding:18px 20px;background-color:#F1FAF0;border:1.5px dashed #4BA00C;border-radius:12px;text-align:center;">
-        ${input.highlightLabel ? `<div style="font-size:13px;font-weight:700;color:#2E7D11;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">${escapeEmailHtml(input.highlightLabel)}</div>` : ''}
-        <div style="font-size:32px;font-weight:800;letter-spacing:7px;color:#111827;font-family:'Courier New',Courier,monospace;">${escapeEmailHtml(input.highlightValue)}</div>
-      </div>`
-    : '';
-
-  const ctaBlock =
-    input.ctaLabel && input.ctaUrl
-      ? `
-      <div style="margin:24px 0 8px;text-align:left;">
-        <a href="${escapeEmailHtml(input.ctaUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background-color:#4BA00C;color:#FFFFFF;text-decoration:none;font-size:16px;font-weight:700;padding:14px 26px;border-radius:10px;">
-          ${escapeEmailHtml(input.ctaLabel)}
-        </a>
-      </div>`
-      : '';
-
-  const paragraphsHtml = input.paragraphs
-    .map(
-      (p) =>
-        `<p style="margin:0 0 14px;font-size:16px;line-height:1.65;color:#374151;">${escapeEmailHtml(p)}</p>`,
-    )
-    .join('');
-
-  const secondaryHtml = input.secondaryNotice
-    ? `<p style="margin:16px 0 0;padding:12px 14px;background-color:#F9FAFB;border-left:3px solid #4BA00C;border-radius:6px;font-size:14.5px;line-height:1.55;color:#374151;">${escapeEmailHtml(input.secondaryNotice)}</p>`
-    : '';
-
-  const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${escapeEmailHtml(input.title)}</title>
-</head>
-<body style="margin:0;padding:0;background-color:#F1FAF0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111827;">
-  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapeEmailHtml(input.preheader)}</div>
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F1FAF0;padding:28px 14px;">
-    <tr>
-      <td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background-color:#FFFFFF;border:1px solid #D8EED4;border-radius:16px;overflow:hidden;">
-          <tr>
-            <td style="background-color:#4BA00C;padding:20px 28px;">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
-                <tr>
-                  <td style="vertical-align:middle;">
-                    <span style="display:inline-block;vertical-align:middle;width:36px;height:36px;border-radius:10px;background-color:#FFFFFF;text-align:center;line-height:36px;font-size:20px;font-weight:900;color:#4BA00C;margin-right:10px;">+</span>
-                    <span style="display:inline-block;vertical-align:middle;font-size:22px;font-weight:800;letter-spacing:0.03em;color:#FFFFFF;">ZIVIPLUS</span>
-                  </td>
-                  <td align="right" style="vertical-align:middle;font-size:12px;font-weight:700;color:#ECFCE7;letter-spacing:0.05em;text-transform:uppercase;">
-                    ${escapeEmailHtml(input.badgeText || 'Healthcare & Pharmacy')}
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:28px 28px 24px;">
-              <h1 style="margin:0 0 14px;font-size:22px;line-height:1.3;font-weight:800;color:#111827;">${escapeEmailHtml(input.title)}</h1>
-              <p style="margin:0 0 14px;font-size:16px;line-height:1.6;font-weight:600;color:#111827;">${escapeEmailHtml(input.greeting)}</p>
-              ${paragraphsHtml}
-              ${highlightBlock}
-              ${detailsBlock}
-              ${ctaBlock}
-              ${secondaryHtml}
-            </td>
-          </tr>
-          <tr>
-            <td style="background-color:#F7FCF5;border-top:1px solid #E5F0E3;padding:18px 28px;font-size:13.5px;line-height:1.55;color:#4B5563;">
-              <div style="margin-bottom:6px;">
-                Need help? Contact ZiviPlus Support at
-                <a href="mailto:${SUPPORT_EMAIL}" style="color:#2E7D11;font-weight:700;text-decoration:none;">${SUPPORT_EMAIL}</a>.
-              </div>
-              <div style="font-size:12.5px;color:#6B7280;">
-                This is an automated transactional email from ZiviPlus. Please do not reply directly to this message.
-              </div>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
-
-  const textLines: string[] = [
-    `ZIVIPLUS - ${input.title}`,
-    '',
-    input.greeting,
-    '',
-    ...input.paragraphs,
-  ];
-  if (input.highlightValue) {
-    textLines.push('', `${input.highlightLabel || 'Code'}: ${input.highlightValue}`);
-  }
-  if (input.details?.length) {
-    textLines.push('');
-    for (const row of input.details) {
-      if (row.value) textLines.push(`${row.label}: ${row.value}`);
-    }
-  }
-  if (input.ctaLabel && input.ctaUrl) {
-    textLines.push('', `${input.ctaLabel}: ${input.ctaUrl}`);
-  }
-  if (input.secondaryNotice) {
-    textLines.push('', input.secondaryNotice);
-  }
-  textLines.push(
-    '',
-    `Support: ${SUPPORT_EMAIL}`,
-    'This is an automated transactional email from ZiviPlus. Please do not reply directly to this message.',
-  );
-
-  return { html, text: textLines.join('\n') };
-}
+export { renderZiviPlusEmailTemplate };
 
 @Injectable()
 export class TransactionalEmailService implements OnModuleInit {
@@ -245,10 +112,10 @@ export class TransactionalEmailService implements OnModuleInit {
   }
 
   getCustomerAppUrl(): string {
-    const raw =
-      process.env.CUSTOMER_WEB_URL?.trim() ||
-      process.env.PUBLIC_BASE_URL?.trim() ||
-      'http://localhost:5176';
+    const configured = process.env.CUSTOMER_WEB_URL?.trim() || process.env.PUBLIC_BASE_URL?.trim();
+    const raw = !process.env.CUSTOMER_WEB_URL?.trim() && configured === 'http://localhost:5173'
+      ? 'http://localhost:5176'
+      : configured || (process.env.NODE_ENV === 'production' ? 'https://ziviplus.com' : 'http://localhost:5176');
     return raw.replace(/\/+$/, '');
   }
 
@@ -268,10 +135,13 @@ export class TransactionalEmailService implements OnModuleInit {
       title: 'Welcome to ZiviPlus',
       greeting: `Hello ${input.name},`,
       paragraphs: [
-        'Thank you for registering with ZiviPlus. Your customer account is now active and ready to use.',
-        'You can upload your doctor prescription, review medicine estimates before paying, and track your doorstep delivery from start to finish.',
+        'Your account is ready. Request medicines, review quotes and track deliveries from your dashboard.',
       ],
-      ctaLabel: 'Open ZiviPlus Dashboard',
+      details: [
+        { label: 'Your account', value: input.email.trim().toLowerCase() },
+        { label: 'Status', value: 'Ready to use' },
+      ],
+      ctaLabel: 'Get Started',
       ctaUrl: `${appUrl}/dashboard`,
     });
 
@@ -301,15 +171,15 @@ export class TransactionalEmailService implements OnModuleInit {
       greeting: `Hello ${ctx.customerName},`,
       paragraphs: [
         `Our team has published the final price quotation for your order ${ctx.publicId}.`,
-        'Please review the total payable amount in your ZiviPlus account and confirm if you would like to proceed.',
+        'Review the total and choose how you would like to proceed.',
       ],
       details: [
         { label: 'Order ID', value: ctx.publicId },
         { label: 'Total Payable', value: total },
         { label: 'Published On', value: formatEmailDateTime(new Date()) },
       ],
-      ctaLabel: 'Review Quotation',
-      ctaUrl: `${appUrl}/requests/${encodeURIComponent(ctx.publicId)}`,
+      ctaLabel: 'Review Quote',
+      ctaUrl: `${appUrl}/orders/${encodeURIComponent(ctx.publicId)}/quote`,
     });
 
     return this.sendWithDedup({
@@ -345,7 +215,7 @@ export class TransactionalEmailService implements OnModuleInit {
         { label: 'Confirmed On', value: formatEmailDateTime(new Date()) },
       ],
       ctaLabel: 'Track Your Order',
-      ctaUrl: `${appUrl}/orders`,
+      ctaUrl: `${appUrl}/orders/${encodeURIComponent(ctx.publicId)}/tracking`,
     });
 
     return this.sendWithDedup({
@@ -382,8 +252,8 @@ export class TransactionalEmailService implements OnModuleInit {
         { label: 'Transaction Reference', value: reference },
         { label: 'Payment Date', value: formatEmailDateTime(new Date()) },
       ],
-      ctaLabel: 'View Order & Receipt',
-      ctaUrl: `${appUrl}/payments`,
+      ctaLabel: 'View Receipt',
+      ctaUrl: `${appUrl}/payments/${encodeURIComponent(ctx.publicId)}`,
     });
 
     return this.sendWithDedup({
@@ -410,7 +280,7 @@ export class TransactionalEmailService implements OnModuleInit {
       greeting: `Hello ${ctx.customerName},`,
       paragraphs: [
         `Your recent payment attempt for order ${ctx.publicId} did not go through.`,
-        'No worries—your quotation is still saved. Please retry your payment to confirm your order.',
+        'Your quotation is still available. Please retry payment to confirm your order.',
       ],
       details: [
         { label: 'Order ID', value: ctx.publicId },
@@ -418,7 +288,7 @@ export class TransactionalEmailService implements OnModuleInit {
         { label: 'Attempt Date', value: formatEmailDateTime(new Date()) },
       ],
       ctaLabel: 'Retry Payment',
-      ctaUrl: `${appUrl}/requests/${encodeURIComponent(ctx.publicId)}`,
+      ctaUrl: `${appUrl}/orders/${encodeURIComponent(ctx.publicId)}/quote`,
     });
 
     return this.sendWithDedup({
@@ -450,8 +320,8 @@ export class TransactionalEmailService implements OnModuleInit {
         { label: 'Order ID', value: ctx.publicId },
         { label: 'Delivered On', value: formatEmailDateTime(new Date()) },
       ],
-      ctaLabel: 'View Order Details',
-      ctaUrl: `${appUrl}/orders`,
+      ctaLabel: 'View Order',
+      ctaUrl: `${appUrl}/orders/${encodeURIComponent(ctx.publicId)}`,
     });
 
     return this.sendWithDedup({
@@ -477,7 +347,7 @@ export class TransactionalEmailService implements OnModuleInit {
       title: 'Order Cancellation Confirmed',
       greeting: `Hello ${ctx.customerName},`,
       paragraphs: [
-        `Your ZiviPlus order ${ctx.publicId} has been cancelled as requested.`,
+        `Your ZiviPlus order ${ctx.publicId} has been cancelled.`,
         ...(cleanReason ? [`Cancellation note: ${cleanReason}`] : []),
         'If an online payment was collected for this order, any eligible refund will be processed separately and you will receive a confirmation email once completed.',
       ],
@@ -486,8 +356,8 @@ export class TransactionalEmailService implements OnModuleInit {
         { label: 'Status', value: 'Cancelled' },
         { label: 'Cancelled On', value: formatEmailDateTime(new Date()) },
       ],
-      ctaLabel: 'View My Requests',
-      ctaUrl: `${appUrl}/requests`,
+      ctaLabel: 'View Cancellation',
+      ctaUrl: `${appUrl}/orders/${encodeURIComponent(ctx.publicId)}`,
     });
 
     return this.sendWithDedup({
@@ -526,7 +396,7 @@ export class TransactionalEmailService implements OnModuleInit {
         { label: 'Completed On', value: formatEmailDateTime(new Date()) },
       ],
       ctaLabel: 'View Payments',
-      ctaUrl: `${appUrl}/payments`,
+      ctaUrl: `${appUrl}/payments/${encodeURIComponent(ctx.publicId)}`,
     });
 
     return this.sendWithDedup({
@@ -603,7 +473,7 @@ export class TransactionalEmailService implements OnModuleInit {
     }
 
     const appUrl = this.getCustomerAppUrl();
-    const resetUrl = `${appUrl}/?resetToken=${encodeURIComponent(rawToken)}`;
+    const resetUrl = `${appUrl}/login?resetToken=${encodeURIComponent(rawToken)}`;
     const customerName = user.customer?.name || 'Customer';
     const expiryLabel = formatEmailDateTime(expiresAt);
 
@@ -824,21 +694,22 @@ export class TransactionalEmailService implements OnModuleInit {
     }
     this.inFlightKeys.add(params.dedupeKey);
     try {
-      const existing = await this.db.auditLog.findFirst({
-        where: {
-          action: 'TRANSACTIONAL_EMAIL_SENT',
-          resourceType: 'TransactionalEmail',
-          resourceId: params.dedupeKey,
-        },
-        select: { id: true },
-      });
-      if (existing) {
-        return { sent: false, deduped: true };
-      }
+      // The advisory lock serializes sends for this key across API instances. The
+      // committed audit row makes the decision persistent across restarts.
+      return await this.db.$transaction(async (tx) => {
+        await tx.$queryRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtext(${params.dedupeKey}), hashtext('TRANSACTIONAL_EMAIL'))::text`);
+        const existing = await tx.auditLog.findFirst({
+          where: {
+            action: 'TRANSACTIONAL_EMAIL_SENT',
+            resourceType: 'TransactionalEmail',
+            resourceId: params.dedupeKey,
+          },
+          select: { id: true },
+        });
+        if (existing) return { sent: false, deduped: true };
 
-      const result = await this.deliverRawEmail(params);
-      await this.db.auditLog
-        .create({
+        const result = await this.deliverRawEmail(params);
+        await tx.auditLog.create({
           data: {
             actorId: params.actorId || null,
             action: result.sent ? 'TRANSACTIONAL_EMAIL_SENT' : 'TRANSACTIONAL_EMAIL_FAILED',
@@ -851,9 +722,13 @@ export class TransactionalEmailService implements OnModuleInit {
               error: result.error || null,
             },
           },
-        })
-        .catch(() => undefined);
-      return result;
+        });
+        return result;
+      }, { maxWait: 10000, timeout: 60000 });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error(`Transactional email processing failed (${params.template}) to=${params.to}: ${message}`);
+      return { sent: false, error: message };
     } finally {
       this.inFlightKeys.delete(params.dedupeKey);
     }
@@ -874,31 +749,42 @@ export class TransactionalEmailService implements OnModuleInit {
       return { sent: false, error: 'SMTP service is not configured' };
     }
 
-    try {
-      const transport = this.createSmtpTransport();
-      const info = (await transport.sendMail({
-        from: this.getSenderAddress(),
-        replyTo: this.getReplyToAddress(),
-        to: params.to.trim().toLowerCase(),
-        subject: params.subject,
-        html: params.html,
-        text: params.text,
-      })) as { messageId?: string; accepted?: string[]; rejected?: string[]; response?: string } | undefined;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        const transport = this.createSmtpTransport();
+        const info = (await transport.sendMail({
+          from: this.getSenderAddress(),
+          replyTo: this.getReplyToAddress(),
+          to: params.to.trim().toLowerCase(),
+          subject: params.subject,
+          html: params.html,
+          text: params.text,
+        })) as { messageId?: string; accepted?: string[]; rejected?: string[]; response?: string } | undefined;
 
-      const rejected = Array.isArray(info?.rejected) ? info.rejected : [];
-      if (rejected.length > 0) {
-        throw new Error(`SMTP rejected recipient(s): ${rejected.join(', ')}`);
+        const rejected = Array.isArray(info?.rejected) ? info.rejected : [];
+        if (rejected.length > 0) {
+          throw new Error(`SMTP rejected recipient(s): ${rejected.join(', ')}`);
+        }
+
+        this.logger.log(
+          `Transactional email sent (${params.template}) to=${params.to} messageId=${info?.messageId || 'n/a'} response="${info?.response || 'ok'}"`,
+        );
+        return { sent: true, messageId: info?.messageId };
+      } catch (error) {
+        const responseCode = (error as { responseCode?: number })?.responseCode;
+        // Retry only explicit temporary SMTP rejections. Timeouts may occur after
+        // acceptance, so retrying them could deliver a duplicate message.
+        if (attempt === 1 && responseCode && responseCode >= 400 && responseCode < 500) {
+          this.logger.warn(`Temporary SMTP rejection for ${params.template} to=${params.to}; retrying once`);
+          await new Promise((resolve) => setTimeout(resolve, 300));
+          continue;
+        }
+        const message = error instanceof Error ? error.message : String(error);
+        this.logger.error(`Transactional email failed (${params.template}) to=${params.to}: ${message}`);
+        return { sent: false, error: message };
       }
-
-      this.logger.log(
-        `Transactional email sent (${params.template}) to=${params.to} messageId=${info?.messageId || 'n/a'} response="${info?.response || 'ok'}"`,
-      );
-      return { sent: true, messageId: info?.messageId };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.error(`Transactional email failed (${params.template}) to=${params.to}: ${message}`);
-      return { sent: false, error: message };
     }
+    return { sent: false, error: 'Email delivery failed' };
   }
 
   private createSmtpTransport() {

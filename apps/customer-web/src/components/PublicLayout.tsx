@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Clock,
@@ -29,6 +29,76 @@ export function PublicLayout({
   children,
 }: PublicLayoutProps) {
   const [infoDialog, setInfoDialog] = useState<'app' | 'support' | 'legal' | null>(null);
+  const [navHidden, setNavHidden] = useState(false);
+  const [navScrolled, setNavScrolled] = useState(false);
+  const [headerHeight, setHeaderHeight] = useState<number>(80);
+  const headerBandRef = useRef<HTMLDivElement | null>(null);
+  const lastScrollYRef = useRef(0);
+  const tickingRef = useRef(false);
+
+  useEffect(() => {
+    setNavHidden(false);
+    setNavScrolled(false);
+    lastScrollYRef.current = typeof window !== 'undefined' ? Math.max(0, window.scrollY || 0) : 0;
+  }, [activePage]);
+
+  useEffect(() => {
+    const el = headerBandRef.current;
+    if (!el || typeof window === 'undefined') return;
+    const syncHeight = () => {
+      const nextHeight = el.offsetHeight;
+      if (nextHeight > 0) setHeaderHeight(nextHeight);
+    };
+    syncHeight();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(syncHeight);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', syncHeight);
+    return () => window.removeEventListener('resize', syncHeight);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    lastScrollYRef.current = Math.max(0, window.scrollY || window.pageYOffset || 0);
+
+    const updateOnScroll = () => {
+      tickingRef.current = false;
+      const currentY = Math.max(0, window.scrollY || window.pageYOffset || 0);
+      const nextScrolled = currentY > 10;
+      setNavScrolled((prev) => (prev === nextScrolled ? prev : nextScrolled));
+
+      if (currentY <= 16) {
+        lastScrollYRef.current = currentY;
+        setNavHidden((prev) => (prev ? false : prev));
+        return;
+      }
+
+      const delta = currentY - lastScrollYRef.current;
+      if (Math.abs(delta) < 12) {
+        return;
+      }
+
+      if (delta > 0 && currentY > 72) {
+        setNavHidden((prev) => (prev ? prev : true));
+      } else if (delta < 0) {
+        setNavHidden((prev) => (prev ? false : prev));
+      }
+
+      lastScrollYRef.current = currentY;
+    };
+
+    const handleScroll = () => {
+      if (!tickingRef.current) {
+        tickingRef.current = true;
+        window.requestAnimationFrame(updateOnScroll);
+      }
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
 
   const handleGoLanding = (e: React.MouseEvent<HTMLAnchorElement>) => {
     e.preventDefault();
@@ -37,9 +107,15 @@ export function PublicLayout({
   };
 
   return (
-    <div className="landing-page-root public-page-shell">
+    <div
+      className="landing-page-root public-page-shell"
+      style={{ '--public-header-height': `${headerHeight}px` } as React.CSSProperties}
+    >
       {/* Shared Top Navigation */}
-      <div className="public-header-band">
+      <div
+        ref={headerBandRef}
+        className={`public-header-band${navHidden ? ' is-hidden' : ''}${navScrolled ? ' is-scrolled' : ''}`}
+      >
         <header className="landing-header public-page-header">
           <a href="/" className="landing-brand" onClick={handleGoLanding}>
             <span className="landing-brand-mascot-wrap">

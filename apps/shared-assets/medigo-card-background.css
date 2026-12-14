@@ -77,18 +77,6 @@
   background-size: 190px 80px, 100% 100%;
 }
 
-.pharmacy-shell .pharmacy-dashboard .pharmacy-panel,
-.pharmacy-shell .pharmacy-dashboard .pharmacy-kpi-card,
-.pharmacy-shell .pharmacy-dashboard .pharmacy-kpi-card-v2,
-.pharmacy-shell .pharmacy-dashboard .pharmacy-card-v2,
-.pharmacy-shell .pharmacy-dashboard .pharmacy-order-status-card,
-.pharmacy-shell .pharmacy-dashboard .pharmacy-order-module-card,
-.pharmacy-shell .pharmacy-dashboard .pharmacy-status-bottom-card,
-.pharmacy-shell .pharmacy-dashboard .pharmacy-queue-card,
-.pharmacy-shell .pharmacy-dashboard .pharmacy-metric {
-  background-image: none !important;
-}
-
 .pharmacy-order-status-card:hover,
 .pharmacy-order-status-card.active,
 .pharmacy-order-module-card:hover {

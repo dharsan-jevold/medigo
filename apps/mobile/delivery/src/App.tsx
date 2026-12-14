@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { hasSlowRequest, subscribeToSlowRequests } from "../../../shared-assets/request-state";
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Animated, AppState, Easing, Image, KeyboardAvoidingView, Linking, Modal, PanResponder, PermissionsAndroid, Platform, Pressable as NativePressable, ScrollView, StatusBar, StyleSheet, Switch, Text as NativeText, TextInput as NativeTextInput, useColorScheme, View as NativeView } from 'react-native';
+import { ActivityIndicator, Alert, Animated, AppState, Easing, Image, Keyboard, KeyboardAvoidingView, Linking, Modal, PanResponder, PermissionsAndroid, Platform, Pressable as NativePressable, ScrollView, StatusBar, StyleSheet, Switch, Text as NativeText, TextInput as NativeTextInput, useColorScheme, View as NativeView } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { QueryClient, QueryClientProvider, onlineManager, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -16,6 +16,7 @@ import Constants from 'expo-constants';
 import { ApiError, api, apiBase } from './api';
 import { AppearancePanel, DeliveryProgress, SettingsRow } from './PartnerPanels';
 import { LOCATION_TASK } from './backgroundLocation';
+import { mobileDesignTokens } from '../../../shared-assets/mobile-design-tokens';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -279,6 +280,7 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
   const [nursingMode, setNursingMode] = useState(false);
   const [registrationSetup, setRegistrationSetup] = useState(false);
   const [registrationSubmitted, setRegistrationSubmitted] = useState(false);
+  const [registrationStep, setRegistrationStep] = useState<0 | 1 | 2>(0);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -322,7 +324,7 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
   const [settingsPage, setSettingsPage] = useState<'overview' | 'personal' | 'vehicle' | 'appearance'>('overview');
   const [notificationScope, setNotificationScope] = useState<'All' | 'Unread' | 'Read'>('All');
   const [showOffers, setShowOffers] = useState(false);
-  const [showHomeOverview, setShowHomeOverview] = useState(false);
+  const [showHomeOverview, setShowHomeOverview] = useState(true);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [trackingOrderId, setTrackingOrderId] = useState('');
   const [selectedOrderId, setSelectedOrderId] = useState('');
@@ -693,6 +695,11 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
     .every((field) => !registrationErrors[field as keyof typeof registrationErrors]);
   const completionDetailsValid = ['addressLine1', 'area', 'city', 'state', 'postalCode', 'vehicleType', 'panNumber', 'identityDocumentType', 'identityDocumentRef', 'drivingLicenseRef', 'identityDocumentFile', 'panDocumentFile', 'drivingLicenseFile', 'ageConfirmed']
     .every((field) => !registrationErrors[field as keyof typeof registrationErrors]);
+  const registrationStepFields = [
+    ['addressLine1', 'area', 'city', 'state', 'postalCode'],
+    ['vehicleType', 'drivingLicenseRef', 'drivingLicenseFile', 'panNumber', 'panDocumentFile'],
+    ['identityDocumentType', 'identityDocumentRef', 'identityDocumentFile', 'ageConfirmed'],
+  ] as const;
   const profileErrors = {
     name: profileDraft.name.trim().length >= 2 ? '' : 'Enter your full name.',
     phone: /^\+?[0-9 ()-]{7,20}$/.test(profileDraft.phone.trim()) && profileDraft.phone.replace(/\D/g, '').length >= 8 ? '' : 'Enter a valid phone number.',
@@ -706,6 +713,19 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
 
   function changeRegistration<K extends keyof RegistrationFields>(field: K, value: RegistrationFields[K]) {
     setRegistration((current) => ({ ...current, [field]: value }));
+  }
+  function advanceRegistrationStep() {
+    const firstError = registrationStepFields[registrationStep]
+      .map((field) => registrationErrors[field])
+      .find(Boolean);
+    if (firstError) {
+      setError(firstError);
+      return;
+    }
+    setError('');
+    Keyboard.dismiss();
+    if (registrationStep < 2) setRegistrationStep((step) => (step + 1) as 1 | 2);
+    else void completeRegistration();
   }
   async function sendRegistrationCode() {
     if (registrationErrors.email) { setError(registrationErrors.email); return; }
@@ -763,6 +783,7 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
         setRegistrationSetup(false);
         setToken(response.accessToken);
         setPassword('');
+        setNotice('Login successful. Welcome back!');
         return;
       }
       if (response.user.role !== 'DELIVERY') throw new Error('Use an approved delivery partner or home nurse account to sign in.');
@@ -772,19 +793,20 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
       if (response.user.registrationRequired) {
         await SecureStore.setItemAsync('medigo-registration-setup', 'true');
         setRegistrationSetup(true);
+        setRegistrationStep(0);
         setTab('profile');
         setName(response.user.registration?.name || '');
         setPhone(response.user.registration?.phone || '');
         setToken(response.accessToken);
         setPassword('');
-        setNotice('');
+        setNotice('Login successful. Complete your delivery profile to continue.');
         return;
       }
       await SecureStore.deleteItemAsync('medigo-registration-setup');
       setRegistrationSetup(false);
       setToken(response.accessToken);
       setPassword('');
-      setNotice('');
+      setNotice('Login successful. Welcome back!');
       setTab('home');
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Sign in failed'); }
     finally { setAuthBusy(false); }
@@ -868,7 +890,30 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
   async function stopTracking() { if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) await Location.stopLocationUpdatesAsync(LOCATION_TASK); await SecureStore.deleteItemAsync('pending-location-updates'); await SecureStore.deleteItemAsync('active-delivery-id'); setTrackingOrderId(''); }
   async function signOut() {
     try { if (token) await api('/auth/logout', token, { method: 'POST', body: '{}' }); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not record sign out'); }
-    finally { await stopTracking(); await SecureStore.deleteItemAsync('medigo-token'); await SecureStore.deleteItemAsync('medigo-registration-setup'); await SecureStore.deleteItemAsync('medigo-account-role'); setToken(''); setNursingMode(false); setRegistrationSetup(false); setPassword(''); setConfirmPassword(''); setSelectedProfilePhoto(null); setTab('home'); setSelectedOrderId(''); cache.clear(); }
+    finally {
+      await stopTracking();
+      await SecureStore.deleteItemAsync('medigo-token');
+      await SecureStore.deleteItemAsync('medigo-registration-setup');
+      await SecureStore.deleteItemAsync('medigo-account-role');
+      setToken('');
+      setNursingMode(false);
+      setRegistrationSetup(false);
+      setRegistrationStep(0);
+      setName('');
+      setPhone('');
+      setRegistration({ addressLine1: '', area: '', city: '', state: '', postalCode: '', vehicleType: '', panNumber: '', identityDocumentType: '', identityDocumentRef: '', drivingLicenseRef: '', ageConfirmed: false });
+      setRegistrationDocuments({ identity: null, pan: null, drivingLicense: null });
+      setRegistrationOtp('');
+      setRegistrationEmailSent('');
+      setEmailVerificationToken('');
+      setPassword('');
+      setConfirmPassword('');
+      setSelectedProfilePhoto(null);
+      setTab('home');
+      setSelectedOrderId('');
+      setNotice('');
+      cache.clear();
+    }
   }
   async function setDeliveryTheme(mode: 'system' | 'light' | 'dark') {
     setThemeMode(mode);
@@ -1207,7 +1252,7 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
     <SafeAreaView style={[styles.auth, darkMode && styles.darkScreen]}>
       <StatusBar barStyle={darkMode ? 'light-content' : 'dark-content'} />
       <KeyboardAvoidingView style={styles.keyboardContainer} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <ScrollView contentContainerStyle={[styles.authContent, darkMode && styles.darkContent]} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}>
+        <ScrollView contentContainerStyle={[styles.authContent, authMode === 'login' && styles.authContentCentered, darkMode && styles.darkContent]} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}>
           <View style={[styles.authPanel, darkMode && styles.darkCard]}>
           <Image source={transparentMascot} style={styles.authLogo} resizeMode="contain" />
           <Text style={styles.authTitle}>{authMode === 'login' ? 'Welcome Back' : 'Partner registration'}</Text>
@@ -1246,7 +1291,7 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
               <Text style={styles.fieldLabel}>Password *</Text>
               <View style={styles.passwordInputRow}>
                 <TextInput secureTextEntry={!showPassword} autoComplete="new-password" accessibilityLabel="Password" placeholder="At least 8 characters" value={password} onChangeText={setPassword} style={[styles.input, styles.passwordInput]} />
-                <Pressable accessibilityRole="button" accessibilityLabel={showPassword ? 'Hide password' : 'Show password'} onPress={() => setShowPassword((shown) => !shown)}><Text style={styles.link}>{showPassword ? 'Hide' : 'Show'}</Text></Pressable>
+                <Pressable style={styles.passwordToggle} accessibilityRole="button" accessibilityLabel={showPassword ? 'Hide password' : 'Show password'} onPress={() => setShowPassword((shown) => !shown)}><Text style={styles.link}>{showPassword ? 'Hide' : 'Show'}</Text></Pressable>
               </View>
               <Text style={[styles.fieldError, styles.passwordFeedback, !(password && registrationErrors.password) && styles.passwordFeedbackEmpty]}>{password && registrationErrors.password ? registrationErrors.password : ' '}</Text>
               <Text style={styles.fieldLabel}>Confirm password *</Text>
@@ -1262,7 +1307,7 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
             <Text style={styles.primaryText}>{authBusy ? 'Processing…' : authMode === 'login' ? 'Sign in' : 'Create account'}</Text>
           </Pressable>
           <View style={[styles.authSwitch, styles.authSwitchCompact]}>
-            <Text style={styles.authSwitchPrompt}>{authMode === 'login' ? 'Need an account?' : 'Already approved?'}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.authSwitchPrompt}>{authMode === 'login' ? 'Need an account?' : 'Already approved?'}</Text>
             <Pressable accessibilityRole="button" onPress={() => { setAuthMode(authMode === 'login' ? 'register' : 'login'); setError(''); setNotice(''); setPassword(''); setConfirmPassword(''); }} style={[styles.authSwitchButton, styles.authSwitchActionButton]}>
               <Text style={[styles.authSwitchAction, styles.authSwitchActionText]}>{authMode === 'login' ? 'Apply as partner' : 'Back to sign in'}</Text>
             </Pressable>
@@ -1278,7 +1323,21 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
       <View style={[styles.authContent, styles.registrationAuthContent]}>
         <Image source={transparentMascot} style={[styles.authLogo, styles.registrationAuthLogo]} resizeMode="contain" />
         <Text style={[styles.authTitle, styles.registrationAuthTitle]}>Complete your profile</Text>
+        <View
+          accessible
+          accessibilityLabel={`Step ${registrationStep + 1} of 3: ${['Home address', 'Delivery details', 'Identity verification'][registrationStep]}`}
+          style={[styles.registrationProgress, darkMode && styles.registrationProgressDark]}
+        >
+          <View style={styles.registrationProgressHeading}>
+            <Text style={[styles.registrationProgressCaption, darkMode && styles.registrationProgressCaptionDark]}>STEP {registrationStep + 1} OF 3</Text>
+            <Text style={[styles.registrationProgressTitle, darkMode && styles.registrationProgressTitleDark]}>{['Home address', 'Delivery details', 'Identity verification'][registrationStep]}</Text>
+          </View>
+          <View style={[styles.registrationProgressTrack, darkMode && styles.registrationProgressTrackDark]}>
+            <View style={[styles.registrationProgressFill, darkMode && styles.registrationProgressFillDark, { width: `${((registrationStep + 1) / 3) * 100}%` }]} />
+          </View>
+        </View>
         <View style={styles.registrationForm}>
+          {registrationStep === 0 && <>
           <Text style={[styles.sectionTitle, styles.registrationSectionTitle]}>Home address</Text>
           <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>Address line *</Text>
           <TextInput autoComplete="street-address" accessibilityLabel="Address line" placeholder="House / street / building" value={registration.addressLine1} onChangeText={(value) => changeRegistration('addressLine1', value)} style={[styles.input, styles.registrationInput]} />
@@ -1295,6 +1354,8 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
           <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>6-digit PIN code *</Text>
           <TextInput keyboardType="number-pad" maxLength={6} accessibilityLabel="PIN code" placeholder="PIN code" value={registration.postalCode} onChangeText={(value) => changeRegistration('postalCode', value.replace(/\D/g, '').slice(0, 6))} style={[styles.input, styles.registrationInput]} />
           {registration.postalCode && registrationErrors.postalCode ? <Text style={styles.fieldError}>{registrationErrors.postalCode}</Text> : null}
+          </>}
+          {registrationStep === 1 && <>
           <Text style={[styles.sectionTitle, styles.registrationSectionTitle]}>Delivery details</Text>
           <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>Vehicle type *</Text>
           <View style={styles.choiceRow}>
@@ -1313,6 +1374,8 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
           <TextInput autoCapitalize="characters" maxLength={10} accessibilityLabel="PAN number" placeholder="ABCDE1234F" value={registration.panNumber} onChangeText={(value) => changeRegistration('panNumber', value.toUpperCase())} style={[styles.input, styles.registrationInput]} />
           {registration.panNumber && registrationErrors.panNumber ? <Text style={styles.fieldError}>{registrationErrors.panNumber}</Text> : null}
           <RegistrationDocumentCard title="PAN card photo *" helper="Take a photo or choose from your gallery · max 5 MB" selection={registrationDocuments.pan} error={registrationDocuments.pan ? '' : registrationErrors.panDocumentFile} onPress={() => chooseRegistrationDocument('pan')} />
+          </>}
+          {registrationStep === 2 && <>
           <Text style={[styles.sectionTitle, styles.registrationSectionTitle]}>Identity verification</Text>
           <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>Identity document type *</Text>
           <View style={styles.choiceRow}>
@@ -1341,16 +1404,27 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
             <Text style={styles.body}>I confirm that I am at least 18 years old. *</Text>
           </Pressable>
           {!registration.ageConfirmed ? <Text style={styles.hint}>{registrationErrors.ageConfirmed}</Text> : null}
+          </>}
         </View>
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
         {notice ? <Text style={styles.success} accessibilityLiveRegion="polite">{notice}</Text> : null}
-        <Primary title="Submit for review" busy={authBusy} disabled={!completionDetailsValid} onPress={() => void completeRegistration()} />
+        <View style={styles.registrationStepActions}>
+          {registrationStep > 0 && <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => { Keyboard.dismiss(); setError(''); setRegistrationStep((step) => (step - 1) as 0 | 1); }}><Text style={styles.secondaryText}>Back</Text></Pressable>}
+          <View style={styles.registrationStepPrimary}>
+            <Primary
+              title={registrationStep === 2 ? 'Submit for review' : 'Continue'}
+              busy={authBusy}
+              disabled={registrationStep === 2 && !completionDetailsValid}
+              onPress={advanceRegistrationStep}
+            />
+          </View>
+        </View>
         <Pressable style={styles.secondary} onPress={() => void signOut()}><Text style={styles.secondaryText}>Sign out</Text></Pressable>
       </View>
     </View>
   ) : null;
 
-  if (nursingMode && token) return <NurseWorkspace token={token} onSignOut={() => void signOut()} darkMode={darkMode} />;
+  if (nursingMode && token) return <NurseWorkspace token={token} onSignOut={() => void signOut()} darkMode={darkMode} initialNotice={notice} />;
 
   const pickupCount = assignedOrders.filter((order) => order.status === 'READY').length;
   const readyQueueCount = assignedOrders.filter((order) => ['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED'].includes(order.status)).length;
@@ -1361,10 +1435,10 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const dashboardStats = [
-    { label: 'Ready for pickup', value: ordersQuery.isLoading && !orders.length ? '—' : String(pickupCount), icon: '▣' },
-    { label: 'Out for delivery', value: ordersQuery.isLoading && !orders.length ? '—' : String(activeCount), icon: '♧', highlight: activeCount > 0 },
-    { label: 'Completed today', value: ordersQuery.isLoading && !orders.length ? '—' : String(completedToday), icon: '✓' },
-    { label: 'Needs attention', value: ordersQuery.isLoading && !orders.length ? '—' : String(issueCount), icon: '◷', warning: issueCount > 0 },
+    { label: 'Ready for pickup', shortLabel: 'Pickup', value: ordersQuery.isLoading && !orders.length ? '—' : String(pickupCount) },
+    { label: 'Out for delivery', shortLabel: 'Active', value: ordersQuery.isLoading && !orders.length ? '—' : String(activeCount), highlight: activeCount > 0 },
+    { label: 'Completed today', shortLabel: 'Done today', value: ordersQuery.isLoading && !orders.length ? '—' : String(completedToday) },
+    { label: 'Needs attention', shortLabel: 'Issues', value: ordersQuery.isLoading && !orders.length ? '—' : String(issueCount), warning: issueCount > 0 },
   ];
 
   return <SafeAreaView style={[styles.safe, darkMode && styles.darkScreen]}>
@@ -1643,7 +1717,7 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
           </KeyboardAvoidingView>
         </View>
       </Modal>
-      <ScrollView key={[tab, selected?.id, tab === 'profile' && settingsPage, tab === 'home' && showOffers].join('/')} contentContainerStyle={[styles.content, Platform.OS === 'android' && styles.androidContent, darkMode && styles.darkContent, { paddingBottom: 24 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}>
+      <ScrollView key={[tab, selected?.id, tab === 'profile' && settingsPage, tab === 'home' && showOffers, registrationSetup && registrationStep].join('/')} contentContainerStyle={[styles.content, Platform.OS === 'android' && styles.androidContent, darkMode && styles.darkContent, { paddingBottom: 24 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}>
         <SlowConnectionNotice />
         {networkConnected === false && !registrationSetup && <View style={styles.offlineNotice} accessibilityRole="alert">
           <Text style={styles.offlineNoticeTitle}>You’re offline</Text>
@@ -1681,26 +1755,26 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
                 <Text style={styles.cardTitle}>{earningsQuery.data ? money(earningsQuery.data.currency, earningsQuery.data.month) : '—'}</Text>
                 <Text style={styles.secondaryText}>›</Text>
               </Pressable>
+              <Pressable accessibilityRole="button" accessibilityState={{ expanded: showHomeOverview }} onPress={() => setShowHomeOverview(value => !value)} style={styles.homeOverviewToggle}><Text style={[styles.sectionTitle, darkMode && styles.darkText]}>Today’s overview</Text><Text style={styles.link}>{showHomeOverview ? 'Hide ↑' : 'Show ↓'}</Text></Pressable>
+              {showHomeOverview && <View style={[styles.statGrid, styles.homeStatGrid]}>
+                {dashboardStats.map((item) => <View key={item.label} accessible accessibilityLabel={`${item.value}: ${item.label}`} style={[styles.stat, styles.homeStat, darkMode && styles.homeStatDark, item.highlight && (darkMode ? styles.statHighlightedDark : styles.statHighlighted), item.warning && (darkMode ? styles.statWarningDark : styles.statWarning)]}>
+                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[styles.homeStatValue, item.highlight && styles.statValueHighlighted, item.warning && styles.statValueWarning]}>{item.value}</Text>
+                  <Text numberOfLines={1} style={[styles.statLabel, styles.homeStatLabel, darkMode && styles.darkMuted]}>{item.shortLabel}</Text>
+                </View>)}
+              </View>}
               {!primaryActiveOrder && <>
                 <View style={styles.sectionHead}><Text style={[styles.sectionTitle, styles.homeSectionTitle, darkMode && styles.darkText]}>Delivery offers</Text><Pressable accessibilityRole="button" accessibilityLabel="View all delivery offers" onPress={() => setShowOffers(true)}><Text style={[styles.offerCount, styles.homeOfferCount, darkMode && styles.homeOfferCountDark]}>{availableOrders.length} available ›</Text></Pressable></View>
                 {ordersQuery.isLoading && !orders.length ? <View style={styles.loadingInline}><ActivityIndicator color={C.green} /></View> : availableOrders.length ? availableOrders.slice(0, 2).map((order) => <OrderCard darkMode={darkMode} key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={openHandover} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} hasActiveDelivery={!!activeDeliveryOrder && activeDeliveryOrder.id !== order.id} activeDeliveryPublicId={activeDeliveryOrder?.publicId} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending || !profile?.available} />) : <OfferEmptyState darkMode={darkMode} online={!!profile?.available} onRetry={() => void ordersQuery.refetch()} />}
               </>}
               <View style={[styles.sectionHead, styles.homeActiveHeading]}><Text style={[styles.sectionTitle, styles.homeSectionTitle, darkMode && styles.darkText]}>Active delivery</Text><Pressable accessibilityRole="button" onPress={() => setTab('deliveries')}><Text style={[styles.link, styles.homeLink]}>See all ({activeOrders.length})</Text></Pressable></View>
-              {ordersQuery.isLoading && !orders.length ? <View style={styles.empty}><ActivityIndicator color={C.green} /></View> : primaryActiveOrder ? <OrderCard darkMode={darkMode} order={primaryActiveOrder} tracking={trackingOrderId === primaryActiveOrder.id} onMaps={openMaps} onStatus={updateStatus} onPickup={openHandover} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(primaryActiveOrder.id)} hasActiveDelivery={false} activeDeliveryPublicId={primaryActiveOrder.publicId} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending} /> : <View style={[styles.homeEmptyDelivery, darkMode && styles.darkCard]}><View style={styles.homeEmptyIcon}><MobileIcon name="check" size={22} color={C.green} /></View><View style={styles.homeEmptyCopy}><Text style={[styles.cardTitle, darkMode && styles.darkText]}>No active delivery</Text><Text style={[styles.body, darkMode && styles.darkMuted]}>Your next assignment will appear here.</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Refresh deliveries" onPress={() => void ordersQuery.refetch()} style={styles.homeEmptyRefresh}><Text style={styles.link}>↻</Text></Pressable></View>}
+              {ordersQuery.isLoading && !orders.length ? <View style={styles.empty}><ActivityIndicator color={C.green} /></View> : primaryActiveOrder ? <OrderCard darkMode={darkMode} order={primaryActiveOrder} tracking={trackingOrderId === primaryActiveOrder.id} onMaps={openMaps} onStatus={updateStatus} onPickup={openHandover} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(primaryActiveOrder.id)} hasActiveDelivery={false} activeDeliveryPublicId={primaryActiveOrder.publicId} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending} /> : <View style={[styles.homeEmptyDelivery, darkMode && styles.darkCard]}><View style={styles.homeEmptyIcon}><MobileIcon name="check" size={22} color={C.green} /></View><View style={styles.homeEmptyCopy}><Text style={[styles.cardTitle, darkMode && styles.darkText]}>No active delivery</Text><Text style={[styles.body, darkMode && styles.darkMuted]}>Your next assignment will appear here.</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Refresh deliveries" onPress={() => void ordersQuery.refetch()} style={styles.homeEmptyRefresh}><Text style={styles.refreshGlyph}>↻</Text></Pressable></View>}
               {!!recentHistoryOrders.length && <View style={styles.recentSection}>
                 <View style={styles.sectionHead}><Text style={[styles.sectionTitle, darkMode && styles.darkText]}>Recent activity</Text><Pressable accessibilityRole="button" onPress={() => setTab('history')}><Text style={styles.link}>View history  ›</Text></Pressable></View>
                 <RecentDeliveryRow order={recentHistoryOrders[0]} darkMode={darkMode} onPress={() => { setTab('history'); setSelectedOrderId(recentHistoryOrders[0].id); }} />
               </View>}
-              <Pressable accessibilityRole="button" accessibilityState={{ expanded: showHomeOverview }} onPress={() => setShowHomeOverview(value => !value)} style={styles.homeOverviewToggle}><Text style={[styles.sectionTitle, darkMode && styles.darkText]}>Today’s overview</Text><Text style={styles.link}>{showHomeOverview ? 'Hide ↑' : 'Show ↓'}</Text></Pressable>
-              {showHomeOverview && <View style={styles.statGrid}>
-                {dashboardStats.map((item) => <View key={item.label} style={[styles.stat, styles.homeStat, darkMode && styles.homeStatDark, item.highlight && (darkMode ? styles.statHighlightedDark : styles.statHighlighted), item.warning && (darkMode ? styles.statWarningDark : styles.statWarning)]}>
-                  <View style={styles.statTop}><Text style={[styles.statValue, item.highlight && styles.statValueHighlighted, item.warning && styles.statValueWarning]}>{item.value}</Text><View style={[styles.statIcon, item.highlight && styles.statIconHighlighted, item.warning && styles.statIconWarning]}><Text style={[styles.statIconText, item.highlight && styles.statValueHighlighted, item.warning && styles.statValueWarning]}>{item.icon}</Text></View></View>
-                  <Text style={[styles.statLabel, darkMode && styles.darkMuted]}>{item.label}</Text>
-                </View>)}
-              </View>}
             </View>}
             {tab === 'home' && showOffers && <>
-              <Pressable accessibilityRole="button" style={styles.backLink} onPress={() => setShowOffers(false)}><Text style={styles.secondaryText}>‹  Home</Text></Pressable>
+              <Pressable accessibilityRole="button" style={styles.backLink} onPress={() => setShowOffers(false)}><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.secondaryText}>‹  Home</Text></Pressable>
               <Text style={styles.title}>Delivery offers</Text>
               <View style={styles.tintPanel}><Text style={styles.cardTitle}>{profile?.available ? 'Available for offers' : 'You’re offline'}</Text></View>
               {ordersQuery.isLoading && !orders.length ? <View style={styles.loadingInline}><ActivityIndicator color={C.green} /></View> : availableOrders.length ? availableOrders.map((order) => <OrderCard darkMode={darkMode} key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={openHandover} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} hasActiveDelivery={!!activeDeliveryOrder && activeDeliveryOrder.id !== order.id} activeDeliveryPublicId={activeDeliveryOrder?.publicId} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending || !profile?.available} />) : <OfferEmptyState darkMode={darkMode} online={!!profile?.available} onRetry={() => void ordersQuery.refetch()} />}
@@ -1708,14 +1782,14 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
             {tab === 'deliveries' && <>
               <View style={styles.headingRow}>
                 <View><Text style={[styles.title, styles.deliveryTitle, darkMode && styles.darkText]}>My deliveries</Text><Text style={[styles.deliverySubtitle, darkMode && styles.darkMuted]}>Your current delivery assignments</Text></View>
-                <Pressable accessibilityRole="button" accessibilityLabel="Refresh deliveries" onPress={() => void ordersQuery.refetch()} style={[styles.refresh, styles.refreshAccessible]}><Text style={styles.link}>↻</Text></Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel="Refresh deliveries" onPress={() => void ordersQuery.refetch()} style={[styles.refresh, styles.refreshAccessible]}><Text style={styles.refreshGlyph}>↻</Text></Pressable>
               </View>
               <View style={styles.deliverySegments}>
                 {([['ALL', 'All'], ['READY', 'Ready'], ['IN_DELIVERY', 'In delivery']] as const).map(([value, title]) => (
                   <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: filter === value }}
                     style={[styles.deliverySegment, filter === value && styles.deliverySegmentOn]}
                     onPress={() => { setFilter(value); setDeliveryVisibleCount(listPageSize); }}>
-                    <Text style={filter === value ? styles.filterTextActive : styles.secondaryText}>{title}</Text>
+                    <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[filter === value ? styles.filterTextActive : styles.secondaryText, styles.compactFilterLabel]}>{title}</Text>
                   </Pressable>
                 ))}
               </View>
@@ -1746,7 +1820,7 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
                   { scope: 'COMPLETED', label: 'Completed' },
                   { scope: 'THIS_WEEK', label: 'This Week' },
                 ] as const).map((item) => <Pressable key={item.scope} accessibilityRole="button" accessibilityState={{ selected: historyScope === item.scope }} style={[historyScope === item.scope ? styles.filterActive : styles.filter, styles.historyFilter]} onPress={() => { setHistoryScope(item.scope); setHistoryVisibleCount(listPageSize); }}>
-                  <Text style={historyScope === item.scope ? styles.filterTextActive : styles.filterText}>{item.label}</Text>
+                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[historyScope === item.scope ? styles.filterTextActive : styles.filterText, styles.compactFilterLabel]}>{item.label}</Text>
                 </Pressable>)}
               </View>
               <View style={[styles.historySearchCard, darkMode && styles.historySearchCardDark]}><Text style={[styles.historySearchMark, darkMode && styles.historySearchMarkDark]}>⌕</Text><TextInput value={historyQuery} onChangeText={(value) => { setHistoryQuery(value); setHistoryVisibleCount(listPageSize); }} placeholder="Search delivery ID" placeholderTextColor={darkMode ? '#a8c0c4' : undefined} style={[styles.input, styles.historySearchInput, styles.historySearchInputFramed, darkMode && styles.darkInput]} accessibilityLabel="Search by delivery ID" /></View>
@@ -1765,7 +1839,7 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
                   <Text style={[styles.title, styles.earningsTitle, darkMode && styles.darkText]}>Earnings & payouts</Text>
                 </View>
                 <Pressable accessibilityRole="button" accessibilityLabel="Refresh earnings" disabled={earningsQuery.isFetching} onPress={() => void earningsQuery.refetch()} style={styles.refresh}>
-                  {earningsQuery.isFetching ? <ActivityIndicator color={C.green} size="small" /> : <Text style={styles.link}>↻</Text>}
+                  {earningsQuery.isFetching ? <ActivityIndicator color={C.green} size="small" /> : <Text style={styles.refreshGlyph}>↻</Text>}
                 </Pressable>
               </View>
               {earningsQuery.data?.ledgerConfigured && <View style={styles.earningsSummaryCard}>
@@ -1788,7 +1862,7 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
                     {([7, 30] as const).map((days) => <Pressable key={days} style={earningsChartDays === days ? styles.filterActive : styles.filter} onPress={() => setEarningsChartDays(days)}><Text style={earningsChartDays === days ? styles.filterTextActive : styles.filterText}>{days} days</Text></Pressable>)}
                   </View>
                 </View>
-                <ScrollView horizontal scrollEnabled={earningsChartDays === 30} showsHorizontalScrollIndicator={earningsChartDays === 30} contentContainerStyle={[styles.chartStrip, earningsChartDays === 7 && styles.weekStrip]}>
+                {peakEarningDay.amount > 0 ? <ScrollView horizontal scrollEnabled={earningsChartDays === 30} showsHorizontalScrollIndicator={earningsChartDays === 30} contentContainerStyle={[styles.chartStrip, earningsChartDays === 7 && styles.weekStrip]}>
                   {earningsChart.map(({ date, amount }) => {
                     const maxAmount = Math.max(1, ...earningsChart.map((entry) => entry.amount));
                     const chartLabel = earningsChartDays === 7
@@ -1802,7 +1876,10 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
                       <Text style={[styles.muted, darkMode && styles.darkMuted]}>{chartLabel}</Text>
                     </View>;
                   })}
-                </ScrollView>
+                </ScrollView> : <View style={[styles.chartEmpty, darkMode && styles.darkCard]}>
+                  <Text style={[styles.chartEmptyTitle, darkMode && styles.darkText]}>No credits in the last {earningsChartDays} days</Text>
+                  <Text style={[styles.body, darkMode && styles.darkMuted]}>New delivery credits for this period will appear here when recorded.</Text>
+                </View>}
               </View>}
               {earningsQuery.isLoading ? (
                 <View style={[styles.earningsUnavailable, darkMode && styles.darkCard]}>
@@ -1962,7 +2039,7 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
               )}
             </>}
             {tab === 'support' && <>
-              <Pressable accessibilityRole="button" style={styles.backLink} onPress={() => setTab(supportReturnTab)}><Text style={styles.secondaryText}>‹  {({ home: 'Home', deliveries: 'Deliveries', history: 'History', earnings: 'Earnings', support: 'Profile', notifications: 'Notifications', profile: 'Profile' } as const)[supportReturnTab]}</Text></Pressable>
+              <Pressable accessibilityRole="button" style={styles.backLink} onPress={() => setTab(supportReturnTab)}><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.secondaryText}>‹  {({ home: 'Home', deliveries: 'Deliveries', history: 'History', earnings: 'Earnings', support: 'Profile', notifications: 'Notifications', profile: 'Profile' } as const)[supportReturnTab]}</Text></Pressable>
               <Text style={styles.title}>{supportOrderId ? 'Help with this delivery' : 'Help & support'}</Text>
               {supportOrderId ? <View style={[styles.supportContext, darkMode && styles.darkCard]}>
                 <View style={styles.supportContextIcon}><Text style={styles.supportContextIconText}>?</Text></View>
@@ -2074,14 +2151,14 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
                     <Text style={styles.link}>{clearAllNotificationsMutation.isPending ? 'Clearing…' : 'Clear all notifications'}</Text>
                   </Pressable>}
                   <Pressable accessibilityRole="button" accessibilityLabel="Refresh notifications" disabled={notificationsQuery.isFetching} onPress={() => void notificationsQuery.refetch()} style={styles.refresh}>
-                    {notificationsQuery.isFetching ? <ActivityIndicator color={C.green} size="small" /> : <Text style={styles.link}>↻</Text>}
+                    {notificationsQuery.isFetching ? <ActivityIndicator color={C.green} size="small" /> : <Text style={styles.refreshGlyph}>↻</Text>}
                   </Pressable>
                 </View>
               </View>
               <View style={styles.deliverySegments}>
                 {(['All', 'Unread', 'Read'] as const).map(scope => <Pressable key={scope} accessibilityRole="button" accessibilityState={{ selected: scope === notificationScope }}
                   style={[styles.deliverySegment, scope === notificationScope && styles.deliverySegmentOn]} onPress={() => { setNotificationScope(scope); setNotificationVisibleCount(listPageSize); }}>
-                  <Text style={scope === notificationScope ? styles.filterTextActive : styles.secondaryText}>{scope}</Text>
+                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[scope === notificationScope ? styles.filterTextActive : styles.secondaryText, styles.compactFilterLabel]}>{scope}</Text>
                 </Pressable>)}
               </View>
               {notificationsQuery.isError && !notificationsQuery.data ? (
@@ -2142,7 +2219,7 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
             </View>}
             {tab === 'profile' && !registrationSetup && profile && <>
               <Pressable accessibilityRole="button" style={styles.backLink} onPress={() => settingsPage === 'overview' ? setTab('home') : setSettingsPage('overview')}>
-                <Text style={styles.secondaryText}>‹  {settingsPage === 'overview' ? 'Home' : 'Profile'}</Text>
+                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.secondaryText}>‹  {settingsPage === 'overview' ? 'Home' : 'Profile'}</Text>
               </Pressable>
               <Text style={styles.title}>{{ overview: 'Profile', personal: 'Personal information', vehicle: 'Vehicle & location', appearance: 'Appearance' }[settingsPage]}</Text>
               {settingsPage === 'appearance' && <AppearancePanel mode={themeMode} dark={darkMode} onChange={mode => void setDeliveryTheme(mode)} />}
@@ -2326,25 +2403,29 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
       </View>}
       <View style={[styles.partnerTabBar, darkMode && styles.darkBottomNav]}>
         {(['home', 'deliveries', 'history', 'earnings'] as const).map((item) => (
-          <Pressable key={item} style={[styles.navButton, styles.navButtonAccessible, tab === item && (darkMode ? styles.navSelectedDark : styles.navSelected)]} android_ripple={{ color: darkMode ? 'rgba(100,216,207,0.12)' : 'rgba(8,125,131,0.12)' }} accessibilityRole="button" accessibilityLabel={`${item === 'earnings' ? 'Earnings' : item[0].toUpperCase() + item.slice(1)} tab${registrationSetup ? ', locked' : ''}`} accessibilityState={{ selected: tab === item, disabled: registrationSetup }} onPress={() => {
-            setShowOffers(false);
-            setSettingsPage('overview');
-            setTab(item);
-            setSelectedOrderId('');
-            if (item === 'deliveries') setDeliveryVisibleCount(listPageSize);
-            if (item === 'history') setHistoryVisibleCount(listPageSize);
-            if (item === 'earnings') {
-              setEarningVisibleCount(listPageSize);
-              setPayoutVisibleCount(listPageSize);
-              setDisputeVisibleCount(listPageSize);
-            }
-          }}>
-            <View style={[styles.navIconWrap, Platform.OS === 'android' && tab === item && styles.androidNavIconIndicator, Platform.OS === 'android' && darkMode && tab === item && styles.androidNavIconIndicatorDark]}>
-              <NavigationIcon name={({ home: 'home', deliveries: 'delivery', history: 'history', earnings: 'earnings' } as const)[item]} color={tab === item ? (darkMode ? '#64d8cf' : C.green) : darkMode ? '#999' : '#718990'} />
-              {item === 'deliveries' && availableOrders.length > 0 && <View style={styles.navOfferDot} accessibilityLabel={`${availableOrders.length} new delivery offers`} />}
-            </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}><Text style={[styles.navLabel, styles.navLabelAccessible, darkMode && styles.darkMuted, tab === item && (darkMode ? styles.darkNavActive : styles.navActive)]}>{({ home: 'Home', deliveries: 'Deliveries', history: 'History', earnings: 'Earn' })[item]}</Text>{registrationSetup && <MobileIcon name="lock" size={11} color={tab === item ? (darkMode ? '#f5f5f5' : C.green) : C.muted} />}</View>
-          </Pressable>
+          <PartnerTabButton
+            key={item}
+            item={item}
+            label={({ home: 'Home', deliveries: 'Deliveries', history: 'History', earnings: 'Earnings' } as const)[item]}
+            icon={({ home: 'home', deliveries: 'delivery', history: 'history', earnings: 'earnings' } as const)[item]}
+            active={tab === item}
+            darkMode={darkMode}
+            registrationSetup={registrationSetup}
+            offerCount={item === 'deliveries' ? availableOrders.length : 0}
+            onPress={() => {
+              setShowOffers(false);
+              setSettingsPage('overview');
+              setTab(item);
+              setSelectedOrderId('');
+              if (item === 'deliveries') setDeliveryVisibleCount(listPageSize);
+              if (item === 'history') setHistoryVisibleCount(listPageSize);
+              if (item === 'earnings') {
+                setEarningVisibleCount(listPageSize);
+                setPayoutVisibleCount(listPageSize);
+                setDisputeVisibleCount(listPageSize);
+              }
+            }}
+          />
         ))}
       </View>
       {profileMenuOpen && !registrationSetup && <Modal visible transparent animationType={Platform.OS === 'android' ? 'slide' : 'fade'} onRequestClose={closeProfileMenu}>
@@ -2423,10 +2504,10 @@ type NursingVisit = {
 };
 type NurseProfile = { id: string; name: string; phone: string; email?: string; specialties: string[]; serviceAreas: string[] };
 
-function NurseWorkspace({ token, onSignOut, darkMode }: { token: string; onSignOut: () => void; darkMode: boolean }) {
+function NurseWorkspace({ token, onSignOut, darkMode, initialNotice }: { token: string; onSignOut: () => void; darkMode: boolean; initialNotice: string }) {
   const cache = useQueryClient();
   const [section, setSection] = useState<'visits' | 'history'>('visits');
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState(initialNotice);
   const profileQuery = useQuery({ queryKey: ['nursing-profile', token], queryFn: () => api<NurseProfile>('/nursing/profile', token), refetchInterval: 15_000 });
   const visitsQuery = useQuery({ queryKey: ['nursing-bookings', token], queryFn: () => api<NursingVisit[]>('/nursing/bookings', token), refetchInterval: 15_000 });
   const updateVisitMutation = useMutation({
@@ -2458,7 +2539,7 @@ function NurseWorkspace({ token, onSignOut, darkMode }: { token: string; onSignO
         <Info label="Service areas" value={profileQuery.data?.serviceAreas.join(' · ') || 'Assigned areas'} />
         <Info label="Active visits" value={String(activeVisits.length)} />
       </View>
-      <View style={styles.headingRow}><Text style={styles.sectionTitle}>{section === 'visits' ? 'Assigned visits' : 'Visit history'}</Text><Pressable accessibilityRole="button" accessibilityLabel="Refresh visits" onPress={() => { void profileQuery.refetch(); void visitsQuery.refetch(); }} style={styles.refresh}><Text style={styles.link}>↻</Text></Pressable></View>
+      <View style={styles.headingRow}><Text style={styles.sectionTitle}>{section === 'visits' ? 'Assigned visits' : 'Visit history'}</Text><Pressable accessibilityRole="button" accessibilityLabel="Refresh visits" onPress={() => { void profileQuery.refetch(); void visitsQuery.refetch(); }} style={styles.refresh}><Text style={styles.refreshGlyph}>↻</Text></Pressable></View>
       {visitsQuery.isLoading ? <View style={styles.empty}><ActivityIndicator color={C.green} /></View> : visibleVisits.length ? visibleVisits.map((visit) => <View key={visit.id} style={[styles.card, darkMode && styles.darkCard]}>
         <View style={styles.cardTop}><Text style={styles.cardTitle}>{visit.serviceType.replaceAll('_', ' ')}</Text><Text style={styles.status}>{visit.status.replaceAll('_', ' ')}</Text></View>
         <Text style={styles.body}>{new Date(visit.scheduledAt).toLocaleString()} · {visit.durationMinutes} min</Text>
@@ -2474,7 +2555,15 @@ function NurseWorkspace({ token, onSignOut, darkMode }: { token: string; onSignO
   </SafeAreaView>;
 }
 
-const C = { green: '#087d83', dark: '#075c65', soft: '#ddf3f2', ink: '#153540', muted: '#718990', border: '#d9e8eb', bg: '#f2f8fa' };
+const C = {
+  green: mobileDesignTokens.colors.deliveryAccent,
+  dark: mobileDesignTokens.colors.deliveryDeep,
+  soft: mobileDesignTokens.colors.deliverySoft,
+  ink: mobileDesignTokens.colors.ink,
+  muted: mobileDesignTokens.colors.muted,
+  border: mobileDesignTokens.colors.border,
+  bg: mobileDesignTokens.colors.background,
+};
 function MobileIcon({ name, size = 16, color = C.green }: { name: 'bell' | 'check' | 'lock' | 'thermometer'; size?: number; color?: string }) {
   const dark = useContext(DarkModeContext);
   const iconColor = dark && color.toLowerCase() === C.green ? '#64d8cf' : color;
@@ -2579,6 +2668,74 @@ function NavigationIcon({ name, color, size = 20 }: { name: 'home' | 'delivery' 
     <View style={{ position: 'absolute', left: 6, top: 8, width: 8, height: stroke, borderRadius: stroke, backgroundColor: color }} />
     <View style={{ position: 'absolute', left: 6, top: 12, width: 6, height: stroke, borderRadius: stroke, backgroundColor: color }} />
   </View>;
+}
+function PartnerTabButton({
+  item,
+  label,
+  icon,
+  active,
+  darkMode,
+  registrationSetup,
+  offerCount,
+  onPress,
+}: {
+  item: 'home' | 'deliveries' | 'history' | 'earnings';
+  label: string;
+  icon: 'home' | 'delivery' | 'history' | 'earnings';
+  active: boolean;
+  darkMode: boolean;
+  registrationSetup: boolean;
+  offerCount: number;
+  onPress: () => void;
+}) {
+  const activeScale = useRef(new Animated.Value(active ? 1.06 : 1)).current;
+  const pressScale = useRef(new Animated.Value(1)).current;
+  const scale = useMemo(() => Animated.multiply(activeScale, pressScale), [activeScale, pressScale]);
+
+  useEffect(() => {
+    Animated.spring(activeScale, {
+      toValue: active ? 1.06 : 1,
+      friction: 6.5,
+      tension: 120,
+      useNativeDriver: true,
+    }).start();
+  }, [active, activeScale]);
+
+  return (
+    <Pressable
+      style={[styles.navButton, styles.navButtonAccessible]}
+      android_ripple={{ color: darkMode ? 'rgba(100,216,207,0.12)' : 'rgba(8,125,131,0.12)' }}
+      accessibilityRole="button"
+      accessibilityLabel={`${label} tab${offerCount > 0 ? `, ${offerCount} new offers` : ''}${registrationSetup ? ', locked' : ''}`}
+      accessibilityState={{ selected: active, disabled: registrationSetup }}
+      onPress={onPress}
+      onPressIn={() => Animated.timing(pressScale, {
+        toValue: 0.92,
+        duration: 90,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }).start()}
+      onPressOut={() => Animated.spring(pressScale, {
+        toValue: 1,
+        friction: 6,
+        tension: 120,
+        useNativeDriver: true,
+      }).start()}
+    >
+      <Animated.View style={[styles.partnerTabInner, { transform: [{ scale }] }]}>
+        <View style={[styles.navIconWrap, active && styles.androidNavIconIndicator, darkMode && active && styles.androidNavIconIndicatorDark]}>
+          <NavigationIcon name={icon} color={active ? (darkMode ? '#64d8cf' : C.green) : darkMode ? '#999' : '#718990'} />
+          {offerCount > 0 && <View accessible={false} style={[styles.navOfferCount, darkMode && styles.navOfferCountDark]}>
+            <Text accessible={false} style={[styles.navOfferCountText, darkMode && styles.navOfferCountTextDark]}>{offerCount > 99 ? '99+' : offerCount}</Text>
+          </View>}
+        </View>
+        <View style={styles.navLabelRow}>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.navLabel, styles.navLabelAccessible, darkMode && styles.darkMuted, active && (darkMode ? styles.darkNavActive : styles.navActive)]}>{label}</Text>
+          {registrationSetup && <MobileIcon name="lock" size={11} color={active ? (darkMode ? '#f5f5f5' : C.green) : C.muted} />}
+        </View>
+      </Animated.View>
+    </Pressable>
+  );
 }
 function Empty({ title, onRetry }: { title: string; onRetry: () => void }) { return <View style={styles.empty}><View style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}><MobileIcon name="check" size={22} /></View><Text style={styles.cardTitle}>{title}</Text><Pressable style={styles.secondary} onPress={onRetry}><Text style={styles.secondaryText}>Refresh</Text></Pressable></View>; }
 function RecentDeliveryRow({ order, darkMode, onPress }: { order: Order; darkMode: boolean; onPress: () => void }) {
@@ -2817,8 +2974,9 @@ const styles = StyleSheet.create({
   statValueHighlighted: { color: C.green },
   statValueWarning: { color: '#9a4c18' },
   safe: { flex: 1, backgroundColor: '#fff' }, app: { flex: 1, backgroundColor: C.bg }, splash: { flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center', padding: 24 }, splashImage: { width: 190, height: 150 }, splashLoader: { position: 'absolute', bottom: 48, alignItems: 'center', gap: 8 }, brand: { marginTop: 11, color: C.green, fontSize: 31, fontWeight: '900', letterSpacing: 3 }, tagline: { marginTop: 4, color: '#617a82', fontSize: 13, fontWeight: '600' },
-  auth: { flex: 1, backgroundColor: C.bg }, keyboardContainer: { flex: 1 }, authContent: { width: '100%', maxWidth: 480, alignSelf: 'center', flexGrow: 1, justifyContent: 'flex-start', paddingHorizontal: 24, paddingTop: 30, paddingBottom: 36, gap: 12 }, authLogo: { alignSelf: 'center', width: 92, height: 82, marginBottom: 5 }, eyebrow: { color: C.green, fontSize: 9, fontWeight: '800', letterSpacing: 1.35 }, authEyebrow: { alignSelf: 'stretch', textAlign: 'center' }, authTitle: { color: C.ink, textAlign: 'center', fontSize: 26, fontWeight: '800' }, authSubtitle: { marginTop: -7, marginBottom: 10, color: C.muted, textAlign: 'center', fontSize: 12 }, fieldLabel: { color: '#617a82', fontSize: 11, fontWeight: '700' }, input: { minHeight: 46, paddingHorizontal: 12, borderWidth: 1, borderColor: '#d9e8eb', borderRadius: 8, backgroundColor: '#fff', color: C.ink }, authFoot: { marginTop: 4, color: '#788d93', textAlign: 'center', fontSize: 10 }, authSwitch: { alignItems: 'center', gap: 7, marginTop: 4 }, authSwitchPrompt: { color: C.muted, fontSize: 10 }, authSwitchButton: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 18, borderWidth: 1, borderColor: C.green, borderRadius: 8, backgroundColor: C.soft }, authSwitchAction: { color: C.green, fontSize: 11, fontWeight: '800' },
+  auth: { flex: 1, backgroundColor: C.bg }, keyboardContainer: { flex: 1 }, authContent: { width: '100%', maxWidth: 480, alignSelf: 'center', flexGrow: 1, justifyContent: 'flex-start', paddingHorizontal: 24, paddingTop: 30, paddingBottom: 36, gap: 12 }, authContentCentered: { justifyContent: 'center', paddingTop: 24 }, authLogo: { alignSelf: 'center', width: 92, height: 82, marginBottom: 5 }, eyebrow: { color: C.green, fontSize: 9, fontWeight: '800', letterSpacing: 1.35 }, authEyebrow: { alignSelf: 'stretch', textAlign: 'center' }, authTitle: { color: C.ink, textAlign: 'center', fontSize: 26, fontWeight: '800' }, authSubtitle: { marginTop: -7, marginBottom: 10, color: C.muted, textAlign: 'center', fontSize: 12 }, fieldLabel: { color: '#617a82', fontSize: 11, fontWeight: '700' }, input: { minHeight: 46, paddingHorizontal: 12, borderWidth: 1, borderColor: '#d9e8eb', borderRadius: 8, backgroundColor: '#fff', color: C.ink }, authFoot: { marginTop: 4, color: '#788d93', textAlign: 'center', fontSize: 10 }, authSwitch: { alignItems: 'center', gap: 7, marginTop: 4 }, authSwitchPrompt: { color: C.muted, fontSize: 10 }, authSwitchButton: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 18, borderWidth: 1, borderColor: C.green, borderRadius: 8, backgroundColor: C.soft }, authSwitchAction: { color: C.green, fontSize: 11, fontWeight: '800' },
   topbar: { height: 58, paddingHorizontal: 17, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#fff', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: C.border }, androidTopbar: { height: 64, elevation: 2, borderBottomWidth: 0 }, brandSmall: { flexDirection: 'row', alignItems: 'center', gap: 9 }, logoTile: { width: 39, height: 39, borderRadius: 10, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' }, topLogo: { width: 40, height: 40 }, brandSmallText: { color: C.ink, fontSize: 16, fontWeight: '900', letterSpacing: .1 }, brandSmallSub: { marginTop: 2, color: '#718990', fontSize: 7, fontWeight: '800', letterSpacing: 1.15 }, topActions: { flexDirection: 'row', alignItems: 'center', gap: 10 }, notificationBell: { position: 'relative', width: 36, height: 36, borderRadius: 18, backgroundColor: '#fff', borderWidth: 1, borderColor: '#d9e8eb', alignItems: 'center', justifyContent: 'center' }, notificationBellActive: { backgroundColor: C.soft, borderColor: C.green }, bellIcon: { fontSize: 16, color: '#617a82' }, bellIconActive: { color: C.green }, notificationDot: { position: 'absolute', top: -3, right: -3, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: '#e74c3c', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 }, notificationDotText: { color: '#fff', fontSize: 8, fontWeight: '800', lineHeight: 10 }, avatar: { position: 'relative', overflow: 'visible', width: 36, height: 36, borderRadius: 20, backgroundColor: C.soft, borderWidth: 1, borderColor: '#d9ebdf', alignItems: 'center', justifyContent: 'center' }, avatarActive: { backgroundColor: C.green, borderColor: C.green }, avatarText: { color: C.green, fontWeight: '800', fontSize: 13 }, avatarTextActive: { color: '#fff' }, headerOnlineDot: { position: 'absolute', right: -1, bottom: -1, width: 11, height: 11, borderWidth: 2, borderColor: '#fff', borderRadius: 6, backgroundColor: '#96aeb3' }, headerOnlineDotActive: { backgroundColor: '#16b9aa' },   content: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 104, gap: 10 }, pageSections: { gap: 10 }, headingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, earningsHeading: { flex: 1, gap: 2 }, title: { marginTop: 4, color: C.ink, fontSize: 24, fontWeight: '800' }, subtitle: { marginTop: 4, color: C.muted, fontSize: 11, lineHeight: 17 }, refresh: { width: 38, height: 38, borderRadius: 9, backgroundColor: '#fff', borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center' }, link: { color: C.green, fontSize: 11, fontWeight: '700' },
+  refreshGlyph: { color: C.green, fontSize: 20, fontWeight: '700', lineHeight: 24, textAlign: 'center' },
   darkLogoTile: { backgroundColor: '#000' },
   deliveryLogoTile: { width: 44, height: 44, borderRadius: 0, backgroundColor: 'transparent' },
   deliveryTopLogo: { width: 44, height: 44 },
@@ -3038,9 +3196,13 @@ const styles = StyleSheet.create({
   androidNavIconIndicatorDark: { backgroundColor: '#1a4549' },
   nurseBottomNav: { left: undefined, right: undefined, width: 220, alignSelf: 'center' },
   navButtonAccessible: { minHeight: 54, justifyContent: 'center', gap: 3, borderRadius: 18 },
+  partnerTabInner: { flex: 1, width: '100%', alignItems: 'center', justifyContent: 'center', gap: mobileDesignTokens.layout.tabItemGap },
   navIconAccessible: { fontSize: 20 },
   navIconWrap: { position: 'relative', alignItems: 'center', justifyContent: 'center' },
-  navOfferDot: { position: 'absolute', top: -1, right: -5, width: 7, height: 7, borderRadius: 4, backgroundColor: '#16b9aa', borderWidth: 1, borderColor: '#fff' },
+  navOfferCount: { position: 'absolute', top: -6, right: -10, minWidth: 17, height: 17, paddingHorizontal: 3, borderRadius: 9, borderWidth: 1, borderColor: '#fff', backgroundColor: C.green, alignItems: 'center', justifyContent: 'center' },
+  navOfferCountDark: { borderColor: '#122c35', backgroundColor: '#64d8cf' },
+  navOfferCountText: { color: '#fff', fontSize: 8, lineHeight: 10, fontWeight: '900' },
+  navOfferCountTextDark: { color: '#091c26' },
   slideAcceptTrack: { width: '100%', height: 56, padding: 4, position: 'relative', justifyContent: 'center', borderWidth: 1, borderColor: '#a5d9d8', borderRadius: 15, backgroundColor: '#eff8f9', overflow: 'hidden' },
   slideAcceptTrackDark: { borderColor: '#3b7780', backgroundColor: '#122c35' },
   slideAcceptDisabled: { opacity: 0.55 },
@@ -3050,7 +3212,9 @@ const styles = StyleSheet.create({
   slideAcceptArrow: { color: '#fff', fontSize: 26, fontWeight: '500', lineHeight: 28 },
   handoverIntegrity: { minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderWidth: 1, borderColor: C.border, borderRadius: 8, backgroundColor: C.bg },
   handoverIntegrityDark: { borderColor: '#383838', backgroundColor: '#171717' },
-  navLabelAccessible: { fontSize: 12 },
+  navLabelRow: { width: '100%', minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3 },
+  navLabelAccessible: { flexShrink: 1, textAlign: 'center', fontSize: 10 },
+  compactFilterLabel: { minWidth: 0, flexShrink: 1, textAlign: 'center', fontSize: 11 },
   showMore: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 16 },
   dashboardWelcome: { flex: 1, minWidth: 0 },
   dashboardDate: { color: '#617a82', fontSize: 11, fontWeight: '700' },
@@ -3080,6 +3244,19 @@ const styles = StyleSheet.create({
   registrationAuthContent: { paddingHorizontal: 18, paddingTop: 18, paddingBottom: 24, gap: 8 },
   registrationAuthLogo: { width: 62, height: 54, marginBottom: 0 },
   registrationAuthTitle: { fontSize: 22 },
+  registrationProgress: { gap: 8, padding: 12, borderWidth: 1, borderColor: '#d9e8eb', borderRadius: mobileDesignTokens.layout.controlRadius, backgroundColor: '#f2f8fa' },
+  registrationProgressDark: { borderColor: '#28505a', backgroundColor: '#122c35' },
+  registrationProgressHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  registrationProgressCaption: { color: C.green, fontSize: 10, fontWeight: '800', letterSpacing: 0.6 },
+  registrationProgressCaptionDark: { color: '#64d8cf' },
+  registrationProgressTitle: { flexShrink: 1, color: C.ink, fontSize: 12, fontWeight: '700', textAlign: 'right' },
+  registrationProgressTitleDark: { color: '#edf9fb' },
+  registrationProgressTrack: { height: 5, borderRadius: 3, overflow: 'hidden', backgroundColor: '#d9e8eb' },
+  registrationProgressTrackDark: { backgroundColor: '#28505a' },
+  registrationProgressFill: { height: '100%', borderRadius: 3, backgroundColor: C.green },
+  registrationProgressFillDark: { backgroundColor: '#64d8cf' },
+  registrationStepActions: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  registrationStepPrimary: { flex: 1 },
   registrationAuthSubtitle: { marginTop: -5, marginBottom: 3, fontSize: 10, lineHeight: 15 },
   registrationSectionTitle: { marginTop: 6, fontSize: 14 },
   registrationInput: { minHeight: 42, paddingHorizontal: 10 },
@@ -3125,6 +3302,8 @@ const styles = StyleSheet.create({
   deliverySegment: { flex: 1, minHeight: 46, paddingHorizontal: 4, justifyContent: 'center', alignItems: 'center', borderRadius: 11 },
   deliverySegmentOn: { backgroundColor: C.green },
   chartStrip: { gap: 8, paddingVertical: 8 },
+  chartEmpty: { minHeight: 112, marginTop: 10, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', gap: 4, borderRadius: 14, backgroundColor: '#f3f9f9' },
+  chartEmptyTitle: { color: C.ink, fontSize: 13, fontWeight: '700' },
   weekStrip: { width: '100%', gap: 2 },
   chartDay: { width: 46, alignItems: 'center', justifyContent: 'flex-end', gap: 5 },
   weekDay: { width: undefined, minWidth: 0, flex: 1 },
@@ -3147,7 +3326,10 @@ const styles = StyleSheet.create({
   homeDotOnline: { backgroundColor: '#64d8cf' },
   homeAvailabilityTitle: { fontSize: 15 },
   homeAvailabilityEarnings: { marginTop: 3, color: '#087d83', fontSize: 12, fontWeight: '700' },
-  homeStat: { minHeight: 92, borderRadius: 17, borderColor: '#d9e8eb', backgroundColor: '#fff' },
+  homeStatGrid: { flexWrap: 'nowrap', gap: 6 },
+  homeStat: { width: undefined, flex: 1, minWidth: 0, minHeight: 72, paddingHorizontal: 8, paddingVertical: 10, borderRadius: mobileDesignTokens.layout.controlRadius, borderColor: '#d9e8eb', backgroundColor: '#fff' },
+  homeStatValue: { color: C.ink, fontSize: 20, fontWeight: '800' },
+  homeStatLabel: { fontSize: 9, lineHeight: 12, marginTop: 2 },
   homeStatDark: { borderColor: '#28505a', backgroundColor: '#122c35' },
   homeOffersCard: { padding: 14, borderRadius: 19, borderColor: '#d9e8eb', backgroundColor: '#fff' },
   homeOffersCardDark: { borderColor: '#28505a', backgroundColor: '#122c35' },

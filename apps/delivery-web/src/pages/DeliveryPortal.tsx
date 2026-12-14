@@ -4,6 +4,7 @@ import '../portals.css';
 import '../earnings.css';
 import '../../../shared-assets/medigo-card-background.css';
 import { InlineIcon } from '../components/InlineIcon';
+import { GoogleSignIn } from '../components/GoogleSignIn';
 
 type Session = { accessToken: string; user: { id: string; email: string; role: string; homeNurse?: { id: string; name: string; phone: string }; registrationRequired?: boolean; registration?: { name: string; phone: string } } };
 type VehicleType = 'CYCLE' | 'E_BIKE' | 'TWO_WHEELER';
@@ -795,6 +796,48 @@ export default function DeliveryPortal() {
     }
   }
 
+  function completeSignIn(session: Session) {
+    if (session.user.role !== 'DELIVERY') throw new Error('This account is not registered as a delivery partner.');
+    localStorage.setItem(tokenKey, session.accessToken);
+    localStorage.setItem(portalRoleKey, 'DELIVERY');
+    setPortalRole('DELIVERY');
+    if (session.user.registrationRequired) {
+      localStorage.setItem(registrationSetupKey, 'true');
+      setRegistrationSetup(true);
+      setTab('profile');
+      setName(session.user.registration?.name || '');
+      setPhone(session.user.registration?.phone || '');
+      setToken(session.accessToken);
+      setPassword('');
+      setNotice('');
+      return;
+    }
+    localStorage.removeItem(registrationSetupKey);
+    setRegistrationSetup(false);
+    setToken(session.accessToken);
+    setPassword('');
+    setNotice('');
+    navigateTo('home');
+  }
+
+  async function signInWithGoogle(idToken: string) {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const session = await request<Session>('/auth/google/delivery', '', {
+        method: 'POST',
+        body: JSON.stringify({ idToken }),
+      });
+      completeSignIn(session);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Google Sign-In failed.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function signIn(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
@@ -822,27 +865,7 @@ export default function DeliveryPortal() {
         method: 'POST',
         body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
       });
-      if (session.user.role !== 'DELIVERY') throw new Error('This account is not registered as a delivery partner.');
-      localStorage.setItem(tokenKey, session.accessToken);
-      localStorage.setItem(portalRoleKey, 'DELIVERY');
-      setPortalRole('DELIVERY');
-      if (session.user.registrationRequired) {
-        localStorage.setItem(registrationSetupKey, 'true');
-        setRegistrationSetup(true);
-        setTab('profile');
-        setName(session.user.registration?.name || '');
-        setPhone(session.user.registration?.phone || '');
-        setToken(session.accessToken);
-        setPassword('');
-        setNotice('');
-        return;
-      }
-      localStorage.removeItem(registrationSetupKey);
-      setRegistrationSetup(false);
-      setToken(session.accessToken);
-      setPassword('');
-      setNotice('');
-      navigateTo('home');
+      completeSignIn(session);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Authentication failed');
     } finally {
@@ -876,6 +899,7 @@ export default function DeliveryPortal() {
         method: 'PATCH',
         body: JSON.stringify({
           ...registration,
+          phone: phone.trim(),
           panNumber: registration.panNumber.trim().toUpperCase(),
           identityDocumentRef: registration.identityDocumentRef.trim().toUpperCase(),
           drivingLicenseRef: registration.drivingLicenseRef.trim().toUpperCase().replace(/[\s-]/g, '') || undefined,
@@ -1376,7 +1400,7 @@ export default function DeliveryPortal() {
   const personalDetailsValid = ['name', 'phone', 'email', 'password', 'confirmPassword', 'verification']
     .every((field) => !registrationErrors[field as keyof typeof registrationErrors]);
   const completionDetailsValid = ['addressLine1', 'area', 'city', 'state', 'postalCode', 'vehicleType', 'panNumber', 'identityDocumentType', 'identityDocumentRef', 'drivingLicenseRef', 'identityDocumentFile', 'panDocumentFile', 'drivingLicenseFile', 'ageConfirmed']
-    .every((field) => !registrationErrors[field as keyof typeof registrationErrors]);
+    .every((field) => !registrationErrors[field as keyof typeof registrationErrors]) && (!!profile?.phone || !registrationErrors.phone);
   const selectedOrder = useMemo(() => orders.find((order) => order.id === selectedOrderId) || null, [orders, selectedOrderId]);
   const selectedAssignment = selectedOrder
     ? (selectedOrder.deliveryAssignments?.find((a) => a.active !== false && a.status !== 'EXPIRED' && a.status !== 'REJECTED') ||
@@ -1474,6 +1498,7 @@ export default function DeliveryPortal() {
           <form onSubmit={(event) => void completeRegistration(event)}>
             <div className="delivery-registration-grid">
               <div className="delivery-registration-section delivery-registration-wide"><span>01</span><div><strong>Home address</strong><small>Your current address for account records</small></div></div>
+              {!profile?.phone && <label className="delivery-registration-wide">Mobile number <span aria-hidden="true">*</span><input required type="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} aria-invalid={!!phone && !!registrationErrors.phone} />{phone && registrationErrors.phone && <small className="delivery-field-error">{registrationErrors.phone}</small>}<small>We need a contact number for your delivery application.</small></label>}
               <label className="delivery-registration-wide">Address line <span aria-hidden="true">*</span><input required autoComplete="street-address" value={registration.addressLine1} onChange={(event) => changeRegistration('addressLine1', event.target.value)} />{registration.addressLine1 && registrationErrors.addressLine1 && <small className="delivery-field-error">{registrationErrors.addressLine1}</small>}</label>
               <label>Area <span aria-hidden="true">*</span><input required autoComplete="address-level3" value={registration.area} onChange={(event) => changeRegistration('area', event.target.value)} />{registration.area && registrationErrors.area && <small className="delivery-field-error">{registrationErrors.area}</small>}</label>
               <label>City <span aria-hidden="true">*</span><input required autoComplete="address-level2" value={registration.city} onChange={(event) => changeRegistration('city', event.target.value)} />{registration.city && registrationErrors.city && <small className="delivery-field-error">{registrationErrors.city}</small>}</label>
@@ -1652,6 +1677,12 @@ export default function DeliveryPortal() {
               >
                 {busy ? 'PROCESSING…' : authMode === 'login' ? 'SIGN IN' : 'SUBMIT REGISTRATION'}
               </button>
+              {authMode === 'login' && (
+                <>
+                  <div className="delivery-auth-divider"><span>OR</span></div>
+                  <GoogleSignIn onCredential={(idToken) => void signInWithGoogle(idToken)} onError={setError} />
+                </>
+              )}
             <div className="medigo-switch-row">
                 {authMode === 'login' ? (
                   <>

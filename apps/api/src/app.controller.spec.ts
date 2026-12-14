@@ -325,12 +325,12 @@ describe('admin workflow counts',()=>{
    prescriptionRequests:3,
    pharmacyQuotations:2
   });
-  expect(db.order.count).toHaveBeenNthCalledWith(1,{where:{OR:[
+  expect(db.order.count).toHaveBeenNthCalledWith(1,{where:{pharmacyRouting:null,OR:[
    {status:{in:['PRESCRIPTION_SUBMITTED','ADMIN_REVIEW','NEW']}},
    {status:'NEEDS_DETAILS',assignedPharmacyId:null,pharmacyAssignments:{none:{}}}
   ]}});
   expect(db.order.count).toHaveBeenNthCalledWith(2,{
-   where:{status:{in:['QUOTATION_RECEIVED','ESTIMATED']}}
+   where:{status:{in:['AWAITING_CUSTOMER_APPROVAL','ADMIN_APPROVED_QUOTATION']}}
   });
  });
 });
@@ -603,7 +603,8 @@ describe('pharmacy settlement notifications',()=>{
   const updatedOrder={...order,pharmacySettlementStatus:'SETTLED'};
   const tx:any={
    order:{
-    findUnique:jest.fn().mockResolvedValue(order),
+    findUnique:jest.fn().mockResolvedValueOnce(order).mockResolvedValueOnce(updatedOrder),
+    updateMany:jest.fn().mockResolvedValue({count:1}),
     update:jest.fn().mockResolvedValue(updatedOrder)
    },
    pharmacySettlementRecord:{create:jest.fn().mockResolvedValue({id:'settlement-1',reference:'UTR-123'})},
@@ -636,8 +637,13 @@ describe('pharmacy settlement notifications',()=>{
    id:'order-1',publicId:'MG-001',status:'DELIVERED',assignedPharmacyId:'pharmacy-1',
    pharmacySettlementAmount:450,partnerPrice:450,paymentStatus:'PAID',pharmacySettlementStatus:'PENDING',pharmacyAssignments:[]
   };
+  const settledCashOrder={...order,pharmacySettlementStatus:'SETTLED'};
   const tx:any={
-   order:{findUnique:jest.fn().mockResolvedValue(order),update:jest.fn().mockResolvedValue({...order,pharmacySettlementStatus:'SETTLED'})},
+   order:{
+    findUnique:jest.fn().mockResolvedValueOnce(order).mockResolvedValueOnce(settledCashOrder),
+    updateMany:jest.fn().mockResolvedValue({count:1}),
+    update:jest.fn().mockResolvedValue(settledCashOrder)
+   },
    pharmacySettlementRecord:{create:jest.fn().mockResolvedValue({id:'settlement-cash'})},
    auditLog:{create:jest.fn().mockResolvedValue({})},
    pharmacyNotification:{create:jest.fn().mockResolvedValue({})}
@@ -799,7 +805,7 @@ describe('delivery partner profile and availability',()=>{
    } as any,{user:{sub:'user-1'}})).rejects.toThrow('A driving licence is required');
   });
   it('requires all three document uploads before delivery application submission',async()=>{
-   const application={id:'application-1',userId:'user-1',role:'DELIVERY',status:'PENDING',identityDocumentFileKey:null,panDocumentFileKey:null,drivingLicenseFileKey:null};
+   const application={id:'application-1',userId:'user-1',role:'DELIVERY',status:'PENDING',phone:'+919876543210',identityDocumentFileKey:null,panDocumentFileKey:null,drivingLicenseFileKey:null};
    const db:any={registrationApplication:{findFirst:jest.fn().mockResolvedValue(application)}};
    const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
    await expect(controller.completeDeliveryRegistration({
@@ -927,24 +933,28 @@ describe('delivery partner profile and availability',()=>{
    expect(tx.user.create.mock.calls[0][0].data).toMatchObject({email:'driver@example.test',role:'DELIVERY',active:false});
   });
   it('completes the signed-in applicant details and encrypts identity data',async()=>{
-   const application={id:'application-1',userId:'user-1',role:'DELIVERY',status:'PENDING',addressLine1:null,area:null,city:null,state:null,postalCode:null,identityDocumentType:null,identityDocumentRefEncrypted:null,panNumberEncrypted:null,drivingLicenseRefEncrypted:null,identityDocumentFileKey:'identity-file-key',panDocumentFileKey:'pan-file-key',drivingLicenseFileKey:'license-file-key',ageConfirmed:false,vehicleType:null};
+   const application={id:'application-1',userId:'user-1',role:'DELIVERY',status:'PENDING',phone:null,addressLine1:null,area:null,city:null,state:null,postalCode:null,identityDocumentType:null,identityDocumentRefEncrypted:null,panNumberEncrypted:null,drivingLicenseRefEncrypted:null,identityDocumentFileKey:'identity-file-key',panDocumentFileKey:'pan-file-key',drivingLicenseFileKey:'license-file-key',ageConfirmed:false,vehicleType:null};
    const tx:any={
     registrationApplication:{updateMany:jest.fn().mockResolvedValue({count:1})},
     auditLog:{create:jest.fn().mockResolvedValue({})},
     user:{findMany:jest.fn().mockResolvedValue([{id:'admin-1'}])},
     adminNotification:{createMany:jest.fn().mockResolvedValue({count:1})}
    };
-   const db:any={registrationApplication:{findFirst:jest.fn().mockResolvedValue(application)},$transaction:jest.fn((callback:any)=>callback(tx))};
+   const db:any={
+    registrationApplication:{findFirst:jest.fn().mockResolvedValueOnce(application).mockResolvedValueOnce(null)},
+    deliveryPartner:{findUnique:jest.fn().mockResolvedValue(null)},
+    $transaction:jest.fn((callback:any)=>callback(tx))
+   };
    const messaging:any={};
    const onboarding:any={encrypt:jest.fn((value:string)=>`encrypted:${value}`)};
    const controller=new AppController(db,{} as any,{} as any,{} as any,onboarding,messaging);
    await expect(controller.completeDeliveryRegistration({
     addressLine1:'1 Main Road',area:'Adyar',city:'Chennai',state:'Tamil Nadu',postalCode:'600001',
-    vehicleType:'TWO_WHEELER',panNumber:'abcde1234f',identityDocumentType:'AADHAAR',
+     phone:'9876543210',vehicleType:'TWO_WHEELER',panNumber:'abcde1234f',identityDocumentType:'AADHAAR',
     identityDocumentRef:'123456789012',drivingLicenseRef:'DL-12345678',ageConfirmed:true
    } as any,{user:{sub:'user-1'}})).resolves.toMatchObject({pendingApproval:true});
    expect(tx.registrationApplication.updateMany).toHaveBeenCalledWith({where:{id:'application-1',userId:'user-1',status:'PENDING'},data:expect.objectContaining({
-    addressLine1:'1 Main Road',postalCode:'600001',vehicleType:'TWO_WHEELER',
+    phone:'+919876543210',addressLine1:'1 Main Road',postalCode:'600001',vehicleType:'TWO_WHEELER',
     identityDocumentRefEncrypted:'encrypted:123456789012',panNumberEncrypted:'encrypted:ABCDE1234F',
     drivingLicenseRefEncrypted:'encrypted:DL-12345678',ageConfirmed:true
    })});
@@ -1155,7 +1165,7 @@ describe('delivery partner profile and availability',()=>{
   await expect(controller.deliveryProfile({user:{}})).rejects.toThrow('Delivery partner profile not found');
  });
  it('updates availability only for the signed-in active partner and records an audit event',async()=>{
-  const tx:any={$queryRaw:jest.fn().mockResolvedValue([{id:'partner-1'}]),deliveryPartner:{updateMany:jest.fn().mockResolvedValue({count:1})},auditLog:{create:jest.fn().mockResolvedValue({})}};
+  const tx:any={$queryRaw:jest.fn().mockResolvedValue([{id:'partner-1'}]),deliveryPartner:{findUnique:jest.fn().mockResolvedValue({available:true}),updateMany:jest.fn().mockResolvedValue({count:1})},deliveryAssignment:{findFirst:jest.fn().mockResolvedValue(null)},auditLog:{create:jest.fn().mockResolvedValue({})}};
   const db:any={$transaction:jest.fn((callback:any)=>callback(tx))};
   const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
   await expect(controller.updateDeliveryAvailability({available:false},{user:{sub:'user-1',deliveryPartnerId:'partner-1'}})).resolves.toEqual({available:false});
@@ -1998,6 +2008,7 @@ describe('prescription upload and validation workflow', () => {
       customerNotification: { create: jest.fn().mockResolvedValue({}) },
       user: { findMany: jest.fn().mockResolvedValue([]) },
       serviceArea: { findMany: jest.fn().mockResolvedValue([{ id: 'area-1', pharmacies: [{ pharmacyId: 'pharm-1' }], deliveryPartners: [] }]) },
+      pharmacyNotification: { createMany: jest.fn() },
       adminNotification: { createMany: jest.fn().mockResolvedValue({}) }
     };
     const db: any = {
@@ -2120,8 +2131,8 @@ describe('prescription upload and validation workflow', () => {
     ).rejects.toThrow('This prescription requires verification and cannot proceed to payment');
   });
 
-  describe('Enforced Medicine Delivery Workflow: Customer -> Admin -> Pharmacy -> Admin -> Customer', () => {
-    it('initializes prescription request with assignedPharmacyId=null, status=PRESCRIPTION_SUBMITTED, and notifies only admins', async () => {
+  describe('Direct pharmacy routing and legacy admin assignments', () => {
+    it('initializes prescription request with assignedPharmacyId=null, status=PRESCRIPTION_SUBMITTED, and broadcasts to eligible pharmacies', async () => {
       let createdOrderPayload: any;
       const notificationsCreated: any[] = [];
       const tx: any = {
@@ -2160,7 +2171,7 @@ describe('prescription upload and validation workflow', () => {
             return { count: args.data.length };
           }),
         },
-        pharmacyNotification: { create: jest.fn() },
+        pharmacyNotification: { createMany: jest.fn() },
       };
       const db: any = {
         $transaction: jest.fn((cb: any) => cb(tx)),
@@ -2200,9 +2211,35 @@ describe('prescription upload and validation workflow', () => {
       expect(createdOrderPayload.preferredPharmacy).toBe('Apollo Care');
       expect(res.status).toBe('PRESCRIPTION_SUBMITTED');
 
-      // Verify only admin was notified
-      expect(tx.adminNotification.createMany).toHaveBeenCalled();
-      expect(tx.pharmacyNotification.create).not.toHaveBeenCalled();
+      expect(createdOrderPayload.pharmacyRouting).toBe('ANY');
+      expect(tx.adminNotification.createMany).not.toHaveBeenCalled();
+      expect(tx.pharmacyNotification.createMany).toHaveBeenCalledWith({
+        data: [expect.objectContaining({ pharmacyId: 'pharm-1', type: 'PRESCRIPTION_OFFER' })]
+      });
+    });
+
+    it('returns a conflict without assigning or notifying when another pharmacy wins', async () => {
+      const tx = {
+        serviceArea: { findMany: jest.fn().mockResolvedValue([{ postalCode: '600020' }]) },
+        order: {
+          findUnique: jest.fn().mockResolvedValue({ status: 'PRESCRIPTION_SUBMITTED', assignedPharmacyId: null }),
+          updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+        },
+        pharmacyAssignment: { create: jest.fn() },
+        customerNotification: { create: jest.fn() },
+      };
+      const db: any = { $transaction: (callback: any) => callback(tx) };
+      const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
+      await expect(controller.claimPrescription('rx', {
+        user: { role: 'PHARMACY', sub: 'staff', pharmacyId: 'shop' }
+      })).rejects.toMatchObject({ status: 409 });
+      expect(tx.order.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({ id: 'rx', AND: expect.arrayContaining([
+          expect.objectContaining({ assignedPharmacyId: null, pharmacyAssignments: { none: { pharmacyId: 'shop' } } })
+        ]) })
+      }));
+      expect(tx.pharmacyAssignment.create).not.toHaveBeenCalled();
+      expect(tx.customerNotification.create).not.toHaveBeenCalled();
     });
 
     it('requires admin role to assign pharmacy partner and notifies selected pharmacy', async () => {
@@ -2268,11 +2305,12 @@ describe('prescription upload and validation workflow', () => {
       expect(result.assignedPharmacyId).toBe('pharm-1');
     });
 
-    it.each(['PHARMACY_ASSIGNED', 'NEW'])('calculates pharmacy quotation subtotal directly from %s and notifies admin without sending to customer', async (initialStatus) => {
+    it.each(['PHARMACY_ASSIGNED', 'NEW'])('prices a quotation from %s with fixed fees and ignores the client discount', async (initialStatus) => {
       const order = {
         id: 'order-rx-1',
         publicId: 'REQ-2026-001',
         status: initialStatus,
+        customerId: 'cust-1',
         assignedPharmacyId: 'pharm-1',
         pharmacyAssignments: [{ pharmacyId: 'pharm-1', active: true }],
       };
@@ -2335,19 +2373,21 @@ describe('prescription upload and validation workflow', () => {
         { user: { role: 'PHARMACY', sub: 'u-pharm', pharmacyId: 'pharm-1' } }
       );
 
-      // Retail subtotal is ₹350; the 20% MediGo discount makes settlement ₹280.
       expect(Number(res.order.retailPrice)).toBe(350);
-      expect(Number(res.order.partnerDiscountPercent)).toBe(20);
-      expect(Number(res.order.partnerPrice)).toBe(280);
-      expect(Number(res.order.pharmacySettlementAmount)).toBe(280);
+      expect(Number(res.order.partnerDiscountPercent)).toBe(10);
+      expect(Number(res.order.partnerPrice)).toBe(315);
+      expect(Number(res.order.pharmacySettlementAmount)).toBe(315);
+      expect(res.order.pharmacySettlementStatus).toBe('PENDING');
       expect(Number(res.estimate.total)).toBe(350);
-      expect(Number(res.estimate.partnerTotal)).toBe(280);
-      expect(res.order.status).toBe('QUOTATION_RECEIVED');
-      expect(updatedStatus).toBe('QUOTATION_RECEIVED');
-
-      // Admin is notified, customer is NOT notified directly
-      expect(tx.adminNotification.createMany).toHaveBeenCalled();
-      expect(tx.customerNotification.create).not.toHaveBeenCalled();
+      expect(Number(res.estimate.partnerTotal)).toBe(315);
+      expect(Number(res.estimate.customerTotal)).toBe(420);
+      expect(Number(res.order.finalTotal)).toBe(420);
+      expect(Number(res.order.platformMargin)).toBe(30);
+      expect(Number(res.order.deliveryCharge)).toBe(40);
+      expect(Number(res.order.platformRevenue)).toBe(65);
+      expect(updatedStatus).toBe('AWAITING_CUSTOMER_APPROVAL');
+      expect(tx.adminNotification.createMany).not.toHaveBeenCalled();
+      expect(tx.customerNotification.create).toHaveBeenCalledTimes(1);
     });
 
     it('enforces admin final pricing configuration and dispatches final quotation to customer', async () => {
@@ -2586,6 +2626,94 @@ describe('pharmacy 10-status workflow, counts, isolation, and dashboard', () => 
     }));
   });
 
+  it('returns prescription metadata without customer details to the assigned pharmacy', async () => {
+    const order = {
+      id: 'order-pharmacy-rx',
+      publicId: 'MG-PHARM-RX',
+      status: 'PHARMACY_ASSIGNED',
+      customerId: 'customer-private-id',
+      customer: { name: 'Private Customer', phone: '+910000000000' },
+      address: { line1: 'Private Address', area: 'Private Area' },
+      customerNotes: 'Private note',
+      specialInstructions: 'Private instruction',
+      preferredPharmacy: 'Private preference',
+      rejectionReason: 'Private reason',
+      files: [{
+        id: 'prescription-file-1',
+        originalName: 'private-customer-prescription.pdf',
+        mimeType: 'application/pdf',
+        size: 128,
+        createdAt: new Date('2026-12-12T00:00:00.000Z'),
+        storageKey: 'private-storage-key',
+      }],
+      statusHistory: [{ toStatus: 'PHARMACY_ASSIGNED', note: 'Private status note' }],
+      pharmacyAssignments: [{ pharmacyId: 'pharmacy-1', active: true }],
+      deliveryAssignments: [],
+    };
+    const db: any = { order: { findUnique: jest.fn().mockResolvedValue(order) } };
+    const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
+
+    const result: any = await controller.getOrder('order-pharmacy-rx', {
+      user: { role: 'PHARMACY', pharmacyId: 'pharmacy-1' },
+    });
+
+    expect(result.files).toEqual([{
+      id: 'prescription-file-1',
+      originalName: 'Prescription',
+      mimeType: 'application/pdf',
+      size: 128,
+      createdAt: new Date('2026-12-12T00:00:00.000Z'),
+    }]);
+    expect(result).not.toHaveProperty('customerId');
+    expect(result).not.toHaveProperty('customer');
+    expect(result).not.toHaveProperty('address');
+    expect(result).not.toHaveProperty('customerNotes');
+    expect(result).not.toHaveProperty('specialInstructions');
+    expect(result).not.toHaveProperty('preferredPharmacy');
+    expect(result).not.toHaveProperty('rejectionReason');
+    expect(result.statusHistory[0]).not.toHaveProperty('note');
+    expect(db.order.findUnique).toHaveBeenCalledWith(expect.objectContaining({
+      include: expect.objectContaining({
+        customer: false,
+        address: false,
+        files: { select: { id: true, originalName: true, mimeType: true, size: true, createdAt: true } },
+      }),
+    }));
+  });
+
+  it('allows only the assigned pharmacy to download an order prescription', async () => {
+    const assignedOrder = {
+      id: 'order-pharmacy-rx',
+      assignedPharmacyId: 'pharmacy-1',
+      pharmacyAssignments: [{ pharmacyId: 'pharmacy-1', active: true }],
+    };
+    const file = {
+      storageKey: 'private-storage-key',
+      content: null,
+      mimeType: 'application/pdf',
+      originalName: 'prescription.pdf',
+    };
+    const storage = { read: jest.fn().mockResolvedValue(Buffer.from('prescription')) };
+    const db: any = {
+      order: { findUnique: jest.fn().mockResolvedValue(assignedOrder) },
+      prescriptionFile: { findFirst: jest.fn().mockResolvedValue(file) },
+    };
+    const controller = new AppController(db, {} as any, {} as any, storage as any, {} as any, {} as any);
+
+    await controller.downloadPrescription('order-pharmacy-rx', 'prescription-file-1', {
+      user: { role: 'PHARMACY', pharmacyId: 'pharmacy-1' },
+      query: { inline: 'true' },
+    });
+    expect(storage.read).toHaveBeenCalledWith('private-storage-key');
+
+    await expect(controller.downloadPrescription('order-pharmacy-rx', 'prescription-file-1', {
+      user: { role: 'PHARMACY', pharmacyId: 'pharmacy-2' },
+      query: { inline: 'true' },
+    })).rejects.toThrow();
+    expect(db.prescriptionFile.findFirst).toHaveBeenCalledTimes(1);
+    expect(storage.read).toHaveBeenCalledTimes(1);
+  });
+
   it('prevents pharmacy preparation when customer approved estimate but payment is still unpaid', async () => {
     const unpaidApprovedOrder = {
       id: 'order-unpaid-1',
@@ -2732,7 +2860,7 @@ describe('pharmacy 10-status workflow, counts, isolation, and dashboard', () => 
 });
 
 describe('Quotation, notification gating, payment, and tracking workflow', () => {
-  it('notifies admin only and emits zero customer notifications when pharmacy submits quotation', async () => {
+  it('sends a pharmacy quotation directly to the customer and rounds the discount once', async () => {
     const order = {
       id: 'ord-q-1',
       publicId: 'MG-Q001',
@@ -2747,11 +2875,11 @@ describe('Quotation, notification gating, payment, and tracking workflow', () =>
         findUnique: jest.fn().mockResolvedValue(order),
         update: jest.fn().mockResolvedValue({}),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
-        findUniqueOrThrow: jest.fn().mockResolvedValue({ ...order, status: 'QUOTATION_RECEIVED' }),
+        findUniqueOrThrow: jest.fn().mockResolvedValue({ ...order, status: 'AWAITING_CUSTOMER_APPROVAL' }),
       },
       estimate: {
         count: jest.fn().mockResolvedValue(0),
-        create: jest.fn().mockResolvedValue({ id: 'est-1', status: 'QUOTATION_SUBMITTED', retailTotal: 250, partnerTotal: 225 }),
+        create: jest.fn().mockImplementation(({data}) => ({id:'est-1', ...data})),
       },
       orderItem: { deleteMany: jest.fn().mockResolvedValue({}), createMany: jest.fn().mockResolvedValue({}) },
       orderStatusHistory: { create: jest.fn().mockResolvedValue({}) },
@@ -2765,23 +2893,38 @@ describe('Quotation, notification gating, payment, and tracking workflow', () =>
 
     const res: any = await controller.pharmacyQuotation(
       'ord-q-1',
-      { items: [{ description: 'Paracetamol 500mg', quantity: 2, unitPrice: 125 }], partnerDiscountPercent: 10 },
+      { items: [{ description: 'Paracetamol 500mg', quantity: 3, unitPrice: 10.05, discountPercent: 0 }], partnerDiscountPercent: 0, partnerTotal: 30.15 },
       { user: { role: 'PHARMACY', sub: 'u-pharm-1', pharmacyId: 'pharm-1' } }
     );
 
-    expect(res.estimate.status).toBe('QUOTATION_SUBMITTED');
-    expect(res.order.status).toBe('QUOTATION_RECEIVED');
-    expect(tx.customerNotification.create).not.toHaveBeenCalled();
-    expect(tx.adminNotification.createMany).toHaveBeenCalledWith({
-      data: [expect.objectContaining({
-        recipientId: 'admin-1',
-        type: 'PHARMACY_QUOTATION_RECEIVED',
-        resourceId: 'ord-q-1',
-      })],
+    const pricing = tx.order.update.mock.calls[0][0].data;
+    expect(Number(pricing.platformMargin)).toBe(30);
+    expect(Number(pricing.deliveryCharge)).toBe(40);
+    expect(Number(pricing.partnerDiscountPercent)).toBe(10);
+    expect(Number(pricing.platformRevenue)).toBe(33.02);
+    expect(Number(pricing.pharmacySettlementAmount)).toBe(27.13);
+    expect(pricing.pharmacySettlementStatus).toBe('PENDING');
+    expect(res.estimate.status).toBe('SENT_TO_CUSTOMER');
+    expect(Number(res.estimate.partnerTotal)).toBe(27.13);
+    expect(Number(res.estimate.customerTotal)).toBe(100.15);
+    expect(res.order.status).toBe('AWAITING_CUSTOMER_APPROVAL');
+    expect(tx.customerNotification.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({customerId:'cust-1', orderId:'ord-q-1', type:'QUOTATION_RECEIVED'})
     });
+    expect(tx.adminNotification.createMany).not.toHaveBeenCalled();
   });
 
-  it('notifies customer with a single deduped notification only when admin approves final quotation', async () => {
+  it('prevents admin repricing after a pharmacy has sent the quote directly', async () => {
+    const order = { status: 'AWAITING_CUSTOMER_APPROVAL', estimates: [{ status: 'SENT_TO_CUSTOMER' }] };
+    const tx = { order: { findUnique: jest.fn().mockResolvedValue(order), update: jest.fn() } };
+    const db: any = { $transaction: (cb: any) => cb(tx) };
+    const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
+    await expect(controller.adminPricing('ord-q-1', { platformMargin: 0, deliveryCharge: 0 },
+      { user: { role: 'ADMIN', sub: 'admin-1' } })).rejects.toThrow('already sent directly');
+    expect(tx.order.update).not.toHaveBeenCalled();
+  });
+
+  it('deduplicates notifications when admin approves a legacy quotation', async () => {
     const order = {
       id: 'ord-a-1',
       publicId: 'MG-A001',
@@ -3045,5 +3188,96 @@ describe('Quotation, notification gating, payment, and tracking workflow', () =>
       { user: { role: 'CUSTOMER', sub: 'u-1', customerId: 'cust-1' } }
     );
     expect(dupOrder).toEqual({ id: 'ord-existing', publicId: 'MG-EX1', customerId: 'cust-1' });
+  });
+
+  it('lists verified partner pharmacies with hours and PIN availability and rejects ineligible pharmacy selection', async () => {
+    const db: any = {
+      pharmacy: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 'pharm-1',
+            name: 'Apollo Pharmacy',
+            area: 'Adyar',
+            addressLine1: '12 LB Road',
+            city: 'Chennai',
+            state: 'TN',
+            postalCode: '600020',
+            openingTime: '08:00 AM',
+            closingTime: '10:00 PM',
+            licenseRef: 'DL-TN/2024',
+            phone: '04424410022',
+            logoUrl: null,
+          },
+        ]),
+      },
+      medicine: {
+        findMany: jest.fn().mockResolvedValue([
+          { id: 'med-1', name: 'Dolo', strength: '650mg', dosageForm: 'Tablet', active: true },
+        ]),
+      },
+      $transaction: jest.fn(async (cb: any) =>
+        cb({
+          customer: {
+            findUnique: jest.fn().mockResolvedValue({ id: 'cust-1' }),
+            update: jest.fn().mockResolvedValue({ id: 'cust-1' }),
+          },
+          address: { findFirst: jest.fn().mockResolvedValue({ id: 'addr-1', postalCode: '600020' }) },
+          serviceArea: {
+            findMany: jest.fn().mockResolvedValue([{ id: 'sa-1', pharmacies: [{ pharmacyId: 'pharm-1' }] }]),
+          },
+          pharmacy: { findFirst: jest.fn().mockResolvedValue(null) },
+        })
+      ),
+    };
+    const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
+
+    const listed = await controller.availablePharmacies('600020');
+    expect(listed).toEqual([
+      expect.objectContaining({
+        id: 'pharm-1',
+        name: 'Apollo Pharmacy',
+        operatingHours: '08:00 AM – 10:00 PM',
+        isOpen: true,
+        coverage: 'Serves PIN 600020',
+      }),
+    ]);
+
+    await expect(
+      controller.createCustomerOrder(
+        {
+          phone: '9876543210',
+          addressId: 'addr-1',
+          pharmacyId: 'pharm-other',
+          pharmacyRouting: 'ONLY',
+          items: JSON.stringify([{ medicineId: 'med-1', quantity: 1 }]),
+        } as any,
+        undefined,
+        { user: { role: 'CUSTOMER', sub: 'u-1', customerId: 'cust-1' } }
+      )
+    ).rejects.toThrow('Choose a pharmacy serving your delivery PIN code.');
+
+    const noPhoneTx: any = {
+      customer: { findUniqueOrThrow: jest.fn().mockResolvedValue({ id: 'cust-google', phone: null }) },
+      address: { findFirst: jest.fn().mockResolvedValue({ id: 'addr-1', postalCode: '600020' }) },
+      serviceArea: { findMany: jest.fn().mockResolvedValue([{ id: 'sa-1', pharmacies: [{ pharmacyId: 'pharm-1' }] }]) },
+      order: {
+        create: jest.fn().mockResolvedValue({ id: 'ord-google', publicId: 'MG-G1', status: 'PRESCRIPTION_SUBMITTED', customerId: 'cust-google' }),
+      },
+      auditLog: { create: jest.fn().mockResolvedValue({}) },
+      customerNotification: { create: jest.fn().mockResolvedValue({}) },
+      pharmacyNotification: { createMany: jest.fn().mockResolvedValue({}) },
+    };
+    db.$transaction = jest.fn((cb: any) => cb(noPhoneTx));
+
+    const googleOrder = await controller.createCustomerOrder(
+      {
+        phone: '',
+        addressId: 'addr-1',
+        items: JSON.stringify([{ medicineId: 'med-1', quantity: 1 }]),
+      } as any,
+      undefined,
+      { user: { role: 'CUSTOMER', sub: 'u-google', customerId: 'cust-google' } }
+    );
+    expect(googleOrder).toMatchObject({ id: 'ord-google', publicId: 'MG-G1' });
   });
 });

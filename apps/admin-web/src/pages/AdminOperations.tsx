@@ -1,3 +1,4 @@
+import { PrescriptionRoute, isSearching, routeStatus } from '../../../shared-assets/PrescriptionRoute';
 import { confirmAction } from "../../../shared-assets/confirm-action";
 import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react';
 import { formatOrderStatus, orderStatuses } from '../services/order-statuses';
@@ -179,8 +180,8 @@ export default function AdminOperations({
         onWorkflowCountsChange={onWorkflowCountsChange}
         view={page === 'Pharmacy Quotations' ? 'quotations' : 'requests'}
         initialTab={page === 'Pharmacy Quotations'
-          ? activeTab === 'DELIVERY' ? 'DELIVERY' : 'QUOTATION'
-          : 'UNASSIGNED'}
+          ? activeTab === 'DELIVERY' || activeTab === 'QUOTATION' ? activeTab : 'SENT'
+          : 'ALL'}
       />
     );
   }
@@ -1981,19 +1982,19 @@ function PrescriptionManagement({
   navigate,
   onWorkflowCountsChange,
   view,
-  initialTab = 'UNASSIGNED',
+  initialTab = 'ALL',
 }: {
   request: Request;
   openOrder: (id: string) => void;
   navigate: (page: string) => void;
   onWorkflowCountsChange: () => Promise<void>;
   view: 'requests' | 'quotations';
-  initialTab?: 'ALL' | 'UNASSIGNED' | 'ASSIGNED' | 'QUOTATION' | 'DELIVERY';
+  initialTab?: 'ALL' | 'SEARCHING' | 'UNASSIGNED' | 'ASSIGNED' | 'SENT' | 'QUOTATION' | 'DELIVERY';
 }) {
   const [requests, setRequests] = useState<any[]>([]);
   const [pharmacies, setPharmacies] = useState<any[]>([]);
   const [serviceAreas, setServiceAreas] = useState<ServiceAreaRecord[]>([]);
-  const [tab, setTab] = useState<'ALL' | 'UNASSIGNED' | 'ASSIGNED' | 'QUOTATION' | 'DELIVERY'>(initialTab);
+  const [tab, setTab] = useState<'ALL' | 'SEARCHING' | 'UNASSIGNED' | 'ASSIGNED' | 'SENT' | 'QUOTATION' | 'DELIVERY'>(initialTab);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -2047,34 +2048,41 @@ function PrescriptionManagement({
   }
 
   const isReqUnassigned = (r: any) => {
+    if (r.pharmacyRouting) return false;
     if (['PRESCRIPTION_SUBMITTED', 'ADMIN_REVIEW', 'NEW'].includes(r.status)) return true;
     if (r.status === 'NEEDS_DETAILS' && !r.assignedPharmacyId && (!r.pharmacyAssignments || r.pharmacyAssignments.length === 0)) return true;
     return false;
   };
 
   const isReqAssigned = (r: any) => {
+    if (isSearching(r)) return false;
     if (['PHARMACY_ASSIGNED', 'AWAITING_PHARMACY_QUOTATION', 'ASSIGNED', 'REVIEWING'].includes(r.status)) return true;
     if (r.status === 'NEEDS_DETAILS' && (r.assignedPharmacyId || (r.pharmacyAssignments && r.pharmacyAssignments.length > 0))) return true;
     return false;
   };
 
   const quotationStatuses = ['QUOTATION_RECEIVED', 'ESTIMATED'];
-  const deliveryStatuses = ['ADMIN_APPROVED_QUOTATION', 'AWAITING_CUSTOMER_APPROVAL', 'CUSTOMER_APPROVED', 'APPROVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED', 'PAYMENT_SUCCESSFUL', 'PREPARING', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY', 'DELIVERED', 'FAILED_DELIVERY'];
+  const sentStatuses = ['ADMIN_APPROVED_QUOTATION', 'AWAITING_CUSTOMER_APPROVAL'];
+  const deliveryStatuses = ['CUSTOMER_APPROVED', 'APPROVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED', 'PAYMENT_SUCCESSFUL', 'PREPARING', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY', 'DELIVERED', 'FAILED_DELIVERY'];
 
   const requestList = Array.isArray(requests) ? requests : [];
   const tabs = view === 'requests'
     ? [
-      { id: 'UNASSIGNED' as const, label: 'New / Under Review', count: requestList.filter(r => isReqUnassigned(r)).length },
-      { id: 'ASSIGNED' as const, label: 'Assigned to Pharmacy', count: requestList.filter(r => isReqAssigned(r)).length },
-      { id: 'ALL' as const, label: 'All Requests', count: requestList.length },
+      { id: 'ALL' as const, label: 'All requests', count: requestList.length },
+      { id: 'SEARCHING' as const, label: 'Finding a pharmacy', count: requestList.filter(isSearching).length },
+      { id: 'ASSIGNED' as const, label: 'Pharmacy review', count: requestList.filter(isReqAssigned).length },
+      { id: 'UNASSIGNED' as const, label: 'Manual assignment', count: requestList.filter(isReqUnassigned).length },
     ]
     : [
-      { id: 'QUOTATION' as const, label: 'Pharmacy Quotations', count: requestList.filter(r => quotationStatuses.includes(r.status)).length },
+      { id: 'SENT' as const, label: 'Awaiting customer', count: requestList.filter(r => sentStatuses.includes(r.status)).length },
+      { id: 'QUOTATION' as const, label: 'Legacy pricing', count: requestList.filter(r => quotationStatuses.includes(r.status)).length },
       { id: 'DELIVERY' as const, label: 'Approved & In Fulfillment', count: requestList.filter(r => deliveryStatuses.includes(r.status)).length },
     ];
   const filtered = requestList.filter((r) => {
+    if (tab === 'SEARCHING') return isSearching(r);
     if (tab === 'UNASSIGNED') return isReqUnassigned(r);
     if (tab === 'ASSIGNED') return isReqAssigned(r);
+    if (tab === 'SENT') return sentStatuses.includes(r.status);
     if (tab === 'QUOTATION') return quotationStatuses.includes(r.status);
     if (tab === 'DELIVERY') return deliveryStatuses.includes(r.status);
     return true;
@@ -2158,7 +2166,7 @@ function PrescriptionManagement({
           setTab(t.id);
           if (view === 'quotations') {
             const params = new URLSearchParams(window.location.search);
-            if (t.id === 'DELIVERY') params.set('tab', 'DELIVERY');
+            if (t.id === 'DELIVERY' || t.id === 'QUOTATION') params.set('tab', t.id);
             else params.delete('tab');
             const query = params.toString();
             window.history.replaceState(window.history.state, '', `${window.location.pathname}${query ? `?${query}` : ''}`);
@@ -2171,7 +2179,7 @@ function PrescriptionManagement({
 
     {loading && <p className="muted">Loading requests…</p>}
     {!loading && !filtered.length && <p className="muted empty admin-prescription-empty">
-      {tab === 'UNASSIGNED' ? 'No new prescription requests need review.' : tab === 'ASSIGNED' ? 'No requests are currently assigned to a pharmacy.' : tab === 'QUOTATION' ? 'No pharmacy quotations are waiting for review.' : tab === 'DELIVERY' ? 'No approved orders are in fulfillment.' : 'No prescription requests found.'}
+      {tab === 'SEARCHING' ? 'No requests are waiting for a pharmacy.' : tab === 'UNASSIGNED' ? 'No requests need manual assignment.' : tab === 'ASSIGNED' ? 'No requests are currently assigned to a pharmacy.' : tab === 'SENT' ? 'No quotes are waiting for a customer decision.' : tab === 'QUOTATION' ? 'No pharmacy quotations are waiting for review.' : tab === 'DELIVERY' ? 'No approved orders are in fulfillment.' : 'No prescription requests found.'}
     </p>}
 
     <div className="admin-prescription-list">
@@ -2201,7 +2209,7 @@ function PrescriptionManagement({
             <div className="admin-prescription-request-identity">
               <div className="admin-prescription-request-title">
                 <strong>{req.publicId || req.id}</strong>
-                <span className={`status-badge status-${req.status}`}>{formatOrderStatus(req.status)}</span>
+                <span className={`status-badge status-${req.status}`}>{routeStatus(req) || formatOrderStatus(req.status)}</span>
               </div>
               <div className="admin-prescription-request-meta">
                 <span><small>Customer</small><strong>{req.customer?.name || req.customer?.phone || 'Customer'}</strong></span>
@@ -2215,6 +2223,15 @@ function PrescriptionManagement({
             </button>
           </div>
 
+          {tab === 'SENT' && <div className="admin-fulfillment-summary">
+            <div><span>Pharmacy</span><strong>{assignedPharmacyName}</strong></div>
+            <div><span>Medicines</span><strong>{formatINR(req.customerMedicinePrice ?? pharmacySubtotal)}</strong></div>
+            {estimate?.status === 'SENT_TO_CUSTOMER' && <div><span>Platform fee</span><strong>{formatINR(req.platformMargin)}</strong></div>}
+            <div><span>Delivery fee</span><strong>{formatINR(req.deliveryCharge)}</strong></div>
+            <div className="admin-fulfillment-total"><span>Customer total</span><strong>{formatINR(customerTotal)}</strong></div>
+            <div><span>Pharmacy share after delivery</span><strong>{formatINR(partnerSettlement)}</strong></div>
+          </div>}
+
           {tab === 'DELIVERY' && <div className="admin-fulfillment-summary">
             <div className="admin-fulfillment-total">
               <span>Customer total</span>
@@ -2223,7 +2240,9 @@ function PrescriptionManagement({
             <div><span>Delivery partner</span><strong>{deliveryPartnerName || (['AWAITING_CUSTOMER_APPROVAL', 'ADMIN_APPROVED_QUOTATION', 'CUSTOMER_APPROVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(req.status) ? 'Pending customer payment' : 'Not assigned')}</strong></div>
           </div>}
 
-          {!isQuotation && req.preferredPharmacy && <div className="admin-prescription-preference">
+          <PrescriptionRoute order={req} />
+          {req.pharmacyRouting && req.specialInstructions && <p>{req.specialInstructions}</p>}
+          {!req.pharmacyRouting && !isQuotation && req.preferredPharmacy && <div className="admin-prescription-preference">
             <InlineIcon name="star" size={15} /> <strong>Preferred Medical Shop:</strong> {req.preferredPharmacy}
             {req.specialInstructions && <span>· <em>{req.specialInstructions}</em></span>}
           </div>}
@@ -2865,7 +2884,7 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
           </article>
         </div>
         <p className="financial-pharmacy-summary-note">
-          Total pharmacy share includes paid and unpaid orders. Ready to pay is included in the unpaid total. Platform margin ({formatINR(summary.platformMargin)}) is separate and is not owed to the pharmacy.
+          Total pharmacy share includes paid and unpaid orders. Ready to pay is included in the unpaid total. Ziviplus revenue ({formatINR(summary.platformMargin)}) is separate and is not owed to the pharmacy.
         </p>
 
         <section className="financial-panel financial-pharmacy-filter-panel">
@@ -2983,7 +3002,7 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
                       <th>Customer</th>
                       <th>Order status</th>
                       <th>Pharmacy due</th>
-                      <th>Platform margin</th>
+                      <th>Ziviplus revenue</th>
                       <th>Customer total</th>
                       <th>Settlement</th>
                       <th>Settlement action</th>
@@ -2993,7 +3012,7 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
                     {ordersList.map((ord: any) => {
                       const partnerP = Number(ord.partnerPrice || 0);
                       const pharmacyDue = Number(ord.pharmacySettlementAmount ?? ord.partnerPrice ?? 0);
-                      const marginP = Number(ord.platformMargin || 0);
+                      const marginP = Number(ord.platformRevenue ?? ord.platformMargin ?? 0);
                       const delivP = Number(ord.deliveryCharge || 0);
                       const totalP = Number(ord.finalTotal || (partnerP + marginP + delivP));
                       const isSettled = ord.pharmacySettlementStatus === 'SETTLED';
@@ -3013,7 +3032,7 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
                             <span className="financial-cell-note">{ord.paymentStatus || 'PENDING'}</span>
                           </td>
                           <td data-label="Pharmacy due"><strong>{formatINR(pharmacyDue)}</strong></td>
-                          <td data-label="Platform margin">{formatINR(marginP)}</td>
+                          <td data-label="Ziviplus revenue">{formatINR(marginP)}</td>
                           <td data-label="Customer total"><strong>{formatINR(totalP)}</strong></td>
                           <td data-label="Settlement">
                             <span className={`financial-status ${isSettled ? 'paid' : 'pending'}`}>
@@ -3426,7 +3445,7 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
         </article>
       </div>
       <p className="financial-pharmacy-summary-note">
-        Total pharmacy share includes paid and unpaid orders. Ready to pay is included in the unpaid total. Platform margin ({formatINR(dirSummary.platformMargin)}) is separate and is not owed to pharmacies.
+        Total pharmacy share includes paid and unpaid orders. Ready to pay is included in the unpaid total. Ziviplus revenue ({formatINR(dirSummary.platformMargin)}) is separate and is not owed to pharmacies.
       </p>
 
       <section className="financial-panel financial-pharmacy-directory-panel">

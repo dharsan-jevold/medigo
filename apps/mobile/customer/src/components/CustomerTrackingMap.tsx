@@ -113,10 +113,10 @@ export function CustomerTrackingMap({ order, mapsConfigured, onRequestRoute }: P
       <View style={{ minHeight: 52, paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <Text style={{ flex: 1, fontSize: 12, fontWeight: '700', color: hasRecentLocation ? '#146C43' : '#64748B' }}>
           {!deliveryLocation
-            ? 'Waiting for delivery partner GPS'
+            ? 'Waiting for rider location'
             : hasRecentLocation
-              ? `GPS updated ${Math.max(1, Math.floor((locationAgeMs || 0) / 1000))} sec ago`
-              : `Last GPS update ${recordedAt?.toLocaleTimeString() || ''}`}
+              ? `Updated ${Math.max(1, Math.floor((locationAgeMs || 0) / 1000))}s ago`
+              : `Updated ${recordedAt?.toLocaleTimeString() || ''}`}
         </Text>
         {route ? (
           <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A' }}>
@@ -146,44 +146,36 @@ export function CustomerTrackingMap({ order, mapsConfigured, onRequestRoute }: P
             <Marker coordinate={origin} title="Partner pharmacy" pinColor="#146C43" />
           ) : null}
           {riderCoordinate ? (
-            <Marker coordinate={riderCoordinate} title="Latest delivery partner location" pinColor="#146C43" />
+            <Marker coordinate={riderCoordinate} title="Rider location" pinColor="#146C43" />
           ) : origin && route?.originType === 'DELIVERY_PARTNER' ? (
-            <Marker coordinate={origin} title="Last known delivery partner location" pinColor="#146C43" />
+            <Marker coordinate={origin} title="Last rider location" pinColor="#146C43" />
           ) : null}
           {destination ? <Marker coordinate={destination} title="Delivery address" pinColor="#DC2626" /> : null}
         </MapView>
       ) : (
-        <View style={{ height: 220, padding: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F5F9' }}>
-          <Text style={{ textAlign: 'center', color: '#475569', fontSize: 13, lineHeight: 20 }}>
+        <View style={{ height: 180, padding: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F5F9' }}>
+          <Text style={{ textAlign: 'center', color: '#475569', fontSize: 13, lineHeight: 19 }}>
             {!mapsConfigured
-              ? 'Google Maps is not configured. Add platform-restricted Android and iOS Maps SDK keys to enable the live map.'
+              ? 'Live map is unavailable right now.'
               : order.isSample
-                ? 'Sample orders do not include live courier coordinates.'
-                : 'Waiting for GPS coordinates before loading the map.'}
+                ? 'Sample order preview.'
+                : 'Map opens once rider shares location.'}
           </Text>
         </View>
       )}
 
-      <View style={{ paddingHorizontal: 14, paddingVertical: 12, gap: 4 }}>
-        <Text style={{ color: '#475569', fontSize: 12, lineHeight: 18 }}>
-          {routeLoading
-            ? 'Updating road route…'
-            : routeIsCourierBased
-              ? 'Route and ETA use the latest delivery partner GPS.'
-              : order.status === 'DELIVERED'
-                ? 'Delivery completed; courier live updates have stopped.'
-                : route?.originType === 'PHARMACY' && !deliveryLocation
-                  ? 'Showing the route from the pharmacy; courier GPS has not been shared yet.'
-                  : deliveryLocation && !hasRecentLocation
-                    ? 'Showing the last courier GPS fix; waiting for a recent update.'
-                    : deliveryLocation
-                      ? 'Courier GPS is available. ETA appears once delivery is under way.'
-                      : order.isSample
-                        ? 'Sample order; live courier GPS is not available.'
-                        : route ? 'Courier GPS has not been shared yet.' : 'Road route and ETA are not available yet.'}
-        </Text>
-        {routeError ? <Text accessibilityRole="alert" style={{ color: '#B91C1C', fontSize: 12 }}>{routeError}</Text> : null}
-      </View>
+      {routeLoading || routeIsCourierBased || routeError ? (
+        <View style={{ paddingHorizontal: 14, paddingVertical: 10, gap: 4 }}>
+          {routeLoading ? (
+            <Text style={{ color: '#475569', fontSize: 12 }}>Updating route…</Text>
+          ) : routeIsCourierBased ? (
+            <Text style={{ color: '#475569', fontSize: 12 }}>Live rider route active.</Text>
+          ) : null}
+          {mapsConfigured && routeError ? (
+            <Text accessibilityRole="alert" style={{ color: '#B91C1C', fontSize: 12 }}>{routeError}</Text>
+          ) : null}
+        </View>
+      ) : null}
     </View>
   );
 }

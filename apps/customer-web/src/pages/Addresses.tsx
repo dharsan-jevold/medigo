@@ -28,9 +28,6 @@ export const Addresses: React.FC<AddressesProps> = ({
       <div className="page-header-row">
         <div>
           <h1 className="page-heading">Saved Delivery Addresses</h1>
-          <p className="page-subheading">
-            Manage destination locations for medicine order delivery and express pharmacy zone checking.
-          </p>
         </div>
         <button type="button" className="btn-primary" style={{ width: 'auto' }} onClick={onOpenAddModal}>
           + Add New Address

@@ -1,0 +1,37 @@
+.rx-preferences {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+  color: var(--color-text-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+.rx-preferences select, .rx-choice-pair label {
+  min-height: 46px;
+  padding: 10px 13px;
+  background: var(--color-card);
+  color: inherit;
+  border: 1px solid #DDE7E0;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+.rx-preferences select { display: block; width: 100%; margin-top: 8px; text-overflow: ellipsis; }
+.rx-preferences fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.rx-preferences legend { padding: 0; margin: 0 0 8px; font-weight: 650; color: var(--color-text-primary); }
+.rx-choice-pair { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(142px,100%),1fr)); gap: 10px; }
+.rx-choice-pair label { display: flex; align-items: center; gap: 9px; line-height: 1.35; }
+.rx-choice-pair label:hover { border-color: #8CE27A; background: #F8FEF6; }
+.rx-choice-pair input[type=radio] { flex: none; width: 16px; height: 16px; margin: 0; accent-color: #3FC026; }
+.rx-choice-pair label:has(:checked) { border-color: #3FC026; background: #F1FCEB; font-weight: 600; box-shadow: 0 2px 8px rgba(63, 192, 38, 0.1); }
+.rx-choice-pair label:focus-within { outline: 2px solid #3FC026; outline-offset: 2px; }
+.rx-preferences small { margin-top: -8px; font-size: 12.5px; font-weight: 400; line-height: 1.45; color: var(--color-text-secondary); }
+.rx-summary-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 10px; background: #F2FCEB; border: 1px solid #C4F0B7; }
+.rx-summary-kicker { display: block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: #3FC026; }
+.rx-summary-row strong { display: block; font-size: 13.5px; color: var(--color-text-primary); }
+.rx-change-btn { flex-shrink: 0; padding: 6px 12px; border-radius: 8px; border: 1.5px solid #3FC026; background: var(--color-card); color: #35AD1E; font-size: 12px; font-weight: 700; cursor: pointer; transition: background-color 0.15s ease, color 0.15s ease; }
+.rx-change-btn:hover { background: #3FC026; color: #FFFFFF; }

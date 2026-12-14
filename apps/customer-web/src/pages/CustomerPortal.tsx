@@ -1,3 +1,4 @@
+import { PrescriptionPreferences } from '../components/PrescriptionPreferences';
 import { confirmAction } from "../../../shared-assets/confirm-action";
 import { requestErrorMessage, requestFetch } from "../../../shared-assets/request-state";
 import React, { useEffect, useLayoutEffect, useState, useMemo, useCallback, useRef, type FormEvent } from 'react';
@@ -38,7 +39,6 @@ import {
   House,
   Building2,
   FileUp,
-  ClipboardList,
   Package,
   MapPin,
   Bell,
@@ -57,7 +57,6 @@ import {
   RotateCcw,
   Mail,
   Lock,
-  GoogleIcon,
   Truck,
   Heart,
   ArrowRight,
@@ -67,7 +66,6 @@ import {
   Moon,
   NavHomeIcon,
   NavShopIcon,
-  NavRequestsIcon,
   NavOrdersIcon,
   NavPaymentsIcon,
   NavSupportIcon,
@@ -94,6 +92,7 @@ import { LandingPage, type LandingQuickArea } from '../components/LandingPage';
 import { AboutPage } from '../components/AboutPage';
 import { HowItWorksPage } from '../components/HowItWorksPage';
 import type { PublicPageRoute } from '../components/PublicLayout';
+import { GoogleSignIn } from '../components/GoogleSignIn';
 
 function parsePublicPageRoute(pathname: string): PublicPageRoute {
   let clean = (pathname || '/').replace(/\/$/, '') || '/';
@@ -116,10 +115,13 @@ function getPublicPagePath(page: PublicPageRoute, currentPathname = ''): string 
 
 const apiUrl = import.meta.env.VITE_API_URL || '/api';
 const tokenKey = 'medigo_customer_token';
+const googleRefreshKey = 'medigo_customer_google_refresh';
 let hasPlayedNavbarEntrance = false;
 
 function resolveLocationRoute(pathname: string, hasToken: boolean): RouteInfo {
   const parsed = parseRoute(pathname);
+  if (parsed.invalidPath) return parsed;
+  if (parsed.nav === 'login' && typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('resetToken')) return parsed;
   if (!hasToken) {
     const nav: NavItem = parsed.nav === 'register' ? 'register' : 'login';
     return { nav, path: getPathForNav(nav) };
@@ -128,6 +130,34 @@ function resolveLocationRoute(pathname: string, hasToken: boolean): RouteInfo {
     return { nav: 'dashboard', path: getPathForNav('dashboard') };
   }
   return { nav: parsed.nav, path: getPathForNav(parsed.nav, parsed.param), param: parsed.param };
+}
+
+function getUnauthenticatedDeepLink(pathname: string): {
+  openModal: boolean;
+  mode: 'login' | 'register';
+  target: { nav: NavItem; param?: string } | null;
+  hint: string;
+} {
+  const clean = ((pathname || '/').replace(/\/$/, '') || '/').replace(/^\/customer(?=\/|$)/, '') || '/';
+  if (clean === '/' || clean === '/home' || clean === '/about' || clean === '/how-it-works') {
+    return { openModal: false, mode: 'login', target: null, hint: '' };
+  }
+  const parsed = parseRoute(pathname);
+  if (parsed.invalidPath) {
+    return { openModal: false, mode: 'login', target: null, hint: '' };
+  }
+  if (parsed.nav === 'register') {
+    return { openModal: true, mode: 'register', target: null, hint: '' };
+  }
+  if (parsed.nav === 'login') {
+    return { openModal: true, mode: 'login', target: null, hint: '' };
+  }
+  return {
+    openModal: true,
+    mode: 'login',
+    target: { nav: parsed.nav, param: parsed.param },
+    hint: 'Sign in to open this page in your ZiviPlus account.',
+  };
 }
 
 function getPrimaryNavKey(nav: NavItem): NavItem | null {
@@ -140,7 +170,6 @@ function getPrimaryNavKey(nav: NavItem): NavItem | null {
     case 'request-review':
     case 'prescription-success':
     case 'checkout':
-      return 'requests';
     case 'orders':
     case 'order-tracking':
       return 'orders';
@@ -231,14 +260,53 @@ async function request<T>(path: string, token: string, options: RequestInit = {}
 // =========================================================================
 
 export default function CustomerPortal() {
-  const [token, setToken] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem(tokenKey) || '' : ''));
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  const [authModalOpen, setAuthModalOpen] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    return !localStorage.getItem(tokenKey) && parseRoute(window.location.pathname).nav === 'register';
-  });
-  const [authPromptHint, setAuthPromptHint] = useState('');
-  const pendingPostAuthNavRef = useRef<NavItem | null>(null);
+  const [token, setToken] = useState(() => (typeof window !== 'undefined' && !localStorage.getItem(googleRefreshKey) ? localStorage.getItem(tokenKey) || '' : ''));
+  const [googleSessionPending, setGoogleSessionPending] = useState(() => typeof window !== 'undefined' && Boolean(localStorage.getItem(googleRefreshKey)));
+  useEffect(() => {
+    let active = true;
+    async function refreshGoogle() {
+      const refreshToken = localStorage.getItem(googleRefreshKey);
+      if (!refreshToken) {
+        if (active) setGoogleSessionPending(false);
+        return;
+      }
+      try {
+        const session = await request<Session & {refreshToken:string}>('/auth/google/refresh', '', {method:'POST',body:JSON.stringify({refreshToken})});
+        if (!active || localStorage.getItem(googleRefreshKey) !== refreshToken) return;
+        localStorage.setItem(googleRefreshKey, session.refreshToken);
+        localStorage.setItem(tokenKey, session.accessToken);
+        setToken(session.accessToken);
+      } catch (cause) {
+        if (!active) return;
+        if ((cause as {status?:number}).status === 401 && localStorage.getItem(googleRefreshKey) === refreshToken) {
+          localStorage.removeItem(googleRefreshKey);
+          localStorage.removeItem(tokenKey);
+          setToken('');
+          setAuthMode('login');
+          setAuthModalOpen(true);
+          setActiveNav('login', true);
+        } else setToken(localStorage.getItem(tokenKey) || '');
+      } finally {
+        if (active) setGoogleSessionPending(false);
+      }
+    }
+    void refreshGoogle();
+    const timer = window.setInterval(() => void refreshGoogle(), 7 * 60 * 60 * 1000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
+  const initialDeepLink = useMemo(() => {
+    if (typeof window === 'undefined') {
+      return { openModal: false, mode: 'login' as const, target: null, hint: '' };
+    }
+    const deepLink = getUnauthenticatedDeepLink(window.location.pathname);
+    const hasSavedSession = Boolean(localStorage.getItem(tokenKey) || localStorage.getItem(googleRefreshKey)) && !new URLSearchParams(window.location.search).has('resetToken');
+    return hasSavedSession ? { ...deepLink, openModal: false } : deepLink;
+  }, []);
+  const [authMode, setAuthMode] = useState<'login' | 'register'>(() => initialDeepLink.mode);
+  const [authModalOpen, setAuthModalOpen] = useState<boolean>(() => initialDeepLink.openModal);
+  const [authPromptHint, setAuthPromptHint] = useState(() => initialDeepLink.hint);
+  const pendingPostAuthNavRef = useRef<NavItem | null>(initialDeepLink.target?.nav ?? null);
+  const pendingPostAuthParamRef = useRef<string | undefined>(initialDeepLink.target?.param);
   const [landingDeliveryLocation, setLandingDeliveryLocation] = useState<{
     label: string;
     area: string;
@@ -295,7 +363,10 @@ export default function CustomerPortal() {
   }, []);
 
   const handleOpenLandingAuth = (mode: 'login' | 'register', targetNav?: NavItem, hint?: string) => {
-    pendingPostAuthNavRef.current = targetNav || null;
+    if (targetNav) {
+      pendingPostAuthNavRef.current = targetNav;
+      pendingPostAuthParamRef.current = undefined;
+    }
     setAuthPromptHint(hint || '');
     setGlobalError('');
     setGlobalNotice('');
@@ -339,19 +410,65 @@ export default function CustomerPortal() {
     }
   }, [activeNav]);
 
-  const handleContentScroll = (e: React.UIEvent<HTMLElement>) => {
-    const currentScrollTop = e.currentTarget.scrollTop;
+  const navRafRef = useRef<number | null>(null);
+
+  const updateFloatingNavOnScroll = useCallback((rawScrollTop: number) => {
+    const currentScrollTop = Math.max(0, rawScrollTop);
+    const nextScrolled = currentScrollTop > 12;
+    setIsScrolled((prev) => (prev === nextScrolled ? prev : nextScrolled));
+
+    if (currentScrollTop <= 16) {
+      lastScrollTopRef.current = currentScrollTop;
+      setTopbarHidden((prev) => (prev ? false : prev));
+      return;
+    }
+
     const diff = currentScrollTop - lastScrollTopRef.current;
-    setIsScrolled(currentScrollTop > 12);
-    if (currentScrollTop <= 15) {
-      setTopbarHidden(false);
-    } else if (diff > 8 && currentScrollTop > 60) {
-      setTopbarHidden(true);
-    } else if (diff < -8) {
-      setTopbarHidden(false);
+    if (Math.abs(diff) < 12) {
+      return;
+    }
+
+    if (diff > 0 && currentScrollTop > 72) {
+      setTopbarHidden((prev) => (prev ? prev : true));
+    } else if (diff < 0) {
+      setTopbarHidden((prev) => (prev ? false : prev));
     }
     lastScrollTopRef.current = currentScrollTop;
+  }, []);
+
+  const handleContentScroll = (e: React.UIEvent<HTMLElement>) => {
+    const scrollTop = e.currentTarget.scrollTop;
+    if (navRafRef.current !== null) return;
+    navRafRef.current = window.requestAnimationFrame(() => {
+      navRafRef.current = null;
+      const liveScrollTop = mainViewportRef.current?.scrollTop ?? scrollTop;
+      updateFloatingNavOnScroll(liveScrollTop);
+    });
   };
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !token) return;
+    let ticking = false;
+    const onWindowScroll = () => {
+      if (ticking) return;
+      ticking = true;
+      window.requestAnimationFrame(() => {
+        ticking = false;
+        const viewportScroll = mainViewportRef.current?.scrollTop ?? 0;
+        if (viewportScroll <= 0) {
+          updateFloatingNavOnScroll(window.scrollY || window.pageYOffset || 0);
+        }
+      });
+    };
+    window.addEventListener('scroll', onWindowScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onWindowScroll);
+      if (navRafRef.current !== null) {
+        window.cancelAnimationFrame(navRafRef.current);
+        navRafRef.current = null;
+      }
+    };
+  }, [token, updateFloatingNavOnScroll]);
 
   // Track navigation history stack so Back can accurately return to the previous page
   const navHistoryRef = useRef<Array<{ nav: NavItem; param?: string }>>([]);
@@ -363,7 +480,8 @@ export default function CustomerPortal() {
     const param = typeof paramOrReplace === 'string' ? paramOrReplace : undefined;
     const replace = typeof paramOrReplace === 'boolean' ? paramOrReplace : !!maybeReplace;
     const prev = routeStateRef.current;
-    const nextNav = typeof navOrUpdater === 'function' ? navOrUpdater(prev.nav) : navOrUpdater;
+    const requestedNav = typeof navOrUpdater === 'function' ? navOrUpdater(prev.nav) : navOrUpdater;
+    const nextNav = requestedNav === 'requests' ? 'orders' : requestedNav;
 
     if (!replace && prev.nav !== nextNav) {
       navHistoryRef.current.push({ nav: prev.nav, param: prev.param });
@@ -382,11 +500,11 @@ export default function CustomerPortal() {
   }, []);
 
   useEffect(() => {
-    if (!token && activeNav !== 'login' && activeNav !== 'register' && publicPage === 'landing') {
+    if (!token && !googleSessionPending && activeNav !== 'login' && activeNav !== 'register' && publicPage === 'landing') {
       setAuthMode('login');
       setActiveNav('login', true);
     }
-  }, [activeNav, publicPage, setActiveNav, token]);
+  }, [activeNav, googleSessionPending, publicPage, setActiveNav, token]);
 
   const handleBack = useCallback((fallbackNav: NavItem = 'dashboard', fallbackParam?: string) => {
     if (navHistoryRef.current.length > 0) {
@@ -411,6 +529,16 @@ export default function CustomerPortal() {
       if (nextPublic !== 'landing') {
         window.scrollTo({ top: 0, behavior: 'auto' });
         return;
+      }
+      if (!localStorage.getItem(tokenKey)) {
+        const deepLink = getUnauthenticatedDeepLink(window.location.pathname);
+        pendingPostAuthNavRef.current = deepLink.target?.nav ?? null;
+        pendingPostAuthParamRef.current = deepLink.target?.param;
+        setAuthPromptHint(deepLink.hint);
+        if (deepLink.openModal) {
+          setAuthMode(deepLink.mode);
+          setAuthModalOpen(true);
+        }
       }
       const nextState = resolveLocationRoute(window.location.pathname, Boolean(localStorage.getItem(tokenKey)));
       if (window.location.pathname !== nextState.path) {
@@ -465,7 +593,7 @@ export default function CustomerPortal() {
       medicines: 'Search Medicines',
       'upload-rx': 'Upload Prescription',
       'prescription-success': 'Prescription Submitted Successfully',
-      requests: 'My Requests',
+      requests: 'My Orders',
       'request-detail': 'Request Details',
       orders: 'My Orders',
       addresses: 'Addresses',
@@ -792,7 +920,7 @@ export default function CustomerPortal() {
   // Core Data: Authenticated accounts start empty (until loaded), guest/demo accounts start with sample data
   const [orders, setOrders] = useState<Order[]>(() => (localStorage.getItem(tokenKey) ? [] : SAMPLE_ORDERS));
   const [medicines, setMedicines] = useState<Medicine[]>(SAMPLE_MEDICINES);
-  const [pharmacies, setPharmacies] = useState<Pharmacy[]>(SAMPLE_PHARMACIES);
+  const [pharmacies, setPharmacies] = useState<Pharmacy[]>(token ? [] : SAMPLE_PHARMACIES);
   const [selectedPharmacyId, setSelectedPharmacyId] = useState<string>('seed-apollo');
   const [savedAddresses, setSavedAddresses] = useState<Address[]>([]);
   const [selectedAddress, setSelectedAddress] = useState<Address | null>(null);
@@ -812,11 +940,68 @@ export default function CustomerPortal() {
   const [prescriptionNotes, setPrescriptionNotes] = useState('');
   const [prescriptionIssueDate, setPrescriptionIssueDate] = useState<string>('');
   const [isIssueDateUnconfirmed, setIsIssueDateUnconfirmed] = useState<boolean>(false);
-  const [preferredPharmacy, setPreferredPharmacy] = useState<string>('');
+  const [preferredPharmacy, setPreferredPharmacy] = useState('');
+  const [strictPharmacy, setStrictPharmacy] = useState(false);
+  const [acceptsAlternatives, setAcceptsAlternatives] = useState(false);
+  const [eligibleShops, setEligibleShops] = useState<Pharmacy[]>([]);
+  const deliveryPin = selectedAddress?.postalCode;
+  useEffect(() => {
+    let cancelled = false;
+    setEligibleShops([]);
+    if (token && deliveryPin) {
+      request<Pharmacy[]>(`/pharmacies?postalCode=${encodeURIComponent(deliveryPin)}`, token)
+        .then(shops => { if (!cancelled) setEligibleShops(shops); })
+        .catch(() => { if (!cancelled) setGlobalError('Could not load pharmacies for your PIN code.'); });
+    }
+    return () => { cancelled = true; };
+  }, [deliveryPin, token]);
+
+  const availablePharmacyPool = useMemo(() => {
+    const merged = [...eligibleShops, ...pharmacies];
+    const seen = new Set<string>();
+    return merged.filter((p) => {
+      if (!p?.id || seen.has(p.id)) return false;
+      seen.add(p.id);
+      return true;
+    });
+  }, [eligibleShops, pharmacies]);
+  const selectedPreferredPharmacyObj = useMemo(
+    () => (preferredPharmacy ? availablePharmacyPool.find((shop) => shop.id === preferredPharmacy) || null : null),
+    [preferredPharmacy, availablePharmacyPool]
+  );
+
+  const activeShopsForPrefs = token && deliveryPin ? eligibleShops : pharmacies;
+  const routingFields = (
+    <PrescriptionPreferences
+      shops={activeShopsForPrefs}
+      selectedId={preferredPharmacy}
+      selectedName={selectedPreferredPharmacyObj?.name}
+      strict={strictPharmacy}
+      alternatives={acceptsAlternatives}
+      onSelect={id => { setPreferredPharmacy(id); setStrictPharmacy(false); }}
+      onStrict={setStrictPharmacy}
+      onAlternatives={setAcceptsAlternatives}
+      onChangePharmacy={() => setActiveNav('pharmacies')}
+    />
+  );
+
+  const cartRoutingFields = (
+    <PrescriptionPreferences
+      shops={activeShopsForPrefs}
+      selectedId={preferredPharmacy}
+      selectedName={selectedPreferredPharmacyObj?.name}
+      strict={strictPharmacy}
+      alternatives={acceptsAlternatives}
+      onSelect={id => { setPreferredPharmacy(id); setStrictPharmacy(false); }}
+      onStrict={setStrictPharmacy}
+      onAlternatives={setAcceptsAlternatives}
+      onChangePharmacy={() => setActiveNav('pharmacies')}
+      showSummaryHeader
+    />
+  );
 
   // Active Flow Objects (Full-Page Workflow State)
   const [activeEstimateOrder, setActiveEstimateOrder] = useState<Order | null>(null);
-  const [approvedAlternatives, setApprovedAlternatives] = useState<Record<string, boolean>>({ 'est-item-3': true });
   const [activeCheckoutOrder, setActiveCheckoutOrder] = useState<Order | null>(null);
   const [activeTrackingOrder, setActiveTrackingOrder] = useState<Order | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<'COD' | 'ONLINE'>('COD');
@@ -862,7 +1047,7 @@ export default function CustomerPortal() {
     }, 320);
   }, [setActiveNav]);
 
-  // Sync valid order for checkout (only after customer accepted Admin's final quotation and before payment succeeds)
+  // Sync valid order for checkout (only after customer accepted the quotation and before payment succeeds)
   useEffect(() => {
     if (activeNav === 'checkout') {
       if (activeCheckoutOrder && needsCustomerPayment(activeCheckoutOrder)) return;
@@ -879,9 +1064,14 @@ export default function CustomerPortal() {
     }
   }, [activeNav, activeCheckoutOrder, activeEstimateOrder, orders]);
 
-  // Sync valid order for estimate review (only when Admin final quotation exists)
+  // Sync valid order for estimate review (only when the final quotation exists)
   useEffect(() => {
     if (activeNav === 'estimate-review') {
+      if (routeState.param) {
+        const targeted = orders.find((o) => o.publicId === routeState.param || o.id === routeState.param);
+        setActiveEstimateOrder(targeted || null);
+        return;
+      }
       if (activeEstimateOrder && (isAwaitingCustomerQuotationReview(activeEstimateOrder) || needsCustomerPayment(activeEstimateOrder))) {
         return;
       }
@@ -891,7 +1081,7 @@ export default function CustomerPortal() {
         (!token ? SAMPLE_ORDERS[0] : null);
       if (fallback) setActiveEstimateOrder(fallback);
     }
-  }, [activeNav, activeEstimateOrder, orders, token]);
+  }, [activeNav, activeEstimateOrder, orders, routeState.param, token]);
 
   // Sync valid order for order tracking ONLY after payment confirmation
   useEffect(() => {
@@ -954,7 +1144,13 @@ export default function CustomerPortal() {
 
   // Handle Session Expiration Gracefully
   const handleSessionExpired = useCallback((customMsg?: string) => {
+    const intended = getUnauthenticatedDeepLink(window.location.pathname);
+    pendingPostAuthNavRef.current = intended.target?.nav ?? null;
+    pendingPostAuthParamRef.current = intended.target?.param;
+    setAuthMode('login');
+    setAuthModalOpen(true);
     localStorage.removeItem(tokenKey);
+    localStorage.removeItem(googleRefreshKey);
     localStorage.removeItem('medigo_customer_email');
     localStorage.removeItem('medigo_customer_user_id');
     localStorage.removeItem('medigo_avatar_url');
@@ -1079,7 +1275,7 @@ export default function CustomerPortal() {
     if (notif.targetNav && notif.targetNav !== 'order-tracking') {
       setActiveNav(notif.targetNav);
     } else {
-      setActiveNav('requests');
+      setActiveNav('orders');
     }
   }, [orders, token, setActiveNav]);
 
@@ -1112,6 +1308,8 @@ export default function CustomerPortal() {
     setGlobalError('');
     try {
       let profileAddresses: Address[] = [];
+      let loadedName = name;
+      let loadedPhone = phone;
       if (token) {
         try {
           const profileRes = await request<{
@@ -1144,8 +1342,14 @@ export default function CustomerPortal() {
               setEmail(actualEmail);
               localStorage.setItem('medigo_customer_email', actualEmail);
             }
-            if (profileRes.customer?.name) setName(profileRes.customer.name);
-            if (profileRes.customer?.phone) setPhone(profileRes.customer.phone);
+            if (profileRes.customer?.name) {
+              loadedName = profileRes.customer.name;
+              setName(profileRes.customer.name);
+            }
+            if (profileRes.customer?.phone) {
+              loadedPhone = profileRes.customer.phone;
+              setPhone(profileRes.customer.phone);
+            }
           }
           if (profileRes?.addresses && profileRes.addresses.length > 0) {
             profileAddresses = profileRes.addresses;
@@ -1194,7 +1398,7 @@ export default function CustomerPortal() {
         setMedicines(medRes);
       }
 
-      if (token && pharmRes.length > 0) {
+      if (token) {
         setPharmacies(pharmRes);
         setSelectedPharmacyId((current) => pharmRes.some((pharmacy) => pharmacy.id === current) ? current : pharmRes[0]?.id || '');
       } else if (pharmRes.length > 0) {
@@ -1216,8 +1420,8 @@ export default function CustomerPortal() {
         const fallbackAddr: Address = {
           id: 'addr-default',
           label: 'Home',
-          receiverName: name || 'Priya Raman',
-          receiverPhone: phone || '9876543210',
+          receiverName: loadedName || name || 'Customer',
+          receiverPhone: loadedPhone || phone || '',
           line1: '12, Gandhi Street',
           area: 'Adyar',
           city: 'Chennai',
@@ -1324,6 +1528,48 @@ export default function CustomerPortal() {
   }
 
   // Auth Handling
+  async function handleGoogleCredential(idToken:string) {
+    setBusy(true);
+    setGlobalError('');
+    try {
+      const session = await request<Session & {refreshToken:string;needsAddressSetup:boolean}>('/auth/google', '', {method:'POST',body:JSON.stringify({idToken})});
+      if (session.user.role !== 'CUSTOMER') throw new Error('Please sign in with a Customer account.');
+      localStorage.setItem(tokenKey, session.accessToken);
+      localStorage.setItem(googleRefreshKey, session.refreshToken);
+      localStorage.setItem('medigo_customer_email', session.user.email);
+      localStorage.setItem('medigo_customer_user_id', session.user.id);
+      setUserId(session.user.id);
+      setEmail(session.user.email);
+      setName(session.user.name || '');
+      setPhone(session.user.phone || '');
+      setAvatarUrl('');
+      setToken(session.accessToken);
+      setAddrLabel('Home');
+      setAddrReceiverName(session.user.name || '');
+      setAddrReceiverPhone(session.user.phone || '');
+      setAddrLine1(landingDeliveryLocation?.line1 || '');
+      setAddrArea(landingDeliveryLocation?.area || 'Adyar');
+      setAddrCity(landingDeliveryLocation?.city || 'Chennai');
+      setAddrPostalCode(landingDeliveryLocation?.postalCode || '600020');
+      setAddrLandmark('');
+      setAddrLatitude(landingDeliveryLocation?.latitude ?? null);
+      setAddrLongitude(landingDeliveryLocation?.longitude ?? null);
+      setOrders([]);
+      setNotifications([]);
+      setActiveEstimateOrder(null);
+      setActiveTrackingOrder(null);
+      setShowAddressOnboarding(session.needsAddressSetup);
+      const nextNav = pendingPostAuthNavRef.current || 'dashboard';
+      const nextParam = pendingPostAuthParamRef.current;
+      pendingPostAuthNavRef.current = null;
+      pendingPostAuthParamRef.current = undefined;
+      setAuthPromptHint('');
+      setAuthModalOpen(false);
+      setActiveNav(nextNav, nextParam);
+    } catch (cause) {
+      setGlobalError(cause instanceof Error ? cause.message : 'Google Sign-In failed.');
+    } finally { setBusy(false); }
+  }
   async function handleAuth(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -1348,6 +1594,7 @@ export default function CustomerPortal() {
         setPhone('');
         setAvatarUrl('');
 
+        localStorage.removeItem(googleRefreshKey);
         localStorage.setItem(tokenKey, session.accessToken);
         localStorage.setItem('medigo_customer_email', userEmail);
         if (sessionUid) {
@@ -1386,11 +1633,13 @@ export default function CustomerPortal() {
           // ignore
         }
         const nextNav = pendingPostAuthNavRef.current || 'dashboard';
+        const nextParam = pendingPostAuthParamRef.current;
         pendingPostAuthNavRef.current = null;
+        pendingPostAuthParamRef.current = undefined;
         setAuthPromptHint('');
         setAuthModalOpen(false);
         setGlobalNotice('Welcome back! Loading your account.');
-        setActiveNav(nextNav);
+        setActiveNav(nextNav, nextParam);
       } else {
         // authMode === 'register'
         if (!personalDetailsValid) {
@@ -1456,6 +1705,7 @@ export default function CustomerPortal() {
         }
 
         const userEmail = sessionUser?.email || normalizedEmail;
+        localStorage.removeItem(googleRefreshKey);
         localStorage.setItem(tokenKey, sessionToken);
         localStorage.setItem('medigo_customer_email', userEmail);
         setToken(sessionToken);
@@ -1491,11 +1741,13 @@ export default function CustomerPortal() {
             // ignore
           }
           const nextNav = pendingPostAuthNavRef.current || 'dashboard';
+          const nextParam = pendingPostAuthParamRef.current;
           pendingPostAuthNavRef.current = null;
+          pendingPostAuthParamRef.current = undefined;
           setAuthPromptHint('');
           setAuthModalOpen(false);
           setGlobalNotice('Welcome back! You are now signed in.');
-          setActiveNav(nextNav);
+          setActiveNav(nextNav, nextParam);
         } else {
           // New account: MUST show blank/default avatar and clear previous user's data
           setAvatarUrl('');
@@ -1524,11 +1776,13 @@ export default function CustomerPortal() {
           setActiveTrackingOrder(null);
           setShowAddressOnboarding(true);
           const nextNav = pendingPostAuthNavRef.current || 'dashboard';
+          const nextParam = pendingPostAuthParamRef.current;
           pendingPostAuthNavRef.current = null;
+          pendingPostAuthParamRef.current = undefined;
           setAuthPromptHint('');
           setAuthModalOpen(false);
           setGlobalNotice('Account created successfully! Welcome to ZIVIPLUS.');
-          setActiveNav(nextNav);
+          setActiveNav(nextNav, nextParam);
         }
       }
     } catch (cause: any) {
@@ -1539,7 +1793,9 @@ export default function CustomerPortal() {
   }
 
   function handleSignOut() {
+    if (token) void request('/auth/logout', token, {method:'POST',body:'{}'}).catch(() => {});
     localStorage.removeItem(tokenKey);
+    localStorage.removeItem(googleRefreshKey);
     localStorage.removeItem('medigo_customer_email');
     localStorage.removeItem('medigo_customer_user_id');
     localStorage.removeItem('medigo_avatar_url');
@@ -1631,7 +1887,6 @@ export default function CustomerPortal() {
     setPrescriptionError('');
     setPrescriptionIssueDate('');
     setIsIssueDateUnconfirmed(false);
-    setPreferredPharmacy('');
   }
 
   // Request Submission
@@ -1645,6 +1900,10 @@ export default function CustomerPortal() {
     if (prescriptionFile && !prescriptionIssueDate.trim()) {
       setPrescriptionIssueDate(new Date().toISOString().slice(0, 10));
       setIsIssueDateUnconfirmed(true);
+    }
+    if (token && preferredPharmacy && !eligibleShops.some(shop => shop.id === preferredPharmacy)) {
+      setGlobalError('Choose a pharmacy serving your delivery address.');
+      return;
     }
     if (!selectedAddress) {
       setGlobalError('Please specify a delivery address.');
@@ -1768,14 +2027,23 @@ export default function CustomerPortal() {
             ? crypto.randomUUID()
             : `web-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
       }
+      const candidatePhone = (selectedAddress.receiverPhone || phone || savedAddresses.find(a => a.receiverPhone)?.receiverPhone || '').trim();
+      if (candidatePhone && !/^\+?[0-9 ()-]{7,20}$/.test(candidatePhone)) {
+        setGlobalError('Please enter a valid 10-digit mobile number on your profile or address.');
+        requestInFlight.current = false;
+        setBusy(false);
+        return;
+      }
       const body = new FormData();
-      body.set('phone', selectedAddress.receiverPhone || phone);
+      if (candidatePhone) body.set('phone', candidatePhone);
       body.set('addressId', selectedAddress.id);
       body.set('line1', selectedAddress.line1);
       body.set('area', selectedAddress.area);
       body.set('city', selectedAddress.city);
       if (selectedAddress.postalCode) body.set('postalCode', selectedAddress.postalCode);
-      if (preferredPharmacy.trim()) body.set('preferredPharmacy', preferredPharmacy.trim());
+      if (preferredPharmacy) body.set('pharmacyId', preferredPharmacy);
+      body.set('pharmacyRouting', preferredPharmacy ? (strictPharmacy ? 'ONLY' : 'PREFERRED') : 'ANY');
+      body.set('acceptsAlternatives', String(acceptsAlternatives));
       if (prescriptionNotes.trim()) {
         body.set('notes', prescriptionNotes.trim());
         body.set('specialInstructions', prescriptionNotes.trim());
@@ -1801,7 +2069,7 @@ export default function CustomerPortal() {
           status: 'PRESCRIPTION_SUBMITTED',
           createdAt: new Date().toISOString(),
           customerNotes: prescriptionNotes,
-          preferredPharmacy: preferredPharmacy || undefined,
+          preferredPharmacy: availablePharmacyPool.find(shop => shop.id === preferredPharmacy)?.name,
           pharmacyAssignments: [],
           address: selectedAddress,
           items: itemsPayload.map((it, idx) => ({ id: `it-${idx}`, description: it.description, quantity: it.quantity })),
@@ -1816,10 +2084,13 @@ export default function CustomerPortal() {
       setOrders((prev) => [createdOrder, ...prev.filter((o) => o.id !== createdOrder.id)]);
       setMedicineCart([]);
       removePrescription();
+      setPreferredPharmacy('');
+      setStrictPharmacy(false);
+      setAcceptsAlternatives(false);
       setPrescriptionNotes('');
       setSubmittedOrder(createdOrder);
       setActiveNav('prescription-success', createdOrder.publicId);
-      setGlobalNotice(`Prescription Request ${createdOrder.publicId} submitted directly to Admin for review & pharmacy assignment!`);
+      setGlobalNotice(`Prescription Request ${createdOrder.publicId} sent for pharmacy review.`);
       if (token) {
         void refreshLiveState();
       }
@@ -1839,7 +2110,7 @@ export default function CustomerPortal() {
   async function decideEstimate(orderId: string, estimateId: string, decision: 'APPROVED' | 'CANCELLED') {
     const existingOrder = orders.find((o) => o.id === orderId) || activeEstimateOrder;
     if (existingOrder && !hasAdminFinalQuotation(existingOrder)) {
-      setGlobalError('Only an admin-approved final quotation can be accepted or rejected.');
+      setGlobalError('Only a final quotation can be accepted or rejected.');
       return;
     }
     if (decision === 'CANCELLED' && !(await confirmAction('Are you sure you want to decline this quotation?'))) return;
@@ -1905,7 +2176,7 @@ export default function CustomerPortal() {
         setActiveCheckoutOrder(null);
         setActiveEstimateOrder(null);
         setGlobalNotice('Quotation rejected. The request has been closed.');
-        setActiveNav('requests');
+        setActiveNav('orders');
       }
       if (token) {
         void refreshLiveState();
@@ -1936,7 +2207,7 @@ export default function CustomerPortal() {
       return;
     }
     setActiveNav('request-detail', ord.publicId);
-    setGlobalError('Payment is locked until ZIVIPLUS Admin sends the final quotation and you accept it.');
+    setGlobalError('Payment is locked until the pharmacy sends the final quotation and you accept it.');
   }, [setActiveNav]);
 
   // Checkout and Order Confirmation
@@ -1971,7 +2242,7 @@ export default function CustomerPortal() {
 
     if (!needsCustomerPayment(candidate)) {
       checkoutInFlight.current = false;
-      setGlobalError('Accept the admin-approved final quotation before proceeding to payment.');
+      setGlobalError('Accept the pharmacy quotation before proceeding to payment.');
       return;
     }
 
@@ -2847,6 +3118,17 @@ export default function CustomerPortal() {
     </>
   );
 
+  if (routeState.invalidPath) {
+    return (
+      <main className="empty-state-card" style={{ minHeight: '100vh', display: 'grid', placeContent: 'center', textAlign: 'center', padding: 24 }}>
+        <h1 style={{ color: 'var(--color-primary)', fontSize: 30 }}>ZIVIPLUS</h1>
+        <h2 className="empty-state-title">Page Not Found</h2>
+        <p className="empty-state-desc">This link is invalid or has expired.</p>
+        <a className="btn-primary" href="/" style={{ display: 'inline-block', width: 'auto', margin: '20px auto' }}>Go to Home</a>
+      </main>
+    );
+  }
+
   // Landing, Public Info (/about, /how-it-works) & Auth Screen
   if (activeNav === 'login' || activeNav === 'register' || publicPage === 'about' || publicPage === 'how-it-works') {
     const authModalElement = (
@@ -3189,29 +3471,7 @@ export default function CustomerPortal() {
               </div>
 
               {/* Google Sign-in */}
-              <button
-                type="button"
-                className="auth-google-btn"
-                onClick={() => {
-                  setToken('google-verified-token');
-                  setName('Aakash M R');
-                  setEmail('aakash.mr@ziviplus.health');
-                  setPhone('9840144320');
-                  setOrders(SAMPLE_ORDERS);
-                  setNotifications(SAMPLE_NOTIFICATIONS);
-                  setActiveEstimateOrder(SAMPLE_ORDERS[0]);
-                  setActiveTrackingOrder(SAMPLE_ORDERS[2]);
-                  const nextNav = pendingPostAuthNavRef.current || 'dashboard';
-                  pendingPostAuthNavRef.current = null;
-                  setAuthPromptHint('');
-                  setAuthModalOpen(false);
-                  setGlobalNotice('Welcome back, Aakash! Signed in with Google.');
-                  setActiveNav(nextNav);
-                }}
-              >
-                <GoogleIcon size={18} />
-                <span>Continue with Google</span>
-              </button>
+              <GoogleSignIn onCredential={(idToken) => void handleGoogleCredential(idToken)} onError={setGlobalError} />
 
               {/* Toggle Mode Footer */}
               <div className="auth-card-footer">
@@ -3351,8 +3611,8 @@ export default function CustomerPortal() {
                 title={globalNotice}
                 icon={<CheckCircle2 size={18} color="#4ADE80" />}
                 onClose={() => setGlobalNotice('')}
-                background="#14261E"
-                color="#F4FAF6"
+                background="#FFFFFF"
+                color="#111827"
                 fuseColor="#22C55E"
                 width={360}
                 radius={14}
@@ -3406,13 +3666,12 @@ export default function CustomerPortal() {
       active: activePrimaryKey === 'dashboard',
     },
     {
-      key: 'requests',
-      label: 'Requests',
-      fullLabel: 'My Requests',
-      className: 'nav-requests',
-      icon: <NavRequestsIcon size={18} />,
-      badge: pendingActionCount > 0 ? pendingActionCount : undefined,
-      active: activePrimaryKey === 'requests',
+      key: 'pharmacies',
+      label: 'Pharmacies',
+      fullLabel: 'Partner Shops',
+      className: 'nav-pharmacies',
+      icon: <NavShopIcon size={18} />,
+      active: activePrimaryKey === 'pharmacies',
     },
     {
       key: 'orders',
@@ -3420,6 +3679,7 @@ export default function CustomerPortal() {
       fullLabel: 'My Orders',
       className: 'nav-orders',
       icon: <NavOrdersIcon size={18} />,
+      badge: pendingActionCount > 0 ? pendingActionCount : undefined,
       active: activePrimaryKey === 'orders',
     },
     {
@@ -3438,14 +3698,6 @@ export default function CustomerPortal() {
       icon: <NavSupportIcon size={18} />,
       active: activePrimaryKey === 'support',
     },
-    {
-      key: 'pharmacies',
-      label: 'Pharmacies',
-      fullLabel: 'Partner Shops',
-      className: 'nav-pharmacies',
-      icon: <NavShopIcon size={18} />,
-      active: activePrimaryKey === 'pharmacies',
-    },
   ];
 
   // Authenticated Layout Shell (Full-width canvas with sticky floating horizontal navbar)
@@ -3458,7 +3710,7 @@ export default function CustomerPortal() {
         onScroll={handleContentScroll}
       >
         {/* Sticky Floating Rounded Pill Horizontal Navbar */}
-        <div className={`medigo-floating-nav-wrap${isScrolled ? ' is-scrolled' : ''}`}>
+        <div className={`medigo-floating-nav-wrap${isScrolled ? ' is-scrolled' : ''}${topbarHidden ? ' is-hidden' : ''}`}>
           <header
             ref={floatingNavRef}
             className={`medigo-floating-nav${navbarEntering ? ' floating-nav--entering' : ''}`}
@@ -3673,8 +3925,8 @@ export default function CustomerPortal() {
                 actionLabel="View"
                 onAction={() => void handleSelectNotification(notif)}
                 onClose={() => setLiveToastNotifs((prev) => prev.filter((item) => item.id !== notif.id))}
-                background={theme === 'dark' ? '#171C19' : '#14261E'}
-                color="#F4FAF6"
+                background={theme === 'dark' ? '#111111' : '#FFFFFF'}
+                color={theme === 'dark' ? '#F4FAF6' : '#111827'}
                 fuseColor="#22C55E"
                 width={370}
                 radius={14}
@@ -3691,8 +3943,8 @@ export default function CustomerPortal() {
                 title={globalNotice}
                 icon={<CheckCircle2 size={18} color="#4ADE80" />}
                 onClose={() => setGlobalNotice('')}
-                background={theme === 'dark' ? '#171C19' : '#14261E'}
-                color="#F4FAF6"
+                background={theme === 'dark' ? '#111111' : '#FFFFFF'}
+                color={theme === 'dark' ? '#F4FAF6' : '#111827'}
                 fuseColor="#22C55E"
                 width={360}
                 radius={14}
@@ -3732,8 +3984,8 @@ export default function CustomerPortal() {
               name={name}
               orders={orders}
               isAuthenticated={Boolean(token)}
-              pharmacies={pharmacies}
-              selectedPharmacy={selectedPharmacy}
+              pharmacies={token && deliveryPin ? eligibleShops : pharmacies}
+              selectedPharmacy={pharmacies.find(shop => shop.id === preferredPharmacy)}
               selectedAddress={selectedAddress}
               onNavigate={setActiveNav}
               onOpenAddressManager={() => setAddressManagerModal(true)}
@@ -3755,7 +4007,6 @@ export default function CustomerPortal() {
                 setActiveTrackingOrder(ord);
                 setActiveNav('order-tracking', ord.publicId);
               }}
-              onSetPreferredPharmacy={setPreferredPharmacy}
               onCancelOrder={handleCancelRequest}
             />
           )}
@@ -3763,14 +4014,20 @@ export default function CustomerPortal() {
           {/* VIEW 2: SELECT PHARMACY & PHARMACY DETAILS */}
           {(activeNav === 'pharmacies' || activeNav === 'pharmacy-detail') && (
             <Pharmacies
-              pharmacies={pharmacies}
-              selectedPharmacyId={selectedPharmacyId}
+              pharmacies={token && deliveryPin ? eligibleShops : pharmacies}
+              selectedPharmacyId={preferredPharmacy}
               selectedAddress={selectedAddress}
               activeNav={activeNav}
               selectedDetailId={routeState.param}
+              onChooseAny={() => {
+                setPreferredPharmacy('');
+                setStrictPharmacy(false);
+                setActiveNav('upload-rx');
+              }}
               onSelectPharmacy={(pharm) => {
                 setSelectedPharmacyId(pharm.id);
-                setPreferredPharmacy(pharm.name);
+                setPreferredPharmacy(pharm.id);
+                setStrictPharmacy(false);
                 setGlobalNotice(`Selected "${pharm.name}" (${pharm.area}) as your preferred partner pharmacy.`);
               }}
               onNavigate={setActiveNav}
@@ -3788,6 +4045,7 @@ export default function CustomerPortal() {
               prescriptionPreviewUrl={prescriptionPreviewUrl}
               prescriptionNotes={prescriptionNotes}
               preferredPharmacy={preferredPharmacy}
+              selectedPharmacy={selectedPreferredPharmacyObj}
               prescriptionError={prescriptionError}
               prescriptionIssueDate={prescriptionIssueDate}
               isIssueDateUnconfirmed={isIssueDateUnconfirmed}
@@ -3795,11 +4053,12 @@ export default function CustomerPortal() {
               onFileSelect={handleFileSelect}
               onRemoveFile={removePrescription}
               onChangeNotes={setPrescriptionNotes}
-              onChangePreferredPharmacy={setPreferredPharmacy}
+              routingFields={routingFields}
               onChangeIssueDate={setPrescriptionIssueDate}
               onChangeUnconfirmed={setIsIssueDateUnconfirmed}
+              onChangePharmacy={() => setActiveNav('pharmacies')}
               onNavigate={setActiveNav}
-              onBack={() => handleBack(selectedPharmacyId ? "pharmacies" : "dashboard")}
+              onBack={() => handleBack('pharmacies')}
               onOpenAddressManager={() => setAddressManagerModal(true)}
               onGpsLocate={() => void detectCurrentLocation(true)}
               gpsLocating={locationDetecting}
@@ -3812,8 +4071,8 @@ export default function CustomerPortal() {
           {activeNav === 'prescription-success' && (
             <PrescriptionSuccess
               order={
-                submittedOrder ||
                 (routeState.param ? orders.find((o) => o.publicId === routeState.param || o.id === routeState.param) : null) ||
+                submittedOrder ||
                 orders[0] ||
                 null
               }
@@ -3822,7 +4081,9 @@ export default function CustomerPortal() {
                 setSubmittedOrder(null);
                 removePrescription();
                 setPrescriptionNotes('');
-                setActiveNav('upload-rx');
+                setPreferredPharmacy('');
+                setStrictPharmacy(false);
+                setActiveNav('pharmacies');
               }}
             />
           )}
@@ -3830,8 +4091,8 @@ export default function CustomerPortal() {
           {/* VIEW: CART */}
           {(activeNav === 'cart' || activeNav === 'request-review') && (
             <Cart
+              routingFields={cartRoutingFields}
               medicineCart={medicineCart}
-              selectedPharmacy={selectedPharmacy}
               selectedAddress={selectedAddress}
               prescriptionFile={prescriptionFile}
               prescriptionNotes={prescriptionNotes}
@@ -3868,8 +4129,8 @@ export default function CustomerPortal() {
             />
           )}
 
-          {/* VIEWS: REQUESTS, REQUEST-DETAIL, ESTIMATE-REVIEW */}
-          {(activeNav === 'requests' || activeNav === 'request-detail' || activeNav === 'estimate-review') && (
+          {/* Existing detail and quotation workflows for My Orders. */}
+          {(activeNav === 'request-detail' || activeNav === 'estimate-review') && (
             <Requests
               orders={orders}
               isAuthenticated={Boolean(token)}
@@ -3880,12 +4141,11 @@ export default function CustomerPortal() {
               prescriptionFile={prescriptionFile}
               activeEstimateOrder={activeEstimateOrder}
               selectedRequestId={routeState.param}
-              approvedAlternatives={approvedAlternatives}
               paymentMethod={paymentMethod}
               checkoutNotes={checkoutNotes}
               busy={busy}
               onNavigate={setActiveNav}
-              onBack={() => handleBack("dashboard")}
+              onBack={() => setActiveNav('orders')}
               onOpenAddressManager={() => setAddressManagerModal(true)}
               onUpdateCartQuantity={updateCartQuantity}
               onSubmitMedicineRequest={submitMedicineRequest}
@@ -3900,9 +4160,6 @@ export default function CustomerPortal() {
                 }
               }}
               onDecideEstimate={decideEstimate}
-              onToggleAlternative={(itemId) =>
-                setApprovedAlternatives((prev) => ({ ...prev, [itemId]: !prev[itemId] }))
-              }
               onSetPaymentMethod={setPaymentMethod}
               onSetCheckoutNotes={setCheckoutNotes}
               onConfirmCheckout={handleConfirmCheckout}
@@ -3942,8 +4199,16 @@ export default function CustomerPortal() {
                 setActiveNav('order-tracking', ord.publicId);
               }}
               onViewReceipt={(ord) => {
-                setActiveNav('payments');
+                setActiveNav('payments', ord.publicId);
               }}
+              onReviewEstimate={(ord) => {
+                setActiveEstimateOrder(ord);
+                setActiveNav('estimate-review', ord.publicId);
+              }}
+              onDecideEstimate={decideEstimate}
+              onProceedToPayment={handleProceedToPayment}
+              onCancelRequest={handleCancelRequest}
+              busy={busy}
               onReorder={handleReorder}
               onRequestDeliveryCode={(orderId) => request<{ code: string; expiresAt: string }>(`/customer/orders/${orderId}/delivery-code`, token, { method: 'POST', body: '{}' })}
               onRequestTrackingRoute={(orderId) => request<TrackingRoute>(`/orders/${orderId}/tracking-route`, token)}
@@ -3969,6 +4234,8 @@ export default function CustomerPortal() {
           {activeNav === 'payments' && (
             <Payments
               orders={orders}
+              loading={busy && orders.length === 0}
+              selectedOrderId={routeState.param}
               onReorder={handleReorder}
               onNavigate={setActiveNav}
             />
@@ -4378,20 +4645,12 @@ export default function CustomerPortal() {
         </button>
         <button
           type="button"
-          className={`bottom-nav-item ${activeNav === 'requests' || activeNav === 'estimate-review' ? 'active' : ''}`}
-          onClick={() => setActiveNav('requests')}
-        >
-          <ClipboardList size={20} />
-          <span>Requests</span>
-          {pendingActionCount > 0 && <span className="bottom-nav-dot" />}
-        </button>
-        <button
-          type="button"
-          className={`bottom-nav-item ${activeNav === 'orders' || activeNav === 'order-tracking' ? 'active' : ''}`}
+          className={`bottom-nav-item ${activePrimaryKey === 'orders' ? 'active' : ''}`}
           onClick={() => setActiveNav('orders')}
         >
           <Package size={20} />
           <span>Orders</span>
+          {pendingActionCount > 0 && <span className="bottom-nav-dot" />}
         </button>
         <button
           type="button"

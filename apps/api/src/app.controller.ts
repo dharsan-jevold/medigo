@@ -1,11 +1,11 @@
-import { Body, Controller, Delete, Get, Header, Logger, Optional, Param, Patch, Post, Query, Req, UnauthorizedException, NotFoundException, BadRequestException, ForbiddenException, HttpException, HttpStatus, ServiceUnavailableException, StreamableFile, UploadedFile, UploadedFiles, UseInterceptors } from '@nestjs/common';
+import { ConflictException, Body, Controller, Delete, Get, Header, Logger, Optional, Param, Patch, Post, Query, Req, UnauthorizedException, NotFoundException, BadRequestException, ForbiddenException, HttpException, HttpStatus, ServiceUnavailableException, StreamableFile, UploadedFile, UploadedFiles, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import { JwtService } from '@nestjs/jwt';
 import { Prisma, OrderStatus, Role } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'crypto';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDateString, IsEmail, IsEnum, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { PrismaService } from './prisma.service';
 import { JobsService } from './jobs.service';
 import { PrescriptionStorageService } from './prescription-storage.service';
@@ -17,6 +17,7 @@ import { TransactionalEmailService } from './transactional-email.service';
 import { DeliveryDispatchService } from './delivery-dispatch.service';
 import { PostalCodeNearbyService } from './postal-code-nearby.service';
 import { JwtGuard, Roles, Principal, principal, Public, RegistrationSetup, RegistrationSetupOnly } from './auth';
+import { OAuth2Client } from 'google-auth-library';
 import { Throttle } from '@nestjs/throttler';
 
 type TrackingCoordinate = { latitude: number; longitude: number };
@@ -84,6 +85,12 @@ class LoginDto {
  @IsString() @MinLength(8) password:string;
  @IsOptional() @IsBoolean() rememberMe?:boolean;
 }
+class GoogleTokenDto {
+ @IsString() @MinLength(100) @MaxLength(8192) idToken:string;
+}
+class RefreshTokenDto {
+ @IsString() @Matches(/^[a-f0-9]{64}$/) refreshToken:string;
+}
 class EmailOtpDto {
  @IsEmail() email:string;
 }
@@ -117,6 +124,7 @@ class CreateDeliveryRegistrationDto {
  @IsString() @MinLength(20) @MaxLength(2048) emailVerificationToken:string;
 }
 class CompleteDeliveryRegistrationDto {
+ @IsOptional() @IsString() @Matches(/^\+?[0-9 ()-]{7,20}$/) phone?:string;
  @IsString() @MinLength(3) @MaxLength(200) addressLine1:string;
  @IsString() @MinLength(2) @MaxLength(100) area:string;
  @IsString() @MinLength(2) @MaxLength(100) city:string;
@@ -336,7 +344,11 @@ class RegisterPushTokenDto {
 }
 class CreateOrderDto { @IsString() @Matches(/^\+?[0-9 ()-]{7,20}$/) phone:string; @IsString() name:string; @IsString() area:string; @IsOptional() @IsString() idempotencyKey?:string }
 class CreateCustomerOrderDto {
- @IsString() @Matches(/^\+?[0-9 ()-]{7,20}$/) phone:string;
+ @IsOptional()
+ @Transform(({ value }) => (typeof value === 'string' && !value.trim() ? undefined : value))
+ @IsString()
+ @Matches(/^\+?[0-9 ()-]{7,20}$/, { message: 'Please enter a valid mobile number.' })
+ phone?:string;
  @IsOptional() @IsString() line1?:string;
  @IsOptional() @IsString() area?:string;
  @IsOptional() @IsString() city?:string;
@@ -344,6 +356,8 @@ class CreateCustomerOrderDto {
  @IsOptional() @IsString() addressId?:string;
  @IsOptional() @IsString() notes?:string;
  @IsOptional() @IsString() preferredPharmacy?:string;
+ @IsOptional() @IsIn(['ANY','PREFERRED','ONLY']) pharmacyRouting?:string;
+ @IsOptional() @IsIn(['true','false',true,false]) acceptsAlternatives?:string|boolean;
  @IsOptional() @IsString() specialInstructions?:string;
  @IsOptional() @IsString() pharmacyId?:string;
  @IsOptional() @IsString() @MaxLength(20_000) items?:string;
@@ -453,11 +467,11 @@ class UpdateCustomerSupportDto { @IsIn(['OPEN','RESOLVED']) status:'OPEN'|'RESOL
 type UploadedPrescription = { buffer:Buffer; originalname:string; mimetype:string; size:number };
 class UpdateCustomerDto { @IsOptional() @IsString() name?:string; @IsOptional() @IsString() phone?:string; @IsOptional() @IsEmail() email?:string; @IsOptional() @IsString() line1?:string; @IsOptional() @IsString() area?:string; @IsOptional() @IsString() city?:string; @IsOptional() @IsString() postalCode?:string; @IsOptional() @IsString() gender?:string; @IsOptional() @IsString() dateOfBirth?:string }
 export const transitions:Record<OrderStatus,OrderStatus[]>={
-  // Centrally managed client workflow
+  // Direct pharmacy quotations and legacy admin pricing
   PRESCRIPTION_SUBMITTED:['ADMIN_REVIEW','PHARMACY_ASSIGNED','NEEDS_DETAILS','ADMIN_REJECTED','CANCELLED'],
   ADMIN_REVIEW:['PHARMACY_ASSIGNED','NEEDS_DETAILS','ADMIN_REJECTED','CANCELLED'],
-  PHARMACY_ASSIGNED:['AWAITING_PHARMACY_QUOTATION','REVIEWING','NEEDS_DETAILS','QUOTATION_RECEIVED','ESTIMATED','PHARMACY_UNAVAILABLE','UNAVAILABLE','ADMIN_REJECTED','CANCELLED'],
-  AWAITING_PHARMACY_QUOTATION:['REVIEWING','NEEDS_DETAILS','QUOTATION_RECEIVED','ESTIMATED','PHARMACY_UNAVAILABLE','UNAVAILABLE','ADMIN_REJECTED','CANCELLED'],
+  PHARMACY_ASSIGNED:['AWAITING_CUSTOMER_APPROVAL','AWAITING_PHARMACY_QUOTATION','REVIEWING','NEEDS_DETAILS','QUOTATION_RECEIVED','ESTIMATED','PHARMACY_UNAVAILABLE','UNAVAILABLE','ADMIN_REJECTED','CANCELLED'],
+  AWAITING_PHARMACY_QUOTATION:['AWAITING_CUSTOMER_APPROVAL','REVIEWING','NEEDS_DETAILS','QUOTATION_RECEIVED','ESTIMATED','PHARMACY_UNAVAILABLE','UNAVAILABLE','ADMIN_REJECTED','CANCELLED'],
   QUOTATION_RECEIVED:['ADMIN_APPROVED_QUOTATION','AWAITING_CUSTOMER_APPROVAL','ESTIMATED','PHARMACY_ASSIGNED','REVIEWING','NEEDS_DETAILS','ADMIN_REJECTED','PHARMACY_UNAVAILABLE','UNAVAILABLE','CANCELLED'],
   ADMIN_APPROVED_QUOTATION:['AWAITING_CUSTOMER_APPROVAL','CUSTOMER_APPROVED','CUSTOMER_REJECTED','CANCELLED'],
   AWAITING_CUSTOMER_APPROVAL:['CUSTOMER_APPROVED','CUSTOMER_REJECTED','CANCELLED'],
@@ -479,10 +493,10 @@ export const transitions:Record<OrderStatus,OrderStatus[]>={
   REFUNDED:[],
 
   // Legacy mappings for backward compatibility
-  NEW:['NEEDS_DETAILS','ASSIGNED','REVIEWING','ADMIN_REVIEW','PHARMACY_ASSIGNED','QUOTATION_RECEIVED','ADMIN_REJECTED','CANCELLED'],
-  NEEDS_DETAILS:['PHARMACY_ASSIGNED','ASSIGNED','REVIEWING','QUOTATION_RECEIVED','ESTIMATED','PHARMACY_UNAVAILABLE','UNAVAILABLE','ADMIN_REJECTED','CANCELLED'],
-  ASSIGNED:['REVIEWING','NEEDS_DETAILS','AWAITING_PHARMACY_QUOTATION','QUOTATION_RECEIVED','ESTIMATED','PHARMACY_UNAVAILABLE','UNAVAILABLE','ADMIN_REJECTED','CANCELLED'],
-  REVIEWING:['NEEDS_DETAILS','ESTIMATED','QUOTATION_RECEIVED','PHARMACY_UNAVAILABLE','UNAVAILABLE','ADMIN_REJECTED','CANCELLED'],
+  NEW:['AWAITING_CUSTOMER_APPROVAL','NEEDS_DETAILS','ASSIGNED','REVIEWING','ADMIN_REVIEW','PHARMACY_ASSIGNED','QUOTATION_RECEIVED','ADMIN_REJECTED','CANCELLED'],
+  NEEDS_DETAILS:['AWAITING_CUSTOMER_APPROVAL','PHARMACY_ASSIGNED','ASSIGNED','REVIEWING','QUOTATION_RECEIVED','ESTIMATED','PHARMACY_UNAVAILABLE','UNAVAILABLE','ADMIN_REJECTED','CANCELLED'],
+  ASSIGNED:['AWAITING_CUSTOMER_APPROVAL','REVIEWING','NEEDS_DETAILS','AWAITING_PHARMACY_QUOTATION','QUOTATION_RECEIVED','ESTIMATED','PHARMACY_UNAVAILABLE','UNAVAILABLE','ADMIN_REJECTED','CANCELLED'],
+  REVIEWING:['AWAITING_CUSTOMER_APPROVAL','NEEDS_DETAILS','ESTIMATED','QUOTATION_RECEIVED','PHARMACY_UNAVAILABLE','UNAVAILABLE','ADMIN_REJECTED','CANCELLED'],
   ESTIMATED:['APPROVED','AWAITING_CUSTOMER_APPROVAL','CANCELLED','NEEDS_DETAILS','CUSTOMER_REJECTED'],
   APPROVED:['PREPARING','PAYMENT_PENDING','PAYMENT_SUCCESSFUL','PAYMENT_FAILED','CANCELLED'],
   READY:['IN_DELIVERY','WAITING_FOR_DELIVERY_PARTNER','DELIVERY_ACCEPTED','PICKED_UP','OUT_FOR_DELIVERY','CANCELLED'],
@@ -701,6 +715,7 @@ function buildOrderSearchWhere(q: string, role: Role): Prisma.OrderWhereInput | 
 function pharmacyOrderView<T extends Record<string, any>>(order: T) {
  const safeOrder = { ...order };
  delete safeOrder.customer;
+ delete safeOrder.customerId;
  delete safeOrder.address;
  delete safeOrder.customerNotes;
  delete safeOrder.specialInstructions;
@@ -708,7 +723,13 @@ function pharmacyOrderView<T extends Record<string, any>>(order: T) {
  delete safeOrder.rejectionReason;
  return {
   ...safeOrder,
-  files: order.files?.map((file: Record<string, any>) => ({ ...file, originalName: 'Prescription' })),
+  files: order.files?.map((file: Record<string, any>) => ({
+   id: file.id,
+   originalName: 'Prescription',
+   mimeType: file.mimeType,
+   size: file.size,
+   createdAt: file.createdAt,
+  })),
   statusHistory: order.statusHistory?.map(({ note, ...entry }: Record<string, any>) => entry),
   deliveryAttempts: order.deliveryAttempts?.map(({ reason, notes, ...attempt }: Record<string, any>) => attempt),
  };
@@ -875,9 +896,28 @@ export class AppController {
   }});
   return accessToken;
  }
- private async recordDeliveryCodeNotification(db:Prisma.TransactionClient,order:{publicId:string;customer:{phone:string}},result:OtpDeliveryResult){
+ private async verifyGoogleIdentity(idToken:string){
+  const clientId=process.env.GOOGLE_WEB_CLIENT_ID;
+  if(!clientId)throw new ServiceUnavailableException('Google Sign-In is not configured.');
+  let payload;
+  try{
+   const ticket=await new OAuth2Client(clientId).verifyIdToken({idToken,audience:clientId});
+   payload=ticket.getPayload();
+  }catch{throw new UnauthorizedException('Invalid Google credential');}
+  if(!payload?.sub||!payload.email||payload.email_verified!==true)throw new UnauthorizedException('Google email is not verified');
+  return {sub:payload.sub,email:payload.email.trim().toLowerCase(),name:payload.name?.trim()||payload.email.split('@')[0],authoritative:payload.email.toLowerCase().endsWith('@gmail.com')||Boolean(payload.hd)};
+ }
+ private async issueGoogleSession(user:{id:string;email:string;role:Role;passwordHash:string;customerId:string|null;avatarUrl?:string|null},req:any,db:PrismaService|Prisma.TransactionClient=this.db){
+  const sessionId=randomBytes(32).toString('hex');
+  const refreshToken=randomBytes(32).toString('hex');
+  const refreshTokenHash=createHash('sha256').update(refreshToken).digest('hex');
+  const accessToken=await this.jwt.signAsync({sub:user.id,email:user.email,role:user.role,customerId:user.customerId,pwdv:createHash('sha256').update(user.passwordHash).digest('hex'),jti:sessionId},{expiresIn:'8h'});
+  await db.authSession.create({data:{id:sessionId,userId:user.id,refreshTokenHash,ipAddress:typeof req?.ip==='string'?req.ip:null,userAgent:typeof req?.headers?.['user-agent']==='string'?req.headers['user-agent'].slice(0,512):null,expiresAt:new Date(Date.now()+30*24*60*60*1000)}});
+  return {accessToken,refreshToken,user:{id:user.id,email:user.email,role:user.role,customerId:user.customerId,avatarUrl:user.avatarUrl||null}};
+ }
+ private async recordDeliveryCodeNotification(db:Prisma.TransactionClient,order:{publicId:string;customer:{phone:string|null}},result:OtpDeliveryResult){
   if(result.channel==='APP_FALLBACK')return;
-  const phoneDigits=order.customer.phone.replace(/\D/g,'');
+  const phoneDigits=(order.customer.phone||'').replace(/\D/g,'');
   await db.notification.create({data:{
    recipient:phoneDigits?`***${phoneDigits.slice(-4)}`:'customer',
    channel:result.channel,
@@ -938,6 +978,13 @@ export class AppController {
   const userId=principal(req).sub;
   const application=await this.db.registrationApplication.findFirst({where:{userId,role:Role.DELIVERY,status:'PENDING'}});
   if(!application)throw new NotFoundException('Pending delivery registration was not found.');
+  let applicationPhone=application.phone;
+  if(!applicationPhone){
+   if(!dto.phone?.trim())throw new BadRequestException('Enter a mobile number for your delivery application.');
+   applicationPhone=normalizePartnerPhone(dto.phone);
+   if(await this.db.deliveryPartner.findUnique({where:{phone:applicationPhone},select:{id:true}}))throw new BadRequestException('A delivery partner with this phone number already exists.');
+   if(await this.db.registrationApplication.findFirst({where:{role:Role.DELIVERY,status:'PENDING',phone:applicationPhone,userId:{not:userId}},select:{id:true}}))throw new BadRequestException('A delivery application with this phone number is already awaiting approval.');
+  }
   if(!application.identityDocumentFileKey||!application.panDocumentFileKey||!application.drivingLicenseFileKey){
    throw new BadRequestException('Upload your identity document, PAN card, and driving licence before submitting for review.');
   }
@@ -946,7 +993,7 @@ export class AppController {
   if(hasCompleteDeliveryRegistration(application))throw new BadRequestException('Your delivery application is already complete and awaiting review.');
   await this.db.$transaction(async tx=>{
    const updated=await tx.registrationApplication.updateMany({where:{id:application.id,userId,status:'PENDING'},data:{
-    addressLine1:dto.addressLine1.trim(),area:dto.area.trim(),city:dto.city.trim(),state:dto.state.trim(),postalCode:dto.postalCode,
+    ...(application.phone?{}:{phone:applicationPhone}),addressLine1:dto.addressLine1.trim(),area:dto.area.trim(),city:dto.city.trim(),state:dto.state.trim(),postalCode:dto.postalCode,
     vehicleType:dto.vehicleType,identityDocumentType:dto.identityDocumentType,
     identityDocumentRefEncrypted:this.onboardingData.encrypt(dto.identityDocumentRef.trim().toUpperCase().replace(/[\s-]/g,'')),
     panNumberEncrypted:this.onboardingData.encrypt(dto.panNumber.toUpperCase()),
@@ -1072,6 +1119,92 @@ export class AppController {
    void this.transactionalEmail?.sendWelcomeEmail({userId:created.user.id,email,name:dto.name}).catch(()=>{});
   }
   return created;
+ }
+ @Public() @Throttle({default:{limit:10,ttl:60000}}) @Post('auth/google') async googleLogin(@Body() dto:GoogleTokenDto,@Req() req:any){
+  const google=await this.verifyGoogleIdentity(dto.idToken);
+  let newCustomer: {userId:string;email:string;name:string}|undefined;
+  const result=await this.db.$transaction(async tx=>{
+   let user=await tx.user.findUnique({where:{googleSub:google.sub},select:{id:true,email:true,role:true,active:true,passwordHash:true,customerId:true,avatarUrl:true}});
+   if(!user){
+    const existing=await tx.user.findUnique({where:{email:google.email},select:{id:true,email:true,role:true,active:true,passwordHash:true,customerId:true,avatarUrl:true,googleSub:true}});
+    if(existing){
+     if(existing.role!==Role.CUSTOMER||!existing.active||!existing.customerId)throw new ForbiddenException('This email belongs to another account type.');
+     if(existing.googleSub&&existing.googleSub!==google.sub)throw new ForbiddenException('This customer account is linked to a different Google account.');
+     if(!google.authoritative)throw new ForbiddenException('Sign in with your existing account first to link this Google account.');
+     user=await tx.user.update({where:{id:existing.id},data:{googleSub:google.sub},select:{id:true,email:true,role:true,active:true,passwordHash:true,customerId:true,avatarUrl:true}});
+    }else{
+     const customer=await tx.customer.create({data:{name:google.name}});
+     user=await tx.user.create({data:{email:google.email,googleSub:google.sub,passwordHash:await bcrypt.hash(randomBytes(32).toString('hex'),12),role:Role.CUSTOMER,customerId:customer.id},select:{id:true,email:true,role:true,active:true,passwordHash:true,customerId:true,avatarUrl:true}});
+     await tx.auditLog.create({data:{actorId:user.id,action:'CUSTOMER_SIGNUP_GOOGLE',resourceType:'User',resourceId:user.id}});
+     newCustomer={userId:user.id,email:user.email,name:google.name};
+    }
+   }
+   if(!user.active||user.role!==Role.CUSTOMER||!user.customerId)throw new ForbiddenException('Customer account is unavailable.');
+   const session=await this.issueGoogleSession(user,req,tx);
+   const [customer,addressCount]=await Promise.all([
+    tx.customer.findUnique({where:{id:user.customerId},select:{name:true,phone:true}}),
+    tx.address.count({where:{customerId:user.customerId}})
+   ]);
+   await tx.auditLog.create({data:{actorId:user.id,action:'AUTH_LOGIN_GOOGLE',resourceType:'User',resourceId:user.id}});
+   return {...session,needsAddressSetup:addressCount===0,user:{...session.user,name:customer?.name||google.name,phone:customer?.phone||''}};
+  });
+  if(newCustomer){
+   void this.transactionalEmail?.sendWelcomeEmail(newCustomer).catch(()=>{});
+  }
+  return result;
+ }
+ @Public() @Throttle({default:{limit:10,ttl:60000}}) @Post('auth/google/delivery') async googleDeliveryLogin(@Body() dto:GoogleTokenDto,@Req() req:any){
+  const google=await this.verifyGoogleIdentity(dto.idToken);
+  return this.db.$transaction(async tx=>{
+   const select={id:true,email:true,role:true,active:true,passwordHash:true,deliveryPartnerId:true,googleSub:true,registration:{select:{id:true,role:true,status:true,name:true,phone:true}}};
+   let user=await tx.user.findUnique({where:{googleSub:google.sub},select});
+   if(!user){
+    const existing=await tx.user.findUnique({where:{email:google.email},select});
+    if(!existing){
+     const passwordHash=await bcrypt.hash(randomBytes(32).toString('hex'),12);
+     user=await tx.user.create({data:{
+      email:google.email,googleSub:google.sub,passwordHash,role:Role.DELIVERY,active:false,
+      registration:{create:{role:Role.DELIVERY,name:google.name}}
+     },select});
+     await tx.auditLog.create({data:{actorId:user.id,action:'REGISTRATION_STARTED',resourceType:'RegistrationApplication',resourceId:user.registration!.id}});
+    }else{
+     const registrationSetup=!existing.active&&existing.role===Role.DELIVERY&&existing.registration?.role===Role.DELIVERY&&existing.registration.status==='PENDING';
+     if(existing.role!==Role.DELIVERY||(!existing.active&&!registrationSetup))throw new ForbiddenException('This email belongs to another account type or an unavailable account.');
+     if(existing.googleSub&&existing.googleSub!==google.sub)throw new ForbiddenException('This delivery account is linked to a different Google account.');
+     if(!google.authoritative)throw new ForbiddenException('Sign in with your existing account first to link this Google account.');
+     user=await tx.user.update({where:{id:existing.id},data:{googleSub:google.sub},select});
+    }
+   }
+   const registrationSetup=!user.active&&user.role===Role.DELIVERY&&user.registration?.role===Role.DELIVERY&&user.registration.status==='PENDING';
+   if(user.role!==Role.DELIVERY||(!user.active&&!registrationSetup))throw new ForbiddenException('Delivery account is unavailable.');
+   const claims={sub:user.id,email:user.email,role:user.role,pwdv:createHash('sha256').update(user.passwordHash).digest('hex'),deliveryPartnerId:user.deliveryPartnerId,...(registrationSetup?{registrationSetup:true}:{})};
+   const accessToken=registrationSetup
+    ?await this.jwt.signAsync(claims,{expiresIn:'8h'})
+    :await this.issueSessionToken(claims,req,false,tx);
+   await tx.auditLog.create({data:{actorId:user.id,action:registrationSetup?'REGISTRATION_SETUP_LOGIN':'AUTH_LOGIN_GOOGLE',resourceType:'User',resourceId:user.id,metadata:{ipAddress:req.ip||null,userAgent:req.headers?.['user-agent']||null}}});
+   return {accessToken,user:{id:user.id,email:user.email,role:user.role,...(registrationSetup?{registrationRequired:true,registration:{name:user.registration!.name,phone:user.registration!.phone}}:{})}};
+  });
+ }
+ @Roles('CUSTOMER') @Throttle({default:{limit:5,ttl:60000}}) @Post('auth/google/link') async linkGoogle(@Body() dto:GoogleTokenDto,@Req() req:any){
+  const google=await this.verifyGoogleIdentity(dto.idToken);
+  const userId=principal(req).sub;
+  const user=await this.db.user.findUnique({where:{id:userId},select:{email:true,googleSub:true}});
+  if(!user||user.email!==google.email)throw new ForbiddenException('Google account email must match your customer account email.');
+  if(user.googleSub&&user.googleSub!==google.sub)throw new ForbiddenException('This account is already linked to another Google account.');
+  const linked=await this.db.user.findUnique({where:{googleSub:google.sub},select:{id:true}});
+  if(linked&&linked.id!==userId)throw new ForbiddenException('This Google account is already linked.');
+  await this.db.user.update({where:{id:userId},data:{googleSub:google.sub}});
+  return {linked:true};
+ }
+ @Public() @Throttle({default:{limit:20,ttl:60000}}) @Post('auth/google/refresh') async refreshGoogle(@Body() dto:RefreshTokenDto,@Req() req:any){
+  const tokenHash=createHash('sha256').update(dto.refreshToken).digest('hex');
+  return this.db.$transaction(async tx=>{
+   const old=await tx.authSession.findUnique({where:{refreshTokenHash:tokenHash},select:{id:true,userId:true,expiresAt:true,revokedAt:true,user:{select:{id:true,email:true,role:true,active:true,passwordHash:true,customerId:true,googleSub:true,avatarUrl:true}}}});
+   if(!old||old.revokedAt||old.expiresAt<=new Date()||!old.user.active||old.user.role!==Role.CUSTOMER||!old.user.googleSub)throw new UnauthorizedException('Invalid or expired refresh token');
+   const revoked=await tx.authSession.updateMany({where:{id:old.id,revokedAt:null,refreshTokenHash:tokenHash},data:{revokedAt:new Date(),refreshTokenHash:null}});
+   if(revoked.count!==1)throw new UnauthorizedException('Invalid or expired refresh token');
+   return this.issueGoogleSession(old.user,req,tx);
+  });
  }
  @Public() @Throttle({default:{limit:30,ttl:60000}}) @Post('auth/login') async login(@Body() dto:LoginDto,@Req() req:any){
   const user=await this.db.user.findUnique({where:{email:dto.email.toLowerCase()},select:{
@@ -2608,6 +2741,7 @@ export class AppController {
     });
     await tx.auditLog.create({data:{actorId:principal(req).sub,action:'DELIVERY_CODE_ISSUE',resourceType:'Order',resourceId:id,metadata:{expiresAt:verification.expiresAt}}});
    }
+   if(!order.customer.phone)throw new BadRequestException('Add a phone number to your profile before requesting a delivery code.');
    const outbound=await this.outboundOtp.sendCustomerDeliveryOtp(order.customer.phone,code,order.publicId);
    await this.recordDeliveryCodeNotification(tx,order,outbound);
    return {
@@ -2650,6 +2784,7 @@ export class AppController {
     });
     await tx.auditLog.create({data:{actorId:principal(req).sub,action:'DELIVERY_CODE_ISSUE',resourceType:'Order',resourceId:id,metadata:{expiresAt:verification.expiresAt}}});
    }
+   if(!order.customer.phone)throw new BadRequestException('Add a phone number to your profile before requesting a delivery code.');
    const outbound=await this.outboundOtp.sendCustomerDeliveryOtp(order.customer.phone,code,order.publicId);
    await this.recordDeliveryCodeNotification(tx,order,outbound);
    return {
@@ -2942,8 +3077,20 @@ export class AppController {
   });
   return {success:true,ticketId:msg.id};
  }
- @Get('pharmacies') @Roles('ADMIN','CUSTOMER') async availablePharmacies(){
-  return this.db.pharmacy.findMany({where:{active:true},select:{id:true,name:true,area:true,licenseRef:true},orderBy:[{area:'asc'},{name:'asc'}]});
+ @Get('pharmacies') @Roles('ADMIN','CUSTOMER') async availablePharmacies(@Query('postalCode') postalCode?:string){
+  const cleanPin=postalCode?.trim();
+  const coverage=cleanPin?{serviceAreas:{some:{serviceArea:{active:true,postalCode:cleanPin}}}}:{};
+  const rows=await this.db.pharmacy.findMany({
+   where:{active:true,...coverage},
+   select:{id:true,name:true,area:true,addressLine1:true,city:true,state:true,postalCode:true,openingTime:true,closingTime:true,licenseRef:true,phone:true,logoUrl:true},
+   orderBy:[{area:'asc'},{name:'asc'}]
+  });
+  return rows.map((p:any)=>({
+   ...p,
+   operatingHours:p.openingTime&&p.closingTime?`${p.openingTime} – ${p.closingTime}`:undefined,
+   isOpen:true,
+   coverage:cleanPin?`Serves PIN ${cleanPin}`:'Medicine delivery available'
+  }));
  }
  @Get('medicines') @Roles('ADMIN','CUSTOMER','PHARMACY') async searchMedicines(@Query('q') q='',@Query('category') category=''){
   const query=q.trim();
@@ -3000,7 +3147,7 @@ export class AppController {
      customer:p.role==='PHARMACY'?false:true,
      address:p.role==='PHARMACY'?false:true,
      items:true,
-     files:p.role==='PHARMACY'?false:{select:{id:true,originalName:true,mimeType:true,size:true,createdAt:true}},
+     files:p.role==='DELIVERY'?false:{select:{id:true,originalName:true,mimeType:true,size:true,createdAt:true}},
      statusHistory:{orderBy:{createdAt:'desc'},take:10},
      pharmacyAssignments:{where:{active:true},include:{pharmacy:{select:{id:true,name:true,area:true,addressLine1:true,city:true,state:true,postalCode:true,latitude:true,longitude:true,active:true}}}},
      estimates:{orderBy:{version:'desc'},take:1,include:{items:true}},
@@ -3037,7 +3184,7 @@ export class AppController {
     customer:p.role==='PHARMACY'?false:true,
     address:p.role==='PHARMACY'?false:true,
     items:true,
-    files:p.role==='PHARMACY'?false:{select:{id:true,originalName:true,mimeType:true,size:true,createdAt:true}},
+    files:p.role==='DELIVERY'?false:{select:{id:true,originalName:true,mimeType:true,size:true,createdAt:true}},
     statusHistory:{orderBy:{createdAt:'desc'}},
     pharmacyAssignments:{where:{active:true},include:{pharmacy:{select:{id:true,name:true,area:true,addressLine1:true,city:true,state:true,postalCode:true,latitude:true,longitude:true,active:true}}}},
     estimates:{orderBy:{version:'desc'},include:{items:true}},
@@ -3171,14 +3318,19 @@ export class AppController {
   const medicines=medicineIds.length?await this.db.medicine.findMany({where:{id:{in:medicineIds},active:true}}):[];
   if(medicineIds.length&&medicines.length!==medicineIds.length)throw new BadRequestException('One or more selected medicines are unavailable');
   const medicineById=new Map(medicines.map(medicine=>[medicine.id,medicine]));
-  const phone=dto.phone.replace(/[ ()-]/g,'');
+  const rawPhone=(dto.phone||'').trim();
+  const phone=rawPhone.replace(/[ ()-]/g,'');
   const storageKey=file?randomBytes(16).toString('hex'):undefined;
   if(file&&storageKey)await this.prescriptionStorage.write(storageKey,file.buffer);
   try{return await this.db.$transaction(async tx=>{
-   const phoneOwner=await tx.customer.findUnique({where:{phone},select:{id:true}});
    let customer;
-   if(!phoneOwner||phoneOwner.id===p.customerId){
-    customer=await tx.customer.update({where:{id:p.customerId},data:{phone}});
+   if(phone){
+    const phoneOwner=await tx.customer.findUnique({where:{phone},select:{id:true}});
+    if(!phoneOwner||phoneOwner.id===p.customerId){
+     customer=await tx.customer.update({where:{id:p.customerId},data:{phone}});
+    }else{
+     customer=await tx.customer.findUniqueOrThrow({where:{id:p.customerId}});
+    }
    }else{
     customer=await tx.customer.findUniqueOrThrow({where:{id:p.customerId}});
    }
@@ -3206,7 +3358,18 @@ export class AppController {
     if(!orderItems.length&&file){
      orderItems.push({description:'Prescription attached - awaiting pharmacist review',quantity:1,prescribedQuantity:1});
     }
-    const initialStatus:OrderStatus=isUnconfirmed ? 'NEEDS_DETAILS' : 'PRESCRIPTION_SUBMITTED';
+    const requestedPharmacyId=dto.pharmacyId?.trim()||null;
+    const pharmacyRouting=dto.pharmacyRouting ?? 'ANY';
+    const candidates=[...new Set(serviceAreas.flatMap(area=>area.pharmacies.map(link=>link.pharmacyId)))];
+    const chosenId=pharmacyRouting==='ANY'?null:requestedPharmacyId;
+    if(pharmacyRouting!=='ANY'&&(!chosenId||!candidates.includes(chosenId))){
+     throw new BadRequestException('Choose a pharmacy serving your delivery PIN code.');
+    }
+    const chosen=chosenId?await (tx.pharmacy?.findFirst?tx.pharmacy.findFirst({where:{id:chosenId,active:true},select:{id:true,name:true}}):this.db.pharmacy.findFirst({where:{id:chosenId,active:true},select:{id:true,name:true}})):null;
+    if(chosenId&&!chosen){
+     throw new BadRequestException('Selected pharmacy is currently unavailable for your delivery PIN code.');
+    }
+    const initialStatus:OrderStatus=isUnconfirmed?'NEEDS_DETAILS':chosen?'PHARMACY_ASSIGNED':'PRESCRIPTION_SUBMITTED';
     const order=await tx.order.create({data:{
      publicId:'MG-'+randomBytes(4).toString('hex').toUpperCase(),
      customerId:customer.id,
@@ -3214,9 +3377,12 @@ export class AppController {
      addressId,
      source:'WEB',
      status:initialStatus,
-     preferredPharmacy:dto.preferredPharmacy?.trim()||null,
+     preferredPharmacy:chosen?.name || (!dto.pharmacyRouting && dto.preferredPharmacy?.trim()) || null,
+     pharmacyRouting,
+     acceptsAlternatives:dto.acceptsAlternatives===true||dto.acceptsAlternatives==='true',
      specialInstructions:dto.specialInstructions?.trim()||null,
-     assignedPharmacyId:null,
+     assignedPharmacyId:chosen?.id??null,
+     ...(chosen?{pharmacyAssignments:{create:{pharmacyId:chosen.id}}}:{}),
      prescriptionIssueDate:file?issueDate:null,
      prescriptionExpiryDate:file?expiryDate:null,
      issueDateUnconfirmed:file?isUnconfirmed:false,
@@ -3231,7 +3397,7 @@ export class AppController {
      sha256:createHash('sha256').update(file.buffer).digest('hex'),
      content:null
     }}}:{}),
-    statusHistory:{create:{toStatus:initialStatus,actorId:p.sub,note:file?'Customer prescription submitted to Admin':'Customer order submitted to Admin'}}
+    statusHistory:{create:{toStatus:initialStatus,actorId:p.sub,note:chosen?'Sent to selected pharmacy':'Offered to pharmacies serving the delivery PIN code'}}
    }});
    await tx.auditLog.create({data:{actorId:p.sub,action:'CUSTOMER_ORDER_CREATE',resourceType:'Order',resourceId:order.id}});
    await this.createCustomerNotificationOnce(tx,{
@@ -3239,15 +3405,13 @@ export class AppController {
     orderId:order.id,
     type:'PRESCRIPTION_SUBMITTED',
     title:'Prescription Request Submitted',
-    message:`Your prescription request ${order.publicId} has been submitted to ZIVIPLUS Admin for review.`
+    message:chosen?`Request ${order.publicId} sent to ${chosen.name}.`:`Finding a pharmacy for ${order.publicId}.`
    },{matchMessage:false});
-   await this.notifyAdminsOnce(tx,{
-    type:'CUSTOMER_ORDER_PLACED',
-    title:'New prescription request',
-    message:`Prescription request ${order.publicId} received from customer${dto.preferredPharmacy ? ` (Preferred: ${dto.preferredPharmacy})` : ''}.`,
-    resourceType:'Order',
-    resourceId:order.id
-   });
+   if(chosen){
+    await this.notifyPharmacy(tx,chosen.id,{orderId:order.id,type:'NEW_PRESCRIPTION_ASSIGNED',title:'New prescription',message:`Review request ${order.publicId}.`});
+   }else{
+    await this.broadcastPrescription(tx,order,candidates);
+   }
    return order;
   });}catch(error){
    if(storageKey)await this.prescriptionStorage.remove(storageKey);
@@ -3258,7 +3422,67 @@ export class AppController {
    throw error;
   }
  }
- @Get('orders/:id/prescriptions/:fileId') @Roles('ADMIN','CUSTOMER')
+ private async broadcastPrescription(tx:Prisma.TransactionClient,order:{id:string;publicId:string},ids:string[]){
+  await tx.pharmacyNotification.createMany({data:ids.map(pharmacyId=>({
+   pharmacyId,type:'PRESCRIPTION_OFFER',title:'Prescription available',
+   message:`Accept ${order.publicId} to review it before another pharmacy does.`,
+   resourceType:'Order',resourceId:order.id
+  }))});
+ }
+
+ private async offerFilter(db:Prisma.TransactionClient|PrismaService,pharmacyId?:string):Promise<Prisma.OrderWhereInput>{
+  if(!pharmacyId)throw new ForbiddenException();
+  const areas=await db.serviceArea.findMany({
+   where:{active:true,pharmacies:{some:{pharmacyId,pharmacy:{active:true}}}},
+   select:{postalCode:true}
+  });
+  return {
+   pharmacyRouting:{in:['ANY','PREFERRED']},assignedPharmacyId:null,
+   status:{in:['PRESCRIPTION_SUBMITTED','NEEDS_DETAILS']},
+   address:{postalCode:{in:areas.map(area=>area.postalCode)}},
+   pharmacyAssignments:{none:{pharmacyId}}
+  };
+ }
+
+ @Get('pharmacy/offers') @Roles('PHARMACY')
+ async pharmacyOffers(@Req() req:any){
+  return this.db.order.findMany({
+   where:await this.offerFilter(this.db,principal(req).pharmacyId),
+   select:{id:true,publicId:true,createdAt:true,acceptsAlternatives:true,items:{select:{description:true,quantity:true}}},
+   orderBy:{createdAt:'asc'}
+  });
+ }
+
+ @Post('orders/:id/claim') @Roles('PHARMACY')
+ async claimPrescription(@Param('id') id:string,@Req() req:any){
+  const {pharmacyId,sub}=principal(req);
+  if(!pharmacyId)throw new ForbiddenException();
+  return this.db.$transaction(async tx=>{
+   const where=await this.offerFilter(tx,pharmacyId);
+   const order=await tx.order.findUnique({where:{id},select:{status:true,customerId:true,publicId:true,assignedPharmacyId:true}});
+   if(order?.assignedPharmacyId===pharmacyId)return {id};
+   if(!order)throw new NotFoundException();
+   const status=order.status==='NEEDS_DETAILS'?'NEEDS_DETAILS':'PHARMACY_ASSIGNED';
+   const claim=await tx.order.updateMany({where:{id,AND:[where,{status:order.status}]},data:{assignedPharmacyId:pharmacyId,status}});
+   if(!claim.count)throw new ConflictException('This request is no longer available.');
+   await tx.pharmacyAssignment.create({data:{orderId:id,pharmacyId}});
+   await tx.orderStatusHistory.create({data:{orderId:id,actorId:sub,fromStatus:order.status,toStatus:status,note:'Pharmacy accepted the request'}});
+   await this.createCustomerNotificationOnce(tx,{customerId:order.customerId,orderId:id,type:'PHARMACY_ASSIGNED',title:'Pharmacy found',message:`A pharmacy accepted ${order.publicId} for review.`});
+   return {id};
+  });
+ }
+
+ // Serialize pharmacy writes against release and a subsequent claim, even if the status repeats.
+ private async lockRouting(tx:Prisma.TransactionClient,order:{id:string;status:OrderStatus;assignedPharmacyId:string|null;pharmacyRouting:string|null}){
+  if(!order.pharmacyRouting)return;
+  const result=await tx.order.updateMany({
+   where:{id:order.id,status:order.status,assignedPharmacyId:order.assignedPharmacyId},
+   data:{assignedPharmacyId:order.assignedPharmacyId}
+  });
+  if(!result.count)throw new ConflictException('The pharmacy or status changed. Refresh the request.');
+ }
+
+ @Get('orders/:id/prescriptions/:fileId') @Roles('ADMIN','CUSTOMER','PHARMACY')
  async downloadPrescription(@Param('id') id:string,@Param('fileId') fileId:string,@Req() req:any){
   const order=await this.db.order.findUnique({where:{id},include:{pharmacyAssignments:{where:{active:true}}}});
   if(!order)throw new NotFoundException();
@@ -3279,6 +3503,7 @@ export class AppController {
   return this.db.$transaction(async tx=>{
    const o=await tx.order.findUnique({where:{id},include:{address:true}});
    if(!o)throw new NotFoundException('Order not found');
+   if(o.pharmacyRouting)throw new BadRequestException('Customer-routed orders cannot be reassigned manually.');
    const allowed = (transitions[o.status]||[]).includes('PHARMACY_ASSIGNED') || (transitions[o.status]||[]).includes('ASSIGNED');
    if(!allowed)throw new BadRequestException('Order cannot be assigned in its current state');
    const serviceAreas=await this.findActiveServiceAreas(tx,o.address||{});
@@ -3299,45 +3524,59 @@ export class AppController {
 
  @Post('orders/:id/pharmacy-quotation') @Roles('ADMIN','PHARMACY') async pharmacyQuotation(@Param('id') id:string,@Body() dto:PharmacyQuotationDto,@Req() req:any){
   if(!dto.items?.length)throw new BadRequestException('At least one medicine item is required');
-  return this.db.$transaction(async tx=>{
+  const result=await this.db.$transaction(async tx=>{
    const o=await tx.order.findUnique({where:{id},include:{pharmacyAssignments:{where:{active:true}}}});
    if(!o)throw new NotFoundException();
    if(req.user.role==='PHARMACY'&&o.assignedPharmacyId!==req.user.pharmacyId&&!o.pharmacyAssignments.some(a=>a.pharmacyId===req.user.pharmacyId))throw new NotFoundException();
    const canQuote = ['NEW','PHARMACY_ASSIGNED','AWAITING_PHARMACY_QUOTATION','QUOTATION_RECEIVED','ASSIGNED','REVIEWING','NEEDS_DETAILS'].includes(o.status);
    if(!canQuote)throw new BadRequestException('Order is not in quotation review state');
    if(o.prescriptionVerificationStatus==='REJECTED')throw new BadRequestException('Cannot provide quotation for a rejected prescription');
+   await this.lockRouting(tx,o);
+   if(o.pharmacyRouting&&!o.assignedPharmacyId)throw new ConflictException('Waiting for a pharmacy.');
+   if(o.pharmacyRouting&&dto.items.some(item=>item.availability && item.availability!=='IN_STOCK' && !(o.acceptsAlternatives&&item.availability==='ALTERNATIVE')))throw new BadRequestException('The customer requires exact medicines.');
+   if(o.pharmacyRouting){
+    const requested=await tx.orderItem.findMany({where:{orderId:id},select:{description:true}});
+    const names=new Set(requested.map(item=>item.description.trim().toLowerCase()));
+    const uploadedOnly=names.size===1&&names.has('prescription attached - awaiting pharmacist review');
+    if(!uploadedOnly&&dto.items.some(item=>item.availability!=='ALTERNATIVE'&&!names.has((item.description??item.name??'').trim().toLowerCase()))){
+     throw new BadRequestException('Use the requested medicine or explicitly mark a permitted alternative.');
+    }
+   }
    const version=(await tx.estimate.count({where:{orderId:id}}))+1;
-   const discountPercent = dto.partnerDiscountPercent ?? 0;
-   let computedSubtotal = 0;
-   let partnerTotal = 0;
-   const processedItems = dto.items.map((i) => {
-     const unitPrice = Number(i.unitPrice ?? i.retailPrice ?? 0);
-     const qty = Math.max(1, Number(i.quantity) || 1);
-     const lineTotal = Number((qty * unitPrice).toFixed(2));
-     const discountedUnitPrice = Number((unitPrice * (1 - discountPercent / 100)).toFixed(2));
-     computedSubtotal += lineTotal;
-     partnerTotal += Number((qty * discountedUnitPrice).toFixed(2));
-     return {
-       description: (i.description ?? i.name ?? 'Prescribed Medicine').trim(),
-       quantity: qty,
-       unitPrice: new Prisma.Decimal(unitPrice),
-       lineTotal: new Prisma.Decimal(lineTotal),
-       retailPrice: new Prisma.Decimal(unitPrice),
-       discountPercent: new Prisma.Decimal(discountPercent),
-       partnerPrice: new Prisma.Decimal(discountedUnitPrice),
-       availability: i.availability || 'IN_STOCK'
-     };
+   const discountPercent = 10;
+   const platformMargin = new Prisma.Decimal(30);
+   const deliveryCharge = new Prisma.Decimal(40);
+   const processedItems = dto.items.map(item => {
+    const unitPrice = new Prisma.Decimal(item.unitPrice ?? item.retailPrice ?? 0);
+    const description = (item.description ?? item.name ?? '').trim();
+    if (!description || unitPrice.lte(0)) throw new BadRequestException('Each medicine needs a name and a positive price.');
+    return {
+     description: (item.availability === 'ALTERNATIVE' ? 'Alternative: ' : '') + description,
+     quantity: item.quantity,
+     unitPrice,
+     lineTotal: unitPrice.times(item.quantity),
+     retailPrice: unitPrice,
+     discountPercent: new Prisma.Decimal(discountPercent),
+     partnerPrice: unitPrice.times(100 - discountPercent).div(100).toDecimalPlaces(2),
+     availability: item.availability || 'IN_STOCK'
+    };
    });
-   const subtotal = Number(computedSubtotal.toFixed(2));
-   partnerTotal = Number(partnerTotal.toFixed(2));
+   // Discount the full subtotal once so unit-price rounding cannot accumulate.
+   const subtotal = processedItems.reduce((sum,item) => sum.plus(item.lineTotal),new Prisma.Decimal(0));
+   const discount = subtotal.times(discountPercent).div(100).toDecimalPlaces(2);
+   const partnerTotal = subtotal.minus(discount);
+   const finalTotal = subtotal.plus(platformMargin).plus(deliveryCharge);
    const estimate=await tx.estimate.create({
     data:{
      orderId:id,
      version,
-     total:new Prisma.Decimal(subtotal),
-     retailTotal:new Prisma.Decimal(subtotal),
-     partnerTotal:new Prisma.Decimal(partnerTotal),
-     status:'QUOTATION_SUBMITTED',
+     total:subtotal,
+     retailTotal:subtotal,
+     partnerTotal,
+     platformMargin,
+     deliveryCharge,
+     customerTotal:finalTotal,
+     status:'SENT_TO_CUSTOMER',
      note:dto.note||null,
      expiresAt:new Date(Date.now()+48*3600_000),
      items:{
@@ -3357,24 +3596,31 @@ export class AppController {
    await tx.order.update({
     where:{id},
     data:{
-     retailPrice:new Prisma.Decimal(subtotal),
+     retailPrice:subtotal,
      partnerDiscountPercent:new Prisma.Decimal(discountPercent),
-     partnerPrice:new Prisma.Decimal(partnerTotal),
-     pharmacySettlementAmount:new Prisma.Decimal(partnerTotal),
+     partnerPrice:partnerTotal,
+     pharmacySettlementAmount:partnerTotal,
+     pharmacySettlementStatus:'PENDING',
+     platformMargin,
+     deliveryCharge,
+     customerMedicinePrice:subtotal,
+     finalTotal,
+     platformRevenue:discount.plus(platformMargin),
      prescriptionVerificationStatus:'VERIFIED'
     }
    });
-   const nextStatus: OrderStatus = (transitions[o.status]||[]).includes('QUOTATION_RECEIVED') ? 'QUOTATION_RECEIVED' : 'ESTIMATED';
-   const updated = await this.move(tx,o,nextStatus,req.user.sub,`Pharmacy quotation v${version} submitted: Subtotal ₹${subtotal}`);
-   await this.notifyAdminsOnce(tx,{
-    type:'PHARMACY_QUOTATION_RECEIVED',
-    title:'Pharmacy quotation received',
-    message:`Pharmacy quotation received for order ${o.publicId}: Subtotal ₹${subtotal}.`,
-    resourceType:'Order',
-    resourceId:id
+   const updated = await this.move(tx,o,'AWAITING_CUSTOMER_APPROVAL',req.user.sub,`Quotation v${version} sent to customer for ₹${finalTotal.toFixed(2)}`);
+   await this.createCustomerNotificationOnce(tx,{
+    customerId:o.customerId,
+    orderId:id,
+    type:'QUOTATION_RECEIVED',
+    title:'Pharmacy quotation ready',
+    message:`Review your quotation for ${o.publicId}. Total ₹${finalTotal.toFixed(2)} including ₹${platformMargin} platform fee and ₹${deliveryCharge} delivery.`
    },{matchMessage:true});
    return {estimate,order:updated};
   });
+  void this.transactionalEmail?.sendQuotationReadyEmail(id,result.estimate.version).catch(()=>{});
+  return result;
  }
 
  @Post('orders/:id/admin-pricing') @Roles('ADMIN') async adminPricing(@Param('id') id:string,@Body() dto:AdminPricingDto,@Req() req:any){
@@ -3383,6 +3629,7 @@ export class AppController {
   const updated=await this.db.$transaction(async tx=>{
    const o=await tx.order.findUnique({where:{id},include:{estimates:{orderBy:{version:'desc'},take:1,include:{items:true}}}});
    if(!o)throw new NotFoundException('Order not found');
+   if(o.estimates[0]?.status==='SENT_TO_CUSTOMER')throw new ConflictException('This quotation was already sent directly to the customer.');
    const canPrice = ['QUOTATION_RECEIVED','ADMIN_APPROVED_QUOTATION','AWAITING_CUSTOMER_APPROVAL','ESTIMATED'].includes(o.status);
    if(!canPrice)throw new BadRequestException('Order does not have a quotation awaiting pricing review');
    const latestEstimate=o.estimates[0];
@@ -3465,7 +3712,7 @@ export class AppController {
    }
    const latestEstimate = o.estimates?.[0];
    if(latestEstimate?.status && ['QUOTATION_SUBMITTED','SUBMITTED_BY_PHARMACY','PENDING','CUSTOMER_REJECTED','ADMIN_REJECTED'].includes(latestEstimate.status)){
-    throw new BadRequestException('Only an admin-approved final quotation can be reviewed');
+    throw new BadRequestException('Only a finalized quotation can be reviewed');
    }
    const pharmacyId=o.assignedPharmacyId||o.pharmacyAssignments?.[0]?.pharmacyId;
    if(latestEstimate?.id && typeof (tx as any).estimate?.update === 'function'){
@@ -3651,6 +3898,7 @@ export class AppController {
      paymentStatus:true,
      partnerPrice:true,
      platformMargin:true,
+     platformRevenue:true,
      pharmacySettlementAmount:true,
      pharmacySettlementStatus:true,
      assignedPharmacyId:true,
@@ -3707,7 +3955,7 @@ export class AppController {
     statsMap.set(pid, st);
    }
    const settlement = Number(o.pharmacySettlementAmount ?? o.partnerPrice ?? 0);
-   const margin = Number(o.platformMargin || 0);
+   const margin = Number(o.platformRevenue ?? o.platformMargin ?? 0);
    const isSettled = o.pharmacySettlementStatus === 'SETTLED';
    const isDueNow = !isSettled && o.status === 'DELIVERED' && ['PAID','COD_PENDING'].includes(o.paymentStatus || '');
    st.ordersCount += 1;
@@ -3926,7 +4174,7 @@ export class AppController {
 
   const rawSummary = orders.reduce((acc,o)=>{
    const partner = Number(o.partnerPrice || 0);
-   const margin = Number(o.platformMargin || 0);
+   const margin = Number(o.platformRevenue ?? o.platformMargin ?? 0);
    const delivery = Number(o.deliveryCharge || 0);
    const total = Number(o.finalTotal || 0);
    const settlement = Number(o.pharmacySettlementAmount ?? partner);
@@ -4564,55 +4812,9 @@ export class AppController {
  }
 
  @Post('orders/:id/estimate') @Roles('ADMIN','PHARMACY') async estimate(@Param('id') id:string,@Body() dto:EstimateDto,@Req() req:any){
-  if(!dto.items?.length)throw new BadRequestException('At least one item is required');
-  const estimate=await this.db.$transaction(async tx=>{
-   const o=await tx.order.findUnique({where:{id},include:{pharmacyAssignments:{where:{active:true}}}});
-   if(!o)throw new NotFoundException();
-   if(req.user.role==='PHARMACY'&&o.assignedPharmacyId!==req.user.pharmacyId&&!o.pharmacyAssignments.some(a=>a.pharmacyId===req.user.pharmacyId))throw new NotFoundException();
-   if(!['NEW','PHARMACY_ASSIGNED','AWAITING_PHARMACY_QUOTATION','ASSIGNED','REVIEWING','NEEDS_DETAILS','QUOTATION_RECEIVED'].includes(o.status))throw new BadRequestException('Order is not in quotation review state');
-   if(o.prescriptionVerificationStatus==='REJECTED')throw new BadRequestException('Cannot provide quotation for a rejected prescription');
-   const version=(await tx.estimate.count({where:{orderId:id}}))+1;
-   const total=dto.items.reduce((sum,i)=>sum+Number((i.quantity*i.unitPrice).toFixed(2)),0);
-    const estimate=await tx.estimate.create({
-     data:{
-      orderId:id,
-      version,
-      total:new Prisma.Decimal(total.toFixed(2)),
-      retailTotal:new Prisma.Decimal(total.toFixed(2)),
-      partnerTotal:new Prisma.Decimal(total.toFixed(2)),
-      status:req.user.role==='PHARMACY'?'QUOTATION_SUBMITTED':'ADMIN_APPROVED',
-      note:dto.note,
-      expiresAt:new Date(Date.now()+48*3600_000),
-      items:{create:dto.items.map(i=>({description:i.description,quantity:i.quantity,unitPrice:new Prisma.Decimal(i.unitPrice),lineTotal:new Prisma.Decimal((i.quantity*i.unitPrice).toFixed(2))}))}
-     }
-    });
-    await tx.order.update({where:{id},data:{retailPrice:new Prisma.Decimal(total.toFixed(2)),partnerPrice:new Prisma.Decimal(total.toFixed(2)),pharmacySettlementAmount:new Prisma.Decimal(total.toFixed(2)),prescriptionVerificationStatus:'VERIFIED'}});
-    const targetStatus: OrderStatus = req.user.role === 'PHARMACY' ? 'QUOTATION_RECEIVED' : 'ESTIMATED';
-    const updated = await this.move(tx,o,targetStatus,req.user.sub,`Quotation v${version} submitted`);
-    if(req.user.role==='PHARMACY'){
-     await this.notifyAdminsOnce(tx,{
-      type:'PHARMACY_QUOTATION_RECEIVED',
-      title:'Pharmacy quotation received',
-      message:`Pharmacy quotation received for order ${o.publicId}: Subtotal ₹${total}.`,
-      resourceType:'Order',
-      resourceId:id
-     },{matchMessage:true});
-    }else if(req.user.role==='ADMIN'&&updated.customerId){
-     await this.createCustomerNotificationOnce(tx,{
-      customerId:updated.customerId,
-      orderId:id,
-      type:'QUOTATION_RECEIVED',
-      title:'Final Quotation Ready for Review',
-      message:`Your quotation for order ${o.publicId} is ready for approval. Total payable: ₹${total.toFixed(2)}.`
-     },{matchMessage:true});
-    }
-    return estimate;
-   });
-   if(req.user.role==='ADMIN'){
-    void this.transactionalEmail?.sendQuotationReadyEmail(id,estimate.version).catch(()=>{});
-   }
-   return estimate;
-  }
+  const result=await this.pharmacyQuotation(id,dto,req);
+  return result.estimate;
+ }
   @Post('orders/:id/decision') @Roles('ADMIN','CUSTOMER') async decision(@Param('id') id:string,@Body() dto:DecisionDto,@Req() req:any){
    const result=await this.db.$transaction(async tx=>{
     const o=await tx.order.findUnique({where:{id},include:{estimates:{orderBy:{version:'desc'},take:1},pharmacyAssignments:{where:{active:true}}}});
@@ -4621,7 +4823,7 @@ export class AppController {
     const current=o.estimates[0];
     if(o.status!=='ESTIMATED'||!current||current.id!==dto.estimateId||current.expiresAt&&current.expiresAt<new Date())throw new BadRequestException('Estimate is stale or expired');
     if(current.status && ['QUOTATION_SUBMITTED','SUBMITTED_BY_PHARMACY','PENDING','CUSTOMER_REJECTED','ADMIN_REJECTED'].includes(current.status)){
-     throw new BadRequestException('Only an admin-approved final quotation can be reviewed');
+     throw new BadRequestException('Only a finalized quotation can be reviewed');
     }
     const decision=dto.decision==='APPROVED'?'APPROVED':'CANCELLED';
     await tx.customerDecision.create({data:{orderId:id,estimateId:current.id,decision}});
@@ -4884,6 +5086,28 @@ export class AppController {
    if(req.user.role==='PHARMACY'&&o.assignedPharmacyId!==req.user.pharmacyId&&!o.pharmacyAssignments.some(a=>a.pharmacyId===req.user.pharmacyId))throw new NotFoundException();
    if(req.user.role==='DELIVERY'&&!o.deliveryAssignments.some(a=>a.partnerId===req.user.deliveryPartnerId))throw new NotFoundException();
    if(req.user.role==='PHARMACY'&&!['REVIEWING','NEEDS_DETAILS','PREPARING','READY','READY_FOR_PICKUP','WAITING_FOR_DELIVERY_PARTNER','PHARMACY_UNAVAILABLE','UNAVAILABLE'].includes(dto.status))throw new BadRequestException('Pharmacy cannot apply this status');
+   await this.lockRouting(tx,o);
+   if(dto.status==='AWAITING_CUSTOMER_APPROVAL')throw new BadRequestException('Submit a priced quotation for customer review.');
+   if(o.pharmacyRouting&&['PHARMACY_ASSIGNED','ASSIGNED','ADMIN_REVIEW'].includes(dto.status))throw new BadRequestException('Use pharmacy routing.');
+   if(o.pharmacyRouting&&!o.assignedPharmacyId&&dto.status!=='CANCELLED')throw new ConflictException('Waiting for a pharmacy.');
+   const outOfStock=['PHARMACY_UNAVAILABLE','UNAVAILABLE'].includes(dto.status)&&dto.prescriptionVerificationStatus!=='REJECTED';
+   if(req.user.role==='PHARMACY'&&o.pharmacyRouting&&o.pharmacyRouting!=='ONLY'&&outOfStock){
+    if(!['PHARMACY_ASSIGNED','REVIEWING','NEEDS_DETAILS','AWAITING_PHARMACY_QUOTATION'].includes(o.status))throw new ConflictException('Stock review has closed.');
+    const address=await tx.address.findUniqueOrThrow({where:{id:o.addressId!}});
+    const areas=await this.findActiveServiceAreas(tx,address);
+    const previous=await tx.pharmacyAssignment.findMany({where:{orderId:id},select:{pharmacyId:true}});
+    const excluded=new Set(previous.map(a=>a.pharmacyId));
+    const remaining=[...new Set(areas.flatMap(area=>area.pharmacies.map(a=>a.pharmacyId)))].filter(pid=>!excluded.has(pid));
+    if(remaining.length){
+     await tx.pharmacyAssignment.updateMany({where:{orderId:id,active:true},data:{active:false}});
+     const status=o.prescriptionVerificationStatus==='VERIFICATION_REQUIRED'?'NEEDS_DETAILS':'PRESCRIPTION_SUBMITTED';
+     await tx.order.update({where:{id},data:{assignedPharmacyId:null,status}});
+     await tx.orderStatusHistory.create({data:{orderId:id,actorId:req.user.sub,fromStatus:o.status,toStatus:status,note:'Out of stock. Offered to other pharmacies.'}});
+     await this.broadcastPrescription(tx,o,remaining);
+     await this.createCustomerNotificationOnce(tx,{customerId:o.customerId,orderId:id,type:'PHARMACY_SEARCH',title:'Checking other pharmacies',message:`A pharmacy reported missing stock for ${o.publicId}. We are checking other pharmacies.`});
+     return {id,status,rerouted:true};
+    }
+   }
    if(dto.status==='PREPARING'&&['APPROVED','CUSTOMER_APPROVED','PAYMENT_PENDING','PAYMENT_FAILED'].includes(o.status)&&!['PAID','COD_PENDING'].includes(o.paymentStatus||'')){
     throw new BadRequestException('Customer payment must be confirmed before preparation can begin');
    }
@@ -5402,11 +5626,11 @@ export class AppController {
  }
  @Get('admin/workflow-counts') @Roles('ADMIN') async adminWorkflowCounts(){
   const [prescriptionRequests,pharmacyQuotations,deliveryAssignments]=await Promise.all([
-   this.db.order.count({where:{OR:[
+   this.db.order.count({where:{pharmacyRouting:null,OR:[
     {status:{in:['PRESCRIPTION_SUBMITTED','ADMIN_REVIEW','NEW']}},
     {status:'NEEDS_DETAILS',assignedPharmacyId:null,pharmacyAssignments:{none:{}}}
    ]}}),
-   this.db.order.count({where:{status:{in:['QUOTATION_RECEIVED','ESTIMATED']}}}),
+   this.db.order.count({where:{status:{in:['AWAITING_CUSTOMER_APPROVAL','ADMIN_APPROVED_QUOTATION']}}}),
    this.db.order.count({where:{status:{in:['READY','READY_FOR_PICKUP','WAITING_FOR_DELIVERY_PARTNER']},deliveryAssignments:{none:{active:true}}}})
   ]);
   return {prescriptionRequests,pharmacyQuotations,deliveryAssignments};
