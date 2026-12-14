@@ -31,9 +31,6 @@ export const Payments: React.FC<PaymentsProps> = ({
       <div className="page-header-row">
         <div>
           <h1 className="page-heading">Payments & Invoices</h1>
-          <p className="page-subheading">
-            Official tax invoices, digital pharmacy receipts, and completed payment records.
-          </p>
         </div>
         {selectedOrderId && (
           <button type="button" className="btn-outline" onClick={() => onNavigate('payments')}>
@@ -61,7 +58,7 @@ export const Payments: React.FC<PaymentsProps> = ({
           <p className="empty-state-desc">
             {selectedOrderId ? 'This payment link is invalid, expired, or the record is unavailable to your account.' : 'When you approve a pharmacy price estimate and confirm an order, your official tax invoices, payment receipts, and billing history will appear here.'}
           </p>
-          <button type="button" className="btn-primary" style={{ width: 'auto', margin: '0 auto' }} onClick={() => onNavigate('upload-rx')}>
+          <button type="button" className="btn-primary" style={{ width: 'auto', margin: '0 auto' }} onClick={() => onNavigate('pharmacies')}>
             Upload Prescription to Order
           </button>
         </div>

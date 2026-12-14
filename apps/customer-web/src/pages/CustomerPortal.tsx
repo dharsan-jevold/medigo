@@ -956,15 +956,47 @@ export default function CustomerPortal() {
     return () => { cancelled = true; };
   }, [deliveryPin, token]);
 
+  const availablePharmacyPool = useMemo(() => {
+    const merged = [...eligibleShops, ...pharmacies];
+    const seen = new Set<string>();
+    return merged.filter((p) => {
+      if (!p?.id || seen.has(p.id)) return false;
+      seen.add(p.id);
+      return true;
+    });
+  }, [eligibleShops, pharmacies]);
+  const selectedPreferredPharmacyObj = useMemo(
+    () => (preferredPharmacy ? availablePharmacyPool.find((shop) => shop.id === preferredPharmacy) || null : null),
+    [preferredPharmacy, availablePharmacyPool]
+  );
+
+  const activeShopsForPrefs = token && deliveryPin ? eligibleShops : pharmacies;
   const routingFields = (
     <PrescriptionPreferences
-      shops={eligibleShops}
+      shops={activeShopsForPrefs}
       selectedId={preferredPharmacy}
+      selectedName={selectedPreferredPharmacyObj?.name}
       strict={strictPharmacy}
       alternatives={acceptsAlternatives}
       onSelect={id => { setPreferredPharmacy(id); setStrictPharmacy(false); }}
       onStrict={setStrictPharmacy}
       onAlternatives={setAcceptsAlternatives}
+      onChangePharmacy={() => setActiveNav('pharmacies')}
+    />
+  );
+
+  const cartRoutingFields = (
+    <PrescriptionPreferences
+      shops={activeShopsForPrefs}
+      selectedId={preferredPharmacy}
+      selectedName={selectedPreferredPharmacyObj?.name}
+      strict={strictPharmacy}
+      alternatives={acceptsAlternatives}
+      onSelect={id => { setPreferredPharmacy(id); setStrictPharmacy(false); }}
+      onStrict={setStrictPharmacy}
+      onAlternatives={setAcceptsAlternatives}
+      onChangePharmacy={() => setActiveNav('pharmacies')}
+      showSummaryHeader
     />
   );
 
@@ -1995,8 +2027,15 @@ export default function CustomerPortal() {
             ? crypto.randomUUID()
             : `web-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
       }
+      const candidatePhone = (selectedAddress.receiverPhone || phone || savedAddresses.find(a => a.receiverPhone)?.receiverPhone || '').trim();
+      if (candidatePhone && !/^\+?[0-9 ()-]{7,20}$/.test(candidatePhone)) {
+        setGlobalError('Please enter a valid 10-digit mobile number on your profile or address.');
+        requestInFlight.current = false;
+        setBusy(false);
+        return;
+      }
       const body = new FormData();
-      body.set('phone', selectedAddress.receiverPhone || phone);
+      if (candidatePhone) body.set('phone', candidatePhone);
       body.set('addressId', selectedAddress.id);
       body.set('line1', selectedAddress.line1);
       body.set('area', selectedAddress.area);
@@ -2030,7 +2069,7 @@ export default function CustomerPortal() {
           status: 'PRESCRIPTION_SUBMITTED',
           createdAt: new Date().toISOString(),
           customerNotes: prescriptionNotes,
-          preferredPharmacy: eligibleShops.find(shop => shop.id === preferredPharmacy)?.name,
+          preferredPharmacy: availablePharmacyPool.find(shop => shop.id === preferredPharmacy)?.name,
           pharmacyAssignments: [],
           address: selectedAddress,
           items: itemsPayload.map((it, idx) => ({ id: `it-${idx}`, description: it.description, quantity: it.quantity })),
@@ -3627,6 +3666,14 @@ export default function CustomerPortal() {
       active: activePrimaryKey === 'dashboard',
     },
     {
+      key: 'pharmacies',
+      label: 'Pharmacies',
+      fullLabel: 'Partner Shops',
+      className: 'nav-pharmacies',
+      icon: <NavShopIcon size={18} />,
+      active: activePrimaryKey === 'pharmacies',
+    },
+    {
       key: 'orders',
       label: 'Orders',
       fullLabel: 'My Orders',
@@ -3650,14 +3697,6 @@ export default function CustomerPortal() {
       className: 'nav-support',
       icon: <NavSupportIcon size={18} />,
       active: activePrimaryKey === 'support',
-    },
-    {
-      key: 'pharmacies',
-      label: 'Pharmacies',
-      fullLabel: 'Partner Shops',
-      className: 'nav-pharmacies',
-      icon: <NavShopIcon size={18} />,
-      active: activePrimaryKey === 'pharmacies',
     },
   ];
 
@@ -4006,6 +4045,7 @@ export default function CustomerPortal() {
               prescriptionPreviewUrl={prescriptionPreviewUrl}
               prescriptionNotes={prescriptionNotes}
               preferredPharmacy={preferredPharmacy}
+              selectedPharmacy={selectedPreferredPharmacyObj}
               prescriptionError={prescriptionError}
               prescriptionIssueDate={prescriptionIssueDate}
               isIssueDateUnconfirmed={isIssueDateUnconfirmed}
@@ -4016,8 +4056,9 @@ export default function CustomerPortal() {
               routingFields={routingFields}
               onChangeIssueDate={setPrescriptionIssueDate}
               onChangeUnconfirmed={setIsIssueDateUnconfirmed}
+              onChangePharmacy={() => setActiveNav('pharmacies')}
               onNavigate={setActiveNav}
-              onBack={() => handleBack(preferredPharmacy ? "pharmacies" : "dashboard")}
+              onBack={() => handleBack('pharmacies')}
               onOpenAddressManager={() => setAddressManagerModal(true)}
               onGpsLocate={() => void detectCurrentLocation(true)}
               gpsLocating={locationDetecting}
@@ -4040,7 +4081,9 @@ export default function CustomerPortal() {
                 setSubmittedOrder(null);
                 removePrescription();
                 setPrescriptionNotes('');
-                setActiveNav('upload-rx');
+                setPreferredPharmacy('');
+                setStrictPharmacy(false);
+                setActiveNav('pharmacies');
               }}
             />
           )}
@@ -4048,7 +4091,7 @@ export default function CustomerPortal() {
           {/* VIEW: CART */}
           {(activeNav === 'cart' || activeNav === 'request-review') && (
             <Cart
-              routingFields={routingFields}
+              routingFields={cartRoutingFields}
               medicineCart={medicineCart}
               selectedAddress={selectedAddress}
               prescriptionFile={prescriptionFile}

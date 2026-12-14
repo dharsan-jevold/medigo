@@ -339,7 +339,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <button
               type="button"
               className="dashboard-hero-upload-pill"
-              onClick={() => onNavigate('upload-rx')}
+              onClick={() => onNavigate('pharmacies')}
             >
               <span className="upload-pill-doc-icon" aria-hidden="true">
                 <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
@@ -580,7 +580,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 <button
                   type="button"
                   className="dashboard-how-step-card themed-card"
-                  onClick={() => onNavigate('upload-rx')}
+                  onClick={() => onNavigate('pharmacies')}
                 >
                   <span className="dashboard-how-step-icon" aria-hidden="true">
                     <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
@@ -917,7 +917,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <h4 className="dashboard-footer-heading">More from ZIVIPLUS</h4>
             <ul className="dashboard-footer-links">
               <li><button type="button" onClick={scrollToHowItWorks}>How It Works</button></li>
-              <li><button type="button" onClick={() => onNavigate('upload-rx')}>Upload Prescription</button></li>
+              <li><button type="button" onClick={() => onNavigate('pharmacies')}>Upload Prescription</button></li>
               <li><button type="button" onClick={() => onNavigate('medicines')}>Order Medicines</button></li>
               <li><button type="button" onClick={() => onNavigate('orders')}>Track Order</button></li>
               <li><button type="button" onClick={() => setFooterTopic('Safe & Secure')}>Safe &amp; Secure</button></li>

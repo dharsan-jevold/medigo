@@ -697,11 +697,8 @@ export const Orders: React.FC<OrdersProps> = ({
       <div className="page-header-row">
         <div>
           <h1 className="page-heading">My Orders</h1>
-          <p className="page-subheading">
-            Follow your medicine requests, quotations, payments, and deliveries in one place.
-          </p>
         </div>
-        <button type="button" className="btn-primary requests-new-btn" onClick={() => onNavigate('upload-rx')}>
+        <button type="button" className="btn-primary requests-new-btn" onClick={() => onNavigate('pharmacies')}>
           + New Request
         </button>
       </div>
@@ -742,7 +739,7 @@ export const Orders: React.FC<OrdersProps> = ({
               ? 'Upload your prescription to receive a quotation and begin your order.'
               : 'Try changing the filter tabs above or place a new request.'}
           </p>
-          <button type="button" className="btn-primary" style={{ width: 'auto', margin: '0 auto' }} onClick={() => onNavigate('upload-rx')}>
+          <button type="button" className="btn-primary" style={{ width: 'auto', margin: '0 auto' }} onClick={() => onNavigate('pharmacies')}>
             + New Request
           </button>
         </div>

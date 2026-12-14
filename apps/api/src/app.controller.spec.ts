@@ -3189,4 +3189,95 @@ describe('Quotation, notification gating, payment, and tracking workflow', () =>
     );
     expect(dupOrder).toEqual({ id: 'ord-existing', publicId: 'MG-EX1', customerId: 'cust-1' });
   });
+
+  it('lists verified partner pharmacies with hours and PIN availability and rejects ineligible pharmacy selection', async () => {
+    const db: any = {
+      pharmacy: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 'pharm-1',
+            name: 'Apollo Pharmacy',
+            area: 'Adyar',
+            addressLine1: '12 LB Road',
+            city: 'Chennai',
+            state: 'TN',
+            postalCode: '600020',
+            openingTime: '08:00 AM',
+            closingTime: '10:00 PM',
+            licenseRef: 'DL-TN/2024',
+            phone: '04424410022',
+            logoUrl: null,
+          },
+        ]),
+      },
+      medicine: {
+        findMany: jest.fn().mockResolvedValue([
+          { id: 'med-1', name: 'Dolo', strength: '650mg', dosageForm: 'Tablet', active: true },
+        ]),
+      },
+      $transaction: jest.fn(async (cb: any) =>
+        cb({
+          customer: {
+            findUnique: jest.fn().mockResolvedValue({ id: 'cust-1' }),
+            update: jest.fn().mockResolvedValue({ id: 'cust-1' }),
+          },
+          address: { findFirst: jest.fn().mockResolvedValue({ id: 'addr-1', postalCode: '600020' }) },
+          serviceArea: {
+            findMany: jest.fn().mockResolvedValue([{ id: 'sa-1', pharmacies: [{ pharmacyId: 'pharm-1' }] }]),
+          },
+          pharmacy: { findFirst: jest.fn().mockResolvedValue(null) },
+        })
+      ),
+    };
+    const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
+
+    const listed = await controller.availablePharmacies('600020');
+    expect(listed).toEqual([
+      expect.objectContaining({
+        id: 'pharm-1',
+        name: 'Apollo Pharmacy',
+        operatingHours: '08:00 AM – 10:00 PM',
+        isOpen: true,
+        coverage: 'Serves PIN 600020',
+      }),
+    ]);
+
+    await expect(
+      controller.createCustomerOrder(
+        {
+          phone: '9876543210',
+          addressId: 'addr-1',
+          pharmacyId: 'pharm-other',
+          pharmacyRouting: 'ONLY',
+          items: JSON.stringify([{ medicineId: 'med-1', quantity: 1 }]),
+        } as any,
+        undefined,
+        { user: { role: 'CUSTOMER', sub: 'u-1', customerId: 'cust-1' } }
+      )
+    ).rejects.toThrow('Choose a pharmacy serving your delivery PIN code.');
+
+    const noPhoneTx: any = {
+      customer: { findUniqueOrThrow: jest.fn().mockResolvedValue({ id: 'cust-google', phone: null }) },
+      address: { findFirst: jest.fn().mockResolvedValue({ id: 'addr-1', postalCode: '600020' }) },
+      serviceArea: { findMany: jest.fn().mockResolvedValue([{ id: 'sa-1', pharmacies: [{ pharmacyId: 'pharm-1' }] }]) },
+      order: {
+        create: jest.fn().mockResolvedValue({ id: 'ord-google', publicId: 'MG-G1', status: 'PRESCRIPTION_SUBMITTED', customerId: 'cust-google' }),
+      },
+      auditLog: { create: jest.fn().mockResolvedValue({}) },
+      customerNotification: { create: jest.fn().mockResolvedValue({}) },
+      pharmacyNotification: { createMany: jest.fn().mockResolvedValue({}) },
+    };
+    db.$transaction = jest.fn((cb: any) => cb(noPhoneTx));
+
+    const googleOrder = await controller.createCustomerOrder(
+      {
+        phone: '',
+        addressId: 'addr-1',
+        items: JSON.stringify([{ medicineId: 'med-1', quantity: 1 }]),
+      } as any,
+      undefined,
+      { user: { role: 'CUSTOMER', sub: 'u-google', customerId: 'cust-google' } }
+    );
+    expect(googleOrder).toMatchObject({ id: 'ord-google', publicId: 'MG-G1' });
+  });
 });

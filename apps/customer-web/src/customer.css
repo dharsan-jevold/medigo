@@ -3822,6 +3822,101 @@ body {
   box-shadow: 0 4px 16px rgba(20, 108, 67, 0.1);
 }
 
+.pharmacy-choose-any-btn {
+  min-height: 44px;
+  padding: 10px 20px;
+  border-radius: 12px;
+  margin-bottom: 16px;
+  font-size: 13.5px;
+  box-shadow: 0 4px 12px rgba(63, 192, 38, 0.22);
+}
+
+.pharmacy-card-actions {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.pharmacy-details-btn {
+  flex: 0 0 auto;
+  min-width: 92px;
+  min-height: 42px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pharmacy-choose-btn {
+  flex: 1 1 auto;
+  justify-content: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 0 16px;
+  border-radius: 10px;
+  background-color: #FFFFFF;
+  border: 1.5px solid #3FC026;
+  color: #3FC026;
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 280ms cubic-bezier(0.22, 1, 0.36, 1), border-color 280ms cubic-bezier(0.22, 1, 0.36, 1), color 280ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 280ms cubic-bezier(0.22, 1, 0.36, 1), transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pharmacy-choose-btn svg {
+  color: currentColor;
+  flex-shrink: 0;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), color 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pharmacy-choose-btn:hover,
+.pharmacy-choose-btn:focus-visible {
+  background-color: #3FC026;
+  border-color: #3FC026;
+  color: #FFFFFF;
+  box-shadow: 0 4px 12px rgba(63, 192, 38, 0.22);
+}
+
+.pharmacy-choose-btn:active {
+  background-color: #35AD1E;
+  border-color: #35AD1E;
+  color: #FFFFFF;
+  transform: scale(0.985);
+}
+
+@media (hover: none), (pointer: coarse) {
+  .pharmacy-choose-btn:hover {
+    background-color: #FFFFFF;
+    border-color: #3FC026;
+    color: #3FC026;
+    box-shadow: none;
+  }
+
+  .pharmacy-choose-btn:active {
+    background-color: #3FC026;
+    border-color: #3FC026;
+    color: #FFFFFF;
+    transform: scale(0.98);
+    box-shadow: 0 4px 12px rgba(63, 192, 38, 0.22);
+  }
+}
+
+[data-theme="dark"] .pharmacy-card-actions .pharmacy-choose-btn {
+  background-color: var(--color-card);
+  border-color: #3FC026;
+  color: #3FC026;
+}
+
+[data-theme="dark"] .pharmacy-card-actions .pharmacy-choose-btn:hover,
+[data-theme="dark"] .pharmacy-card-actions .pharmacy-choose-btn:focus-visible,
+[data-theme="dark"] .pharmacy-card-actions .pharmacy-choose-btn:active {
+  background-color: #3FC026;
+  border-color: #3FC026;
+  color: #FFFFFF;
+}
+
 .medicine-card-modern {
   background-color: #FFFFFF;
   border: 1px solid #D9E2DC;
@@ -7128,20 +7223,143 @@ body,
 .upload-rx-banner {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 14px;
-  padding: 13px 18px;
-  border-radius: 14px;
-  background: #ECFCE6;
-  border: 1px solid #C4F0B7;
-  color: #36473E;
+  padding: 14px 18px;
+  border-radius: 16px;
+  background: #FFFFFF;
+  border: 1px solid #C8F0BE;
+  border-left: 4px solid #3FC026;
+  color: var(--color-text-primary);
   font-size: 13px;
   line-height: 1.45;
+  box-shadow: 0 3px 14px rgba(63, 192, 38, 0.06);
+}
+
+.upload-rx-pharmacy-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.upload-rx-pharmacy-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.upload-rx-pharmacy-title-row strong {
+  margin-bottom: 0;
+  color: var(--color-text-primary);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.upload-rx-verified-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #F1FCEB;
+  border: 1px solid #BCEEAB;
+  color: #35AD1E;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.upload-rx-pharmacy-meta {
+  display: block;
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+}
+
+.upload-rx-change-pharmacy-btn {
+  flex-shrink: 0;
+  padding: 8px 15px;
+  border-radius: 10px;
+  border: 1.5px solid #3FC026;
+  background: #FFFFFF;
+  color: #35AD1E;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.upload-rx-change-pharmacy-btn:hover {
+  background: #3FC026;
+  color: #FFFFFF;
+  box-shadow: 0 4px 12px rgba(63, 192, 38, 0.2);
+}
+
+.upload-rx-col-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.upload-rx-col-stack > .upload-rx-card {
+  flex: 1;
+}
+
+.upload-rx-date-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: 12px;
+  border: 1px solid #C8F0BE;
+  background: #F6FEF3;
+}
+
+.upload-rx-date-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.upload-rx-date-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.upload-rx-date-input {
+  max-width: 190px;
+  min-height: 38px;
+  padding: 6px 10px;
+  font-size: 13px;
+  border-color: #C8E2C2;
+  background: #FFFFFF;
+}
+
+.upload-rx-unconfirmed-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.upload-rx-unconfirmed-check input[type="checkbox"] {
+  accent-color: #3FC026;
+  width: 15px;
+  height: 15px;
 }
 
 .upload-rx-banner strong {
   display: block;
-  color: #268913;
-  font-size: 14px;
+  color: var(--color-text-primary);
+  font-size: 15px;
   font-weight: 700;
   margin-bottom: 2px;
 }
@@ -7149,39 +7367,52 @@ body,
 .upload-rx-banner-icon {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: rgba(63, 192, 38, 0.14);
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: #F1FCEB;
+  border: 1px solid #C4F0B7;
   color: #3FC026;
   flex-shrink: 0;
 }
 
 .upload-rx-dropzone {
-  border: 1.5px dashed #8CE27A;
+  border: 1.5px dashed #7AD967;
   border-radius: 16px;
-  padding: 36px 24px;
+  padding: 28px 24px;
   text-align: center;
-  background-color: #F4FDF1;
+  background: linear-gradient(180deg, #FFFFFF 0%, #F4FDF1 100%);
   transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.upload-rx-dropzone-badge {
+  width: 50px;
+  height: 50px;
+  margin: 0 auto 12px;
+  border-radius: 14px;
+  background: #ECFCE6;
+  border: 1px solid #C4F0B7;
+  color: #3FC026;
+  display: grid;
+  place-items: center;
 }
 
 .upload-rx-dropzone:hover,
 .upload-rx-dropzone.is-dragging {
   border-color: #3FC026;
-  background-color: #ECFCE6;
-  box-shadow: 0 8px 24px rgba(63, 192, 38, 0.1);
+  background: #ECFCE6;
+  box-shadow: 0 8px 24px rgba(63, 192, 38, 0.12);
 }
 
 .upload-rx-dropzone h3 {
-  margin: 0 0 6px;
-  font-size: 18px;
+  margin: 0 0 5px;
+  font-size: 17.5px;
   font-weight: 700;
   color: var(--color-text-primary);
 }
 
 .upload-rx-dropzone p {
-  margin: 0 0 20px;
+  margin: 0 0 18px;
   font-size: 13.5px;
   color: var(--color-text-secondary);
 }
@@ -7226,7 +7457,7 @@ body,
   border-radius: 10px;
   border: 1.5px solid #3FC026;
   background: #FFFFFF;
-  color: #248411;
+  color: #35AD1E;
   font-family: inherit;
   font-size: 13.5px;
   font-weight: 700;
@@ -7237,7 +7468,7 @@ body,
 .upload-rx-btn-outline-green:hover {
   background: #ECFCE6;
   border-color: #35AD1E;
-  color: #1D6E0D;
+  color: #2E9B19;
   transform: translateY(-1px);
 }
 
@@ -7274,8 +7505,8 @@ body,
   width: 56px;
   height: 56px;
   border-radius: 10px;
-  background-color: var(--color-primary-light);
-  color: var(--color-primary);
+  background-color: #ECFCE6;
+  color: #3FC026;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -7394,7 +7625,7 @@ body,
 .upload-rx-tool-pill:hover:not(:disabled) {
   background: #ECFCE6;
   border-color: #3FC026;
-  color: #1D6E0D;
+  color: #35AD1E;
 }
 
 .upload-rx-tool-pill:disabled {
@@ -7412,14 +7643,14 @@ body,
   gap: 14px;
   padding: 15px 18px;
   border-radius: 12px;
-  background: #ECFCE6;
+  background: #F4FDF1;
   border: 1px solid #C4F0B7;
   cursor: pointer;
   transition: background-color 0.16s ease, border-color 0.16s ease;
 }
 
 .upload-rx-address-box:hover:not(:disabled) {
-  background: #E2FAD9;
+  background: #ECFCE6;
   border-color: #3FC026;
 }
 
@@ -7435,7 +7666,7 @@ body,
   display: block;
   font-size: 14.5px;
   font-weight: 700;
-  color: #1A3A13;
+  color: var(--color-text-primary);
   line-height: 1.35;
 }
 
@@ -7477,6 +7708,15 @@ body,
 .upload-rx-notes-wrap {
   display: flex;
   flex-direction: column;
+  margin-top: 2px;
+}
+
+.upload-rx-notes-label {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--color-text-primary);
+  margin-bottom: 8px;
 }
 
 .upload-rx-char-count {
@@ -7558,11 +7798,49 @@ body,
 [data-theme="dark"] .upload-rx-banner {
   background: #142212;
   border-color: #294B22;
+  border-left-color: #3FC026;
   color: #D2DFD7;
+}
+
+[data-theme="dark"] .upload-rx-dropzone-badge {
+  background: #1B2C18;
+  border-color: #2E5826;
+  color: #3FC026;
+}
+
+[data-theme="dark"] .upload-rx-date-box {
+  background: #142212;
+  border-color: #294B22;
+}
+
+[data-theme="dark"] .upload-rx-date-input {
+  background: #171A18;
+  border-color: #2D3530;
+  color: #F5F5F5;
 }
 
 [data-theme="dark"] .upload-rx-banner strong {
   color: #3FC026;
+}
+
+[data-theme="dark"] .upload-rx-pharmacy-meta {
+  color: #C7D7CD;
+}
+
+[data-theme="dark"] .upload-rx-verified-pill {
+  background: #1B3318;
+  color: #7CE867;
+}
+
+[data-theme="dark"] .upload-rx-change-pharmacy-btn {
+  background: #141916;
+  border-color: #3FC026;
+  color: #6CE455;
+}
+
+[data-theme="dark"] .upload-rx-change-pharmacy-btn:hover {
+  background: #3FC026;
+  color: #FFFFFF;
 }
 
 [data-theme="dark"] .upload-rx-banner-icon {
@@ -11509,12 +11787,42 @@ body,
   font-size: 14.5px;
   font-weight: 700;
   cursor: pointer;
-  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 280ms cubic-bezier(0.22, 1, 0.36, 1), border-color 280ms cubic-bezier(0.22, 1, 0.36, 1), color 280ms cubic-bezier(0.22, 1, 0.36, 1), transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.dashboard-track-btn:hover {
+.dashboard-track-btn:hover,
+.dashboard-track-btn:focus-visible {
   background: #3FC026;
   border-color: #3FC026;
+  color: #FFFFFF;
+}
+
+.dashboard-track-btn:active {
+  background: #35AD1E;
+  border-color: #35AD1E;
+  color: #FFFFFF;
+  transform: scale(0.985);
+}
+
+.pharmacy-card-actions .pharmacy-choose-btn {
+  gap: 6px;
+  min-height: 42px;
+  padding: 0 16px;
+  background-color: #FFFFFF;
+  font-size: 13.5px;
+}
+
+.pharmacy-card-actions .pharmacy-choose-btn:hover,
+.pharmacy-card-actions .pharmacy-choose-btn:focus-visible {
+  background-color: #3FC026;
+  border-color: #3FC026;
+  color: #FFFFFF;
+}
+
+.pharmacy-card-actions .pharmacy-choose-btn:active {
+  background-color: #35AD1E;
+  border-color: #35AD1E;
   color: #FFFFFF;
 }
 
@@ -12136,6 +12444,10 @@ body,
   .dashboard-track-btn {
     width: 100%;
     justify-content: center;
+  }
+
+  .pharmacy-card-actions .pharmacy-choose-btn {
+    width: auto;
   }
 }
 

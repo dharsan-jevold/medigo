@@ -4,11 +4,14 @@ import './prescription-preferences.css';
 type Props = {
   shops: Pharmacy[];
   selectedId: string;
+  selectedName?: string;
   strict: boolean;
   alternatives: boolean;
   onSelect: (id: string) => void;
   onStrict: (value: boolean) => void;
   onAlternatives: (value: boolean) => void;
+  onChangePharmacy?: () => void;
+  showSummaryHeader?: boolean;
 };
 
 function Choices({ title, labels, value, change }: {
@@ -28,20 +31,51 @@ function Choices({ title, labels, value, change }: {
   </fieldset>;
 }
 
-export function PrescriptionPreferences({ shops, selectedId, strict, alternatives, onSelect, onStrict, onAlternatives }: Props) {
-  const unavailable = selectedId && !shops.some(shop => shop.id === selectedId);
+export function PrescriptionPreferences({
+  shops,
+  selectedId,
+  selectedName,
+  strict,
+  alternatives,
+  onStrict,
+  onAlternatives,
+  onChangePharmacy,
+  showSummaryHeader = false,
+}: Props) {
+  const matchedShop = shops.find(shop => shop.id === selectedId);
+  const unavailable = Boolean(selectedId && !matchedShop);
+  const displayName = matchedShop?.name || selectedName;
+
   return <div className="rx-preferences">
-    <label>Who should fill your request?
-      <select value={selectedId} onChange={event => onSelect(event.target.value)}>
-        <option value="">Any pharmacy serving my address</option>
-        {unavailable && <option value={selectedId} disabled>Choose another pharmacy</option>}
-        {shops.map(shop => <option key={shop.id} value={shop.id}>{shop.name} · {shop.area}</option>)}
-      </select>
-    </label>
-    {unavailable ? <small role="alert">Select a pharmacy serving this address or choose any pharmacy.</small>
-      : selectedId ? <Choices title="If this pharmacy is out of stock" labels={['Try other pharmacies', 'Only this pharmacy']} value={strict} change={onStrict} />
-      : <small>The first available pharmacy can accept your request. If stock runs out, we’ll check with others.</small>}
+    {showSummaryHeader && (
+      <div className="rx-summary-row">
+        <div>
+          <span className="rx-summary-kicker">Fulfillment Pharmacy</span>
+          <strong>{displayName || 'Any available partner pharmacy'}</strong>
+        </div>
+        {onChangePharmacy && (
+          <button type="button" className="rx-change-btn" onClick={onChangePharmacy}>
+            Change Pharmacy
+          </button>
+        )}
+      </div>
+    )}
+    {unavailable ? (
+      <small role="alert">
+        {displayName ? `${displayName} does not serve your current delivery PIN.` : 'Selected pharmacy does not serve your current delivery PIN.'}{' '}
+        {onChangePharmacy ? 'Please choose a pharmacy for this PIN or switch to any available pharmacy.' : ''}
+      </small>
+    ) : selectedId ? (
+      <Choices
+        title="If this pharmacy is out of stock"
+        labels={['Try other pharmacies', 'Only this pharmacy']}
+        value={strict}
+        change={onStrict}
+      />
+    ) : (
+      <small>Any available partner pharmacy serving your PIN will review your prescription first.</small>
+    )}
     <Choices title="Medicines" labels={['Exact medicines only', 'Review alternatives']} value={alternatives} change={onAlternatives} />
-    {alternatives && <small>Proposed alternatives will appear in your quotation before you approve it.</small>}
+    {alternatives && <small>Substitutions require pharmacist review and your approval before payment.</small>}
   </div>;
 }
