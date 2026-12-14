@@ -98,7 +98,7 @@ export const Checkout: React.FC<CheckoutProps> = ({
             </div>
           )}
           <div style={{ display: 'flex', justifyContent: 'center', gap: 14 }}>
-            <button type="button" className="btn-primary" onClick={() => onNavigate('upload-rx')}>
+            <button type="button" className="btn-primary" onClick={() => onNavigate('pharmacies')}>
               Upload Valid Prescription
             </button>
             <button type="button" className="btn-outline" onClick={() => onNavigate('orders')}>

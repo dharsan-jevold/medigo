@@ -5,7 +5,7 @@ import { Prisma, OrderStatus, Role } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'crypto';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDateString, IsEmail, IsEnum, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { PrismaService } from './prisma.service';
 import { JobsService } from './jobs.service';
 import { PrescriptionStorageService } from './prescription-storage.service';
@@ -344,7 +344,11 @@ class RegisterPushTokenDto {
 }
 class CreateOrderDto { @IsString() @Matches(/^\+?[0-9 ()-]{7,20}$/) phone:string; @IsString() name:string; @IsString() area:string; @IsOptional() @IsString() idempotencyKey?:string }
 class CreateCustomerOrderDto {
- @IsString() @Matches(/^\+?[0-9 ()-]{7,20}$/) phone:string;
+ @IsOptional()
+ @Transform(({ value }) => (typeof value === 'string' && !value.trim() ? undefined : value))
+ @IsString()
+ @Matches(/^\+?[0-9 ()-]{7,20}$/, { message: 'Please enter a valid mobile number.' })
+ phone?:string;
  @IsOptional() @IsString() line1?:string;
  @IsOptional() @IsString() area?:string;
  @IsOptional() @IsString() city?:string;
@@ -3074,8 +3078,19 @@ export class AppController {
   return {success:true,ticketId:msg.id};
  }
  @Get('pharmacies') @Roles('ADMIN','CUSTOMER') async availablePharmacies(@Query('postalCode') postalCode?:string){
-  const coverage=postalCode?{serviceAreas:{some:{serviceArea:{active:true,postalCode:postalCode.trim()}}}}:{};
-  return this.db.pharmacy.findMany({where:{active:true,...coverage},select:{id:true,name:true,area:true,licenseRef:true},orderBy:[{area:'asc'},{name:'asc'}]});
+  const cleanPin=postalCode?.trim();
+  const coverage=cleanPin?{serviceAreas:{some:{serviceArea:{active:true,postalCode:cleanPin}}}}:{};
+  const rows=await this.db.pharmacy.findMany({
+   where:{active:true,...coverage},
+   select:{id:true,name:true,area:true,addressLine1:true,city:true,state:true,postalCode:true,openingTime:true,closingTime:true,licenseRef:true,phone:true,logoUrl:true},
+   orderBy:[{area:'asc'},{name:'asc'}]
+  });
+  return rows.map((p:any)=>({
+   ...p,
+   operatingHours:p.openingTime&&p.closingTime?`${p.openingTime} – ${p.closingTime}`:undefined,
+   isOpen:true,
+   coverage:cleanPin?`Serves PIN ${cleanPin}`:'Medicine delivery available'
+  }));
  }
  @Get('medicines') @Roles('ADMIN','CUSTOMER','PHARMACY') async searchMedicines(@Query('q') q='',@Query('category') category=''){
   const query=q.trim();
@@ -3303,14 +3318,19 @@ export class AppController {
   const medicines=medicineIds.length?await this.db.medicine.findMany({where:{id:{in:medicineIds},active:true}}):[];
   if(medicineIds.length&&medicines.length!==medicineIds.length)throw new BadRequestException('One or more selected medicines are unavailable');
   const medicineById=new Map(medicines.map(medicine=>[medicine.id,medicine]));
-  const phone=dto.phone.replace(/[ ()-]/g,'');
+  const rawPhone=(dto.phone||'').trim();
+  const phone=rawPhone.replace(/[ ()-]/g,'');
   const storageKey=file?randomBytes(16).toString('hex'):undefined;
   if(file&&storageKey)await this.prescriptionStorage.write(storageKey,file.buffer);
   try{return await this.db.$transaction(async tx=>{
-   const phoneOwner=await tx.customer.findUnique({where:{phone},select:{id:true}});
    let customer;
-   if(!phoneOwner||phoneOwner.id===p.customerId){
-    customer=await tx.customer.update({where:{id:p.customerId},data:{phone}});
+   if(phone){
+    const phoneOwner=await tx.customer.findUnique({where:{phone},select:{id:true}});
+    if(!phoneOwner||phoneOwner.id===p.customerId){
+     customer=await tx.customer.update({where:{id:p.customerId},data:{phone}});
+    }else{
+     customer=await tx.customer.findUniqueOrThrow({where:{id:p.customerId}});
+    }
    }else{
     customer=await tx.customer.findUniqueOrThrow({where:{id:p.customerId}});
    }
@@ -3338,13 +3358,17 @@ export class AppController {
     if(!orderItems.length&&file){
      orderItems.push({description:'Prescription attached - awaiting pharmacist review',quantity:1,prescribedQuantity:1});
     }
+    const requestedPharmacyId=dto.pharmacyId?.trim()||null;
     const pharmacyRouting=dto.pharmacyRouting ?? 'ANY';
     const candidates=[...new Set(serviceAreas.flatMap(area=>area.pharmacies.map(link=>link.pharmacyId)))];
-    const chosenId=pharmacyRouting==='ANY'?null:dto.pharmacyId?.trim();
+    const chosenId=pharmacyRouting==='ANY'?null:requestedPharmacyId;
     if(pharmacyRouting!=='ANY'&&(!chosenId||!candidates.includes(chosenId))){
      throw new BadRequestException('Choose a pharmacy serving your delivery PIN code.');
     }
-    const chosen=chosenId?await tx.pharmacy.findFirstOrThrow({where:{id:chosenId,active:true},select:{id:true,name:true}}):null;
+    const chosen=chosenId?await (tx.pharmacy?.findFirst?tx.pharmacy.findFirst({where:{id:chosenId,active:true},select:{id:true,name:true}}):this.db.pharmacy.findFirst({where:{id:chosenId,active:true},select:{id:true,name:true}})):null;
+    if(chosenId&&!chosen){
+     throw new BadRequestException('Selected pharmacy is currently unavailable for your delivery PIN code.');
+    }
     const initialStatus:OrderStatus=isUnconfirmed?'NEEDS_DETAILS':chosen?'PHARMACY_ASSIGNED':'PRESCRIPTION_SUBMITTED';
     const order=await tx.order.create({data:{
      publicId:'MG-'+randomBytes(4).toString('hex').toUpperCase(),

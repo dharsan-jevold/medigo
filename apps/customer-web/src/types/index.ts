@@ -29,6 +29,8 @@ export type Pharmacy = {
   logoUrl?: string;
   addressLine1?: string;
   city?: string;
+  state?: string;
+  postalCode?: string;
   latitude?: string | number | null;
   longitude?: string | number | null;
 };

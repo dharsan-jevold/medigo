@@ -128,8 +128,8 @@ export function LandingPage({
       subtitle: 'Share your prescription and get it delivered',
       mobileSubtitle: 'Share your prescription for a verified quote.',
       actionLabel: 'Upload now',
-      targetNav: 'upload-rx' as NavItem,
-      hint: 'Sign in or create an account to upload your prescription securely.',
+      targetNav: 'pharmacies' as NavItem,
+      hint: 'Sign in or create an account to choose a pharmacy and upload your prescription.',
       image: cardRxImg,
       imageAlt: 'Prescription clipboard and stethoscope',
       imageClass: 'is-rx',
@@ -294,8 +294,8 @@ export function LandingPage({
               onClick={() =>
                 onOpenAuth(
                   'login',
-                  'upload-rx',
-                  'Sign in or create an account to upload your prescription securely.'
+                  'pharmacies',
+                  'Sign in or create an account to choose a pharmacy and upload your prescription.'
                 )
               }
             >
@@ -553,8 +553,8 @@ export function LandingPage({
                 onClick={() =>
                   onOpenAuth(
                     'login',
-                    'upload-rx',
-                    'Sign in or create an account to upload your prescription securely.'
+                    'pharmacies',
+                    'Sign in or create an account to choose a pharmacy and upload your prescription.'
                   )
                 }
               >

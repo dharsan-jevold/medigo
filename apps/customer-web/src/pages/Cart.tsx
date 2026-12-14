@@ -59,9 +59,6 @@ export const Cart: React.FC<CartProps> = ({
       <div className="page-header-row">
         <div>
           <h1 className="page-heading">Medicine Cart</h1>
-          <p className="page-subheading">
-            Review your selected medicines, fulfilling pharmacy, and delivery destination before checkout.
-          </p>
         </div>
         {medicineCart.length > 0 && (
           <span className="status-badge status-pill-success" style={{ fontSize: 13, padding: '6px 14px', borderRadius: 20, fontWeight: 700 }}>
@@ -87,7 +84,7 @@ export const Cart: React.FC<CartProps> = ({
               type="button"
               className="btn-primary"
               style={{ width: 'auto', padding: '10px 22px', display: 'inline-flex', alignItems: 'center', gap: 8 }}
-              onClick={() => onNavigate('upload-rx')}
+              onClick={() => onNavigate('pharmacies')}
             >
               <FileUp size={16} />
               <span>Upload Prescription</span>
@@ -261,7 +258,7 @@ export const Cart: React.FC<CartProps> = ({
                   type="button"
                   className="btn-outline"
                   style={{ padding: '8px 16px', fontSize: 12.5, whiteSpace: 'nowrap' }}
-                  onClick={() => onNavigate('upload-rx')}
+                  onClick={() => onNavigate('pharmacies')}
                 >
                   Upload Rx
                 </button>

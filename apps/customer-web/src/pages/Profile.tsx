@@ -77,9 +77,6 @@ export const Profile: React.FC<ProfileProps> = ({
       <div className="page-header-row" style={{ marginBottom: 0 }}>
         <div>
           <h1 className="page-heading">Profile &amp; Settings</h1>
-          <p className="page-subheading">
-            Manage your personal information, delivery addresses, and account security.
-          </p>
         </div>
       </div>
 
@@ -208,12 +205,9 @@ export const Profile: React.FC<ProfileProps> = ({
       <div className="profile-card profile-addresses-card" style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 24 }}>
         <div className="page-header-row profile-address-header" style={{ marginBottom: 18 }}>
           <div>
-            <h3 style={{ margin: '0 0 4px', fontSize: 17, fontWeight: 600, color: 'var(--color-text)' }}>
+            <h3 style={{ margin: 0, fontSize: 17, fontWeight: 600, color: 'var(--color-text)' }}>
               Saved Delivery Addresses
             </h3>
-            <p style={{ margin: 0, fontSize: 13, color: 'var(--color-text-muted)' }}>
-              Manage destination locations for medicine order delivery and express pharmacy zone checking.
-            </p>
           </div>
           <button
             type="button"
@@ -368,9 +362,6 @@ export const Profile: React.FC<ProfileProps> = ({
       <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 22, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14 }}>
         <div>
           <strong style={{ fontSize: 14, color: 'var(--color-text-primary)' }}>Appearance &amp; Theme</strong>
-          <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 2 }}>
-            Switch between light and dark visual themes.
-          </div>
         </div>
         {onToggleTheme && (
           <button
