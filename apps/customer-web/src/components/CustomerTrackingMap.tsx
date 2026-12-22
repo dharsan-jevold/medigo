@@ -15,7 +15,7 @@ let googleMapsReady: Promise<void> | null = null;
 function loadGoogleMaps(apiKey: string): Promise<void> {
   if (!googleMapsReady) {
     setOptions({ key: apiKey, v: 'weekly' });
-    googleMapsReady = importLibrary('maps').then(() => undefined);
+    googleMapsReady = Promise.all([importLibrary('maps'), importLibrary('marker')]).then(() => undefined);
   }
   return googleMapsReady;
 }
@@ -40,7 +40,7 @@ function formatDuration(seconds: number): string {
 export function CustomerTrackingMap({ order, apiKey, onRequestRoute }: Props) {
   const mapElement = useRef<HTMLDivElement>(null);
   const map = useRef<google.maps.Map | null>(null);
-  const markers = useRef<google.maps.Marker[]>([]);
+  const markers = useRef<google.maps.marker.AdvancedMarkerElement[]>([]);
   const routeLine = useRef<google.maps.Polyline | null>(null);
   const requestRoute = useRef(onRequestRoute);
   const [route, setRoute] = useState<TrackingRoute | null>(null);
@@ -100,6 +100,7 @@ export function CustomerTrackingMap({ order, apiKey, onRequestRoute }: Props) {
         map.current = new google.maps.Map(mapElement.current, {
           center: { lat: 0, lng: 0 },
           zoom: 2,
+          mapId: import.meta.env.VITE_GOOGLE_MAPS_MAP_ID || 'DEMO_MAP_ID',
           mapTypeControl: false,
           streetViewControl: false,
           fullscreenControl: true,
@@ -114,7 +115,7 @@ export function CustomerTrackingMap({ order, apiKey, onRequestRoute }: Props) {
 
     return () => {
       active = false;
-      markers.current.forEach((marker) => marker.setMap(null));
+      markers.current.forEach((marker) => { marker.map = null; });
       routeLine.current?.setMap(null);
       map.current = null;
       setMapReady(false);
@@ -129,29 +130,34 @@ export function CustomerTrackingMap({ order, apiKey, onRequestRoute }: Props) {
 
   useEffect(() => {
     if (!mapReady || !map.current) return;
-    markers.current.forEach((marker) => marker.setMap(null));
+    markers.current.forEach((marker) => { marker.map = null; });
     markers.current = [];
     routeLine.current?.setMap(null);
     routeLine.current = null;
 
     const bounds = new google.maps.LatLngBounds();
     const coordinates: Coordinate[] = [];
+    const addMarker = (position: Coordinate, title: string, glyphText: string) => {
+      const marker = new google.maps.marker.AdvancedMarkerElement({ map: map.current, position, title });
+      marker.append(new google.maps.marker.PinElement({ glyphText }));
+      markers.current.push(marker);
+    };
     const origin = mapCoordinates.origin;
     const destination = mapCoordinates.destination;
 
     if (origin && route?.originType === 'PHARMACY') {
-      markers.current.push(new google.maps.Marker({ map: map.current, position: origin, title: 'Partner pharmacy', label: 'P' }));
+      addMarker(origin, 'Partner pharmacy', 'P');
       coordinates.push(origin);
     }
     if (mapCoordinates.rider) {
-      markers.current.push(new google.maps.Marker({ map: map.current, position: mapCoordinates.rider, title: 'Latest delivery partner location', label: 'R' }));
+      addMarker(mapCoordinates.rider, 'Latest delivery partner location', 'R');
       coordinates.push(mapCoordinates.rider);
     } else if (origin && route?.originType === 'DELIVERY_PARTNER') {
-      markers.current.push(new google.maps.Marker({ map: map.current, position: origin, title: 'Last known delivery partner location', label: 'R' }));
+      addMarker(origin, 'Last known delivery partner location', 'R');
       coordinates.push(origin);
     }
     if (destination) {
-      markers.current.push(new google.maps.Marker({ map: map.current, position: destination, title: 'Delivery address', label: 'H' }));
+      addMarker(destination, 'Delivery address', 'H');
       coordinates.push(destination);
     }
     if (route?.path.length) {

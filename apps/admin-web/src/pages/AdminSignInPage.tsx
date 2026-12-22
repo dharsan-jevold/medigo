@@ -153,36 +153,28 @@ export default function AdminSignInPage({
           </div>
           <div className="admin-brand-text">
             <span className="admin-brand-title">ZIVIPLUS</span>
-            <span className="admin-brand-subtitle">CARE, DELIVERED</span>
+            <span className="admin-brand-subtitle">ADMIN PORTAL</span>
           </div>
         </div>
 
         <div className="admin-branding-content">
-          <p className="admin-hero-eyebrow">Admin portal</p>
-          <h1 className="admin-hero-heading">{verifying ? <>Secure Access<br />to Admin Portal</> : <>Manage Your<br />Operations</>}</h1>
-          <p className="admin-hero-description">{verifying ? 'Verify your identity to reset your admin password.' : 'Control orders, pharmacies, deliveries and settlements from a single dashboard.'}</p>
-          <ul className="admin-feature-tiles">
-            <li><InlineIcon name="package" />Orders</li>
-            <li><InlineIcon name="grid" />Pharmacies</li>
-            <li><InlineIcon name="truck" />Deliveries</li>
-            <li><InlineIcon name="report" />Reports</li>
-          </ul>
-        </div>
-        <div className="admin-branding-bottom" aria-hidden="true">
-          <div className="admin-laptop">
-            <div className="admin-laptop-toolbar" />
-            <div className="admin-laptop-charts">
-              {verifying ? <InlineIcon name="lock" size={44} /> : <><div className="admin-chart-bars"><i /><i /><i /><i /></div>
-              <div className="admin-chart-ring" /></>}
+          <div className="admin-portal-hero">
+            <div>
+              <h1 className="admin-hero-heading">Manage your<br />operations.</h1>
+              <p className="admin-hero-description">Oversee orders, pharmacies and deliveries.</p>
             </div>
           </div>
-          <div className="admin-medical-case">+</div>
+          <ul className="admin-portal-workflows">
+            <li><h2>Order review</h2><p>Review prescription requests and order status.</p><InlineIcon name="file" size={22} /></li>
+            <li><h2>Pharmacies</h2><p>Manage pharmacy access and settlements.</p><InlineIcon name="grid" size={22} /></li>
+            <li><h2>Delivery tracking</h2><p>Follow delivery partners and active orders.</p><InlineIcon name="truck" size={22} /></li>
+          </ul>
         </div>
       </section>
 
       <section className="admin-form-panel" aria-label={resetOpen ? "Password recovery" : "Sign in"}>
-        <div className="admin-login-card">
-          {verifying ? <div className="admin-code-envelope" aria-hidden="true"><span>******</span></div> : <div className="admin-auth-lock"><InlineIcon name="lock" size={28} /></div>}
+        <div className={resetOpen ? "admin-login-card" : "admin-login-card admin-login-entry"}>
+          {verifying ? <div className="admin-code-envelope" aria-hidden="true"><span>******</span></div> : resetOpen ? <div className="admin-card-brand-sub">Admin portal</div> : <div className="admin-auth-lock"><InlineIcon name="lock" size={28} /></div>}
           <h2 className="admin-card-heading">{resetOpen ? (resetStage === 'verify' ? 'Verify your code' : 'Create a new password') : 'Admin sign in'}</h2>
           {resetOpen && <p className="admin-card-subtitle">{resetStage === 'verify' ? 'Check the registered admin inbox for your six-digit code.' : 'Use 8 to 72 characters for your new admin password.'}</p>}
 

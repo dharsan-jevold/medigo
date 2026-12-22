@@ -3,6 +3,7 @@ import { confirmAction } from "../../../shared-assets/confirm-action";
 import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react';
 import { formatOrderStatus, orderStatuses } from '../services/order-statuses';
 import { InlineIcon } from '../components/InlineIcon';
+import { AdminSuccessToast } from '../components/AdminSuccessToast';
 import { exportPharmacyFinancialsExcel, exportPharmacyFinancialsPdf } from '../utils/pharmacyFinancialExport';
 import { useModalAccessibility } from '../components/useModalAccessibility';
 
@@ -553,7 +554,7 @@ function ServiceAreaManagement({ request }: { request: Request }) {
   </form>;
   return <section className="workspace service-area-management">
     {error && <p className="error" role="alert">{error}</p>}
-    {notice && <p className="success" role="status">{notice}</p>}
+    {notice && <AdminSuccessToast message={notice} onDismiss={() => setNotice('')} />}
     {!draft && <div className="service-area-toolbar"><span>{zones.length} service zones configured</span><button type="button" className="primary" onClick={startCreate}>Create service zone</button></div>}
     {draft && !draft.id && zoneEditor}
     {loading ? <p className="muted" role="status">Loading service zones…</p> : zones.length ? <div className="service-area-list">{zones.map((zone) => {
@@ -680,7 +681,7 @@ function RefundCancellationManagement({ request }: { request: Request }) {
       <p>Cancel eligible orders and track manual refunds for cancelled orders. Process payments separately through your payment provider.</p>
     </header>
     {error && <p className="error" role="alert">{error}</p>}
-    {notice && <p className="success" role="status">{notice}</p>}
+    {notice && <AdminSuccessToast message={notice} onDismiss={() => setNotice('')} />}
     {!loading && <div className="refund-summary" aria-label="Refund and cancellation summary">
       <article><span>Orders eligible to cancel</span><strong>{openOrders.length}</strong></article>
       <article><span>Refunds pending</span><strong>{orders.filter((order) => order.refundStatus === 'PENDING' || order.status === 'REFUND_PENDING').length}</strong></article>
@@ -1949,7 +1950,7 @@ function DeliveryAssignments({ request, onWorkflowCountsChange }: { request: Req
   return <section className="panel admin-panel">
     <div className="admin-toolbar"><div><h2>Ready orders without an active delivery assignment</h2><p className="muted">Send a priority offer to an active, available partner serving the PIN code. The partner must accept; if unanswered, normal dispatch resumes after 30 seconds.</p></div><span className="muted">{orders.length} waiting</span></div>
     {error && <p className="error">{error}</p>}
-    {success && <p className="success">{success}</p>}
+    {success && <AdminSuccessToast message={success} onDismiss={() => setSuccess('')} />}
     <div className="table-wrap"><table className="admin-responsive-table delivery-assignment-table"><thead><tr><th>Order</th><th>Status</th><th>Area</th><th>PIN code</th><th>Ready since</th><th>Time ready</th><th>Delivery action</th></tr></thead><tbody>
       {orders.map((order) => {
         const deliveryReadyAt = order.deliveryReadyAt || order.createdAt;
@@ -2154,7 +2155,7 @@ function PrescriptionManagement({
 
   return <section className="workspace admin-prescription-workspace">
     {error && <p className="error" role="alert">{error}</p>}
-    {notice && <p className="success admin-workflow-feedback" role="status">{notice}</p>}
+    {notice && <AdminSuccessToast message={notice} onDismiss={() => setNotice('')} />}
 
     <div className="admin-prescription-tabs" role="group" aria-label={view === 'quotations' ? 'Quotation workflow filters' : 'Prescription request filters'}>
       {tabs.map(t => <button
@@ -2479,17 +2480,7 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
   useModalAccessibility(Boolean(billModal), () => setBillModal(null), billModalRef, Boolean(settlingBillId));
   useModalAccessibility(showSettlementModal, () => setShowSettlementModal(false), settlementModalRef, payoutSubmitting);
 
-  useEffect(() => {
-    if (!notice) return;
-    const timeoutId = window.setTimeout(() => setNotice(''), 5000);
-    return () => window.clearTimeout(timeoutId);
-  }, [notice]);
-
-  const settlementToast = notice && <div className="financial-success-toast" role="status" aria-live="polite">
-    <span className="financial-success-toast-icon" aria-hidden="true">✓</span>
-    <div className="financial-success-toast-copy"><strong>Settlement recorded</strong><p>{notice}</p></div>
-    <button type="button" className="financial-success-toast-dismiss" aria-label="Dismiss notification" onClick={() => setNotice('')}>×</button>
-  </div>;
+  const settlementToast = notice && <AdminSuccessToast title="Settlement recorded" message={notice} onDismiss={() => setNotice('')} />;
 
   async function loadDirectory(searchVal = dirSearch, statusVal = dirStatus) {
     setDirLoading(true);
@@ -3724,12 +3715,6 @@ function DeliverySettlementManagement({ request }: { request: Request }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  useEffect(() => {
-    if (!notice) return;
-    const timeoutId = window.setTimeout(() => setNotice(''), 5000);
-    return () => window.clearTimeout(timeoutId);
-  }, [notice]);
-
   async function load() {
     setLoading(true);
     setLoadError(false);
@@ -3837,11 +3822,7 @@ function DeliverySettlementManagement({ request }: { request: Request }) {
   return <section className="financial-panel delivery-settlements-workspace">
     <header className="financial-panel-heading"><div><h2>Delivery partner payouts</h2></div></header>
     {error && <p className="error" role="alert">{error}</p>}
-    {notice && <div className="financial-success-toast" role="status" aria-live="polite">
-      <span className="financial-success-toast-icon" aria-hidden="true">✓</span>
-      <div className="financial-success-toast-copy"><strong>Payout updated</strong><p>{notice}</p></div>
-      <button type="button" className="financial-success-toast-dismiss" aria-label="Dismiss notification" onClick={() => setNotice('')}>×</button>
-    </div>}
+    {notice && <AdminSuccessToast title="Payout updated" message={notice} onDismiss={() => setNotice('')} />}
     <div className="admin-metrics financial-pharmacy-detail-metrics delivery-settlement-metrics" aria-label="Delivery settlement totals" aria-busy={loading}>
       <article className="admin-metric neutral">
         <div><span>Paid to partners</span><i aria-hidden="true" /></div>

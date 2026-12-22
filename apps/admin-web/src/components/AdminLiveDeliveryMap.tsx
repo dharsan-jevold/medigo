@@ -22,26 +22,12 @@ type Props = {
   onRequestRoute: (orderId: string) => Promise<TrackingRoute>;
 };
 
-const darkMapStyles: google.maps.MapTypeStyle[] = [
-  { elementType: 'geometry', stylers: [{ color: '#202124' }] },
-  { elementType: 'labels.text.fill', stylers: [{ color: '#8a8d91' }] },
-  { elementType: 'labels.text.stroke', stylers: [{ color: '#202124' }] },
-  { featureType: 'administrative', elementType: 'geometry.stroke', stylers: [{ color: '#45484c' }] },
-  { featureType: 'landscape', elementType: 'geometry', stylers: [{ color: '#242629' }] },
-  { featureType: 'poi', elementType: 'geometry', stylers: [{ color: '#292b2e' }] },
-  { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#3a3d40' }] },
-  { featureType: 'road', elementType: 'geometry.stroke', stylers: [{ color: '#171819' }] },
-  { featureType: 'road', elementType: 'labels.text.fill', stylers: [{ color: '#b5b7ba' }] },
-  { featureType: 'transit', elementType: 'geometry', stylers: [{ color: '#303236' }] },
-  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#111820' }] },
-];
-
 let googleMapsReady: Promise<void> | null = null;
 
 function loadGoogleMaps(apiKey: string): Promise<void> {
   if (!googleMapsReady) {
     setOptions({ key: apiKey, v: 'weekly' });
-    googleMapsReady = importLibrary('maps')
+    googleMapsReady = Promise.all([importLibrary('maps'), importLibrary('marker')])
       .then(() => undefined)
       .catch((error: unknown) => {
         googleMapsReady = null;
@@ -84,7 +70,10 @@ export function AdminLiveDeliveryMap({
 }: Props) {
   const element = useRef<HTMLDivElement>(null);
   const map = useRef<google.maps.Map | null>(null);
-  const markers = useRef<google.maps.Marker[]>([]);
+  const latestBounds = useRef<google.maps.LatLngBounds | null>(null);
+  const framed = useRef('');
+  const [canRecenter, setCanRecenter] = useState(false);
+  const markers = useRef<google.maps.marker.AdvancedMarkerElement[]>([]);
   const routeLine = useRef<google.maps.Polyline | null>(null);
   const routeRequest = useRef(onRequestRoute);
   const [ready, setReady] = useState(false);
@@ -131,6 +120,8 @@ export function AdminLiveDeliveryMap({
         map.current = new google.maps.Map(element.current, {
           center: { lat: 20.5937, lng: 78.9629 },
           zoom: 5,
+          colorScheme: dark ? 'DARK' : 'LIGHT',
+          mapId: import.meta.env.VITE_GOOGLE_MAPS_MAP_ID || 'DEMO_MAP_ID',
           mapTypeControl: false,
           streetViewControl: false,
           fullscreenControl: true,
@@ -145,21 +136,19 @@ export function AdminLiveDeliveryMap({
 
     return () => {
       active = false;
-      markers.current.forEach((marker) => marker.setMap(null));
+      markers.current.forEach((marker) => { marker.map = null; });
       routeLine.current?.setMap(null);
       map.current = null;
+      framed.current = '';
+      latestBounds.current = null;
+      setCanRecenter(false);
       setReady(false);
     };
-  }, [apiKey]);
+  }, [apiKey, dark]);
 
   useEffect(() => {
     if (!ready || !map.current) return;
-    map.current.setOptions({ styles: dark ? darkMapStyles : null });
-  }, [dark, ready]);
-
-  useEffect(() => {
-    if (!ready || !map.current) return;
-    markers.current.forEach((marker) => marker.setMap(null));
+    markers.current.forEach((marker) => { marker.map = null; });
     markers.current = [];
     routeLine.current?.setMap(null);
     routeLine.current = null;
@@ -168,23 +157,18 @@ export function AdminLiveDeliveryMap({
     const bounds = new google.maps.LatLngBounds();
     const points: Coordinate[] = [];
     const addMarker = (point: Coordinate, title: string, color: string) => {
-      markers.current.push(new google.maps.Marker({
+      const marker = new google.maps.marker.AdvancedMarkerElement({
         map: activeMap,
         position: { lat: point.latitude, lng: point.longitude },
         title,
-        icon: {
-          path: google.maps.SymbolPath.CIRCLE,
-          scale: 8,
-          fillColor: color,
-          fillOpacity: 1,
-          strokeColor: '#ffffff',
-          strokeWeight: 3,
-        },
-      }));
+      });
+      marker.append(new google.maps.marker.PinElement({ background: color, borderColor: '#ffffff', glyphColor: '#ffffff' }));
+      markers.current.push(marker);
       points.push(point);
     };
 
-    if (isCoordinate(courier)) addMarker(courier, courierLabel || 'Delivery partner', '#35bd4a');
+    const rider = isCoordinate(courier) ? courier : route?.originType === 'DELIVERY_PARTNER' ? route.origin : null;
+    if (isCoordinate(rider)) addMarker(rider, courierLabel || 'Delivery partner', '#35bd4a');
     const dropLocation = isCoordinate(destination) ? destination : route?.destination;
     if (isCoordinate(dropLocation)) addMarker(dropLocation, 'Customer drop-off', '#ed4264');
     if (!isCoordinate(courier) && route?.originType === 'PHARMACY') {
@@ -196,22 +180,33 @@ export function AdminLiveDeliveryMap({
       routeLine.current = new google.maps.Polyline({
         map: activeMap,
         path,
-        strokeColor: '#3fc026',
+        strokeColor: dark ? '#aa97ff' : '#664be2',
         strokeOpacity: 0.95,
-        strokeWeight: 5,
+        strokeWeight: 6,
       });
       path.forEach((point) => bounds.extend(point));
     }
 
     points.forEach((point) => bounds.extend({ lat: point.latitude, lng: point.longitude }));
-    if (!bounds.isEmpty()) {
-      if (points.length > 1 || route?.path.length) activeMap.fitBounds(bounds, 48);
-      else {
-        activeMap.setCenter({ lat: points[0].latitude, lng: points[0].longitude });
-        activeMap.setZoom(15);
-      }
+    latestBounds.current = bounds.isEmpty() ? null : bounds;
+    setCanRecenter(!bounds.isEmpty());
+    const view = orderId + (route?.path.length ? ':route' : ':points:' + points.length);
+    if (!bounds.isEmpty() && framed.current !== view) {
+      framed.current = view;
+      centerDelivery();
     }
-  }, [courier, courierLabel, destination, ready, route]);
+  }, [courier, courierLabel, destination, ready, route, dark, orderId]);
+
+  function centerDelivery() {
+    const bounds = latestBounds.current;
+    if (!map.current || !bounds) return;
+    if (bounds.getNorthEast().equals(bounds.getSouthWest())) {
+      map.current.setCenter(bounds.getCenter());
+      map.current.setZoom(15);
+    } else {
+      map.current.fitBounds(bounds, 48);
+    }
+  }
 
   return <>
     <div
@@ -220,6 +215,7 @@ export function AdminLiveDeliveryMap({
       role="application"
       aria-label="Google map showing the delivery partner, customer drop-off, and road route"
     />
+    {ready && canRecenter && <button type="button" className="admin-route-recenter" onClick={centerDelivery}>Recenter</button>}
     {mapError && <p className="admin-live-delivery-map-error" role="alert">{mapError}</p>}
     <div className={`admin-live-map-route-status${routeError ? ' has-error' : ''}`} role={routeError ? 'alert' : 'status'}>
       {routeLoading ? 'Calculating delivery route…' : routeError || (route ? formatRoute(route) : 'Route details unavailable')}

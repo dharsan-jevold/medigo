@@ -674,76 +674,61 @@ html.admin-login-html body {
 .admin-signin-btn { background: linear-gradient(110deg, #40a919, #268316); font-size: 15px; }
 
 @media (min-width: 901px) {
-  .admin-auth-page { grid-template-columns: minmax(0, 59fr) minmax(350px, 41fr); }
-  .admin-branding-panel { padding-block: clamp(20px, 4vh, 44px); }
-  .admin-branding-content { max-width: 640px; margin-block-start: clamp(26px, 7vh, 76px); }
-  .admin-hero-eyebrow {
-    display: inline-block;
-    padding: 7px 15px;
-    border: 1px solid #ffffff75;
-    border-radius: 30px;
-    color: white;
-    background: #24630952;
-    text-transform: uppercase;
+  .admin-auth-page { grid-template-columns: minmax(0, 63fr) minmax(335px, 37fr); }
+  .admin-branding-panel {
+    justify-content: space-between;
+    padding: clamp(28px, 4.3vw, 68px);
+    gap: 36px;
+    background: var(--admin-brand-gradient);
   }
-  .admin-hero-heading { font-size: clamp(44px, 4.2vw, 80px); font-weight: 800; }
-  .admin-hero-description { max-width: 38ch; color: white; font-size: clamp(16px, 1.35vw, 24px); line-height: 1.4; }
-  .admin-feature-tiles {
+  .admin-branding-panel::before { display: none; }
+  .admin-brand-icon-wrap { background: transparent; box-shadow: none; }
+  .admin-brand-subtitle { color: white; }
+  .admin-branding-content { max-width: none; margin: auto 0; }
+  .admin-portal-hero { max-width: 620px; }
+  .admin-portal-hero .admin-hero-heading {
+    margin: 0;
+    font-size: clamp(44px, 4.5vw, 78px);
+    line-height: 1.03;
+    letter-spacing: -.05em;
+  }
+  .admin-portal-hero .admin-hero-description {
+    margin: 18px 0 0;
+    color: #183112;
+    max-width: 38ch;
+    font-size: clamp(16px, 1.25vw, 21px);
+    line-height: 1.5;
+  }
+  .admin-portal-workflows {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: clamp(6px, 1vw, 18px);
-    max-width: 580px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(14px, 2vw, 32px);
+    margin: clamp(36px, 7vh, 76px) 0 0;
     padding: 0;
-    margin: clamp(18px, 3.4vh, 36px) 0 0;
     list-style: none;
   }
-  .admin-feature-tiles li {
+  .admin-portal-workflows li {
     display: grid;
-    justify-items: center;
+    align-content: start;
     gap: 9px;
-    padding: clamp(10px, 1.2vw, 20px) 2px;
-    border: 1px solid #ffffff48;
-    border-radius: 15px;
-    background: #ffffff14;
-    color: white;
-    font-size: clamp(11px, 1vw, 16px);
-    font-weight: 650;
+    border-top: 1px solid #ffffff75;
+    padding-top: 18px;
   }
-  .admin-feature-tiles svg { width: 28px; height: 28px; }
-  .admin-branding-bottom { align-items: center; justify-content: center; min-height: 140px; }
-  .admin-laptop {
-    position: relative;
-    width: clamp(150px, 17vw, 280px);
-    aspect-ratio: 1.85;
-    border: 7px solid #b4d89f;
-    border-radius: 11px;
-    background: linear-gradient(145deg, #fff, #eaf5dd);
-    box-shadow: 0 12px 20px #23551d30;
+  .admin-portal-workflows svg {
+    grid-row: 1;
+    box-sizing: content-box;
+    padding: 10px;
+    border-radius: 12px;
+    background: #eef7e2;
+    color: #346524;
   }
-  .admin-laptop::after {
-    content: ''; position: absolute; inset: 100% -12% auto; height: 10px;
-    border-radius: 2px 2px 80% 80%; background: #d8ead0;
-  }
-  .admin-laptop-toolbar { height: 12%; background: #d3e8ca; }
-  .admin-laptop-charts { display: flex; align-items: center; justify-content: space-evenly; height: 88%; }
-  .admin-chart-bars { display: flex; align-items: end; gap: 5px; width: 36%; height: 52%; }
-  .admin-chart-bars i { flex: 1; height: 30%; border-radius: 2px; background: #80bb66; }
-  .admin-chart-bars i:nth-child(2) { height: 54%; }
-  .admin-chart-bars i:nth-child(3) { height: 76%; }
-  .admin-chart-bars i:nth-child(4) { height: 100%; }
-  .admin-chart-ring { width: 23%; aspect-ratio: 1; border-radius: 50%; border: 8px solid #85c475; border-top-color: #d2e9be; }
-  .admin-medical-case {
-    z-index: 1; align-self: center; margin: 58px 0 0 -15px; padding: 0 12px;
-    background: linear-gradient(145deg, #abda96, #4b9637); border: 2px solid #bfdfa8;
-    color: white; font-size: 44px; line-height: 1.2; font-weight: 750; border-radius: 10px;
-  }
-  .admin-login-card { max-width: 540px; background: #fff; border-radius: 26px; }
+  .admin-portal-workflows h2 { margin: 4px 0 0; font-size: clamp(15px, 1.35vw, 22px); color: white; }
+  .admin-portal-workflows p { margin: 0; font-size: 14px; line-height: 1.5; color: #142c0f; }
+  .admin-login-card { max-width: 420px; padding: clamp(22px, 2.9vw, 38px); border-radius: 22px; }
+  .admin-auth-page:not(.admin-code-page) .admin-card-heading,
+  .admin-auth-page:not(.admin-code-page) .admin-card-subtitle { text-align: left; }
 }
-
-.admin-card-heading + .admin-signin-form {
-  margin-top: clamp(20px, 3vh, 28px);
-}
-
+.admin-signin-btn { background: #347b08; }
 .admin-code-page .admin-feature-tiles, .admin-code-page .admin-medical-case { display: none; }
 .admin-code-page .admin-card-subtitle { max-width: 32ch; }
 .admin-code-page .admin-laptop-charts { color: #347d24; }
@@ -804,3 +789,23 @@ html.admin-login-html body {
 /* Reset uses the sign-in layout with extra room for the field controls. */
 .admin-create-password .admin-password-toggle { width: 40px; height: 44px; right: 2px; }
 .admin-create-password .admin-text-button { align-self: center; min-height: 40px; }
+
+.admin-auth-page .admin-brand-header { flex-direction: row; align-items: center; gap: 12px; text-align: left; }
+.admin-auth-page .admin-brand-icon-wrap { width: clamp(60px, 5.8vw, 86px); height: clamp(60px, 5.8vw, 86px); }
+.admin-auth-page .admin-brand-mascot { width: 100%; height: 100%; }
+.admin-auth-page .admin-brand-title { font-size: clamp(28px, 2.5vw, 42px); letter-spacing: -.04em; }
+.admin-auth-page .admin-brand-subtitle { font-size: 10px; letter-spacing: .18em; }
+
+.admin-auth-page .admin-login-entry {
+  max-width: 540px;
+  padding: clamp(24px, 3.2vw, 48px);
+  border-radius: 26px;
+  background: white;
+}
+.admin-auth-page .admin-login-entry .admin-card-heading { text-align: center; }
+.admin-login-entry .admin-auth-lock { margin-bottom: 18px; }
+.admin-login-entry .admin-signin-btn {
+  background: linear-gradient(110deg, #40a919, #268316);
+  color: white;
+}
+.admin-login-entry .admin-signin-btn:hover:not(:disabled) { background: #287c14; }
