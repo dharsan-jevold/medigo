@@ -11,7 +11,7 @@ import AdminOrdersPage, { OrdersPanel, type AdminOrderFilters } from './AdminOrd
 import AdminReportsPage from './AdminReportsPage';
 import AdminSupportQueriesPage from './AdminSupportQueriesPage';
 import { InlineIcon } from '../components/InlineIcon';
-import { AdminLiveDeliveryMap } from '../components/AdminLiveDeliveryMap';
+import { AdminLiveDeliveryMap, type TrackingRoute } from '../components/AdminLiveDeliveryMap';
 import { formatOrderStatus, isOrderStatusFilter, orderStatuses, statusesForFilter } from '../services/order-statuses';
 import '../dashboard.css';
 import '../../../shared-assets/medigo-card-background.css';
@@ -941,15 +941,15 @@ function DashboardApp({ application }: { application: Role }) {
       return (
         <AdminSignInPage
           onLogin={login}
-          onSendReset={async (email) => {
-            await request('/auth/admin-password-reset/send', { method: 'POST', body: JSON.stringify({ email }) });
+          onSendReset={async () => {
+            await request('/auth/admin-password-reset/send', { method: 'POST' });
           }}
-          onVerifyReset={async (email, otp) => {
-            const result = await request<{ verificationToken: string }>('/auth/admin-password-reset/verify', { method: 'POST', body: JSON.stringify({ email, otp }) });
+          onVerifyReset={async (otp) => {
+            const result = await request<{ verificationToken: string }>('/auth/admin-password-reset/verify', { method: 'POST', body: JSON.stringify({ otp }) });
             return result.verificationToken;
           }}
-          onResetPassword={async (email, verificationToken, password) => {
-            await request('/auth/admin-password-reset/complete', { method: 'POST', body: JSON.stringify({ email, verificationToken, password }) });
+          onResetPassword={async (verificationToken, password) => {
+            await request('/auth/admin-password-reset/complete', { method: 'POST', body: JSON.stringify({ verificationToken, password }) });
           }}
           busy={busy}
           error={error}
@@ -1703,7 +1703,6 @@ function OrderDetails({ application, darkMode, order, pharmacies, serviceAreas, 
   useEffect(() => {
     setMapTheme(darkMode ? 'dark' : 'light');
   }, [darkMode]);
-  const hasMapLocation = hasDeliveryLocation || hasDropLocation;
   const deliveryDestination = [order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ')
     || 'Delivery address unavailable';
   const latestAttempt = order.deliveryAttempts?.[0];
@@ -1841,13 +1840,17 @@ function OrderDetails({ application, darkMode, order, pharmacies, serviceAreas, 
           <i aria-hidden="true" />{hasDeliveryLocation ? 'Location received' : 'Waiting for location'}
         </span>
       </header>
-      {hasMapLocation ? <div className="admin-live-delivery-map-card">
+      <div className="admin-live-delivery-map-card">
         <div className={`admin-live-delivery-map-frame${mapTheme === 'dark' ? ' map-dark' : ''}`}>
           <AdminLiveDeliveryMap
+            orderId={order.id}
+            locationKey={latestDeliveryLocation?.recordedAt || ''}
+            apiKey={import.meta.env.VITE_GOOGLE_MAPS_API_KEY || ''}
             courier={hasDeliveryLocation ? { latitude: deliveryLatitude, longitude: deliveryLongitude } : null}
             courierLabel={deliveryPartnerLocationName || 'Delivery partner'}
             destination={hasDropLocation ? { latitude: Number(order.address?.latitude), longitude: Number(order.address?.longitude) } : null}
             dark={mapTheme === 'dark'}
+            onRequestRoute={(orderId) => request<TrackingRoute>(`/orders/${encodeURIComponent(orderId)}/tracking-route`)}
           />
           <div className="admin-live-map-badge">
             <span className={`admin-live-map-pulse-dot${hasDeliveryLocation ? '' : ' is-idle'}`} />
@@ -1877,9 +1880,7 @@ function OrderDetails({ application, darkMode, order, pharmacies, serviceAreas, 
             <strong>{deliveryDestination}</strong>
           </div>
         </div>
-      </div> : <p className="admin-live-delivery-empty">
-        The partner has not shared a location for this delivery yet. Location will appear here after sharing starts in the delivery app.
-      </p>}
+      </div>
     </section>}
 
     {(latestUpdate || (showPrescription && !!order.files?.length)) && <div className="order-detail-context-grid">

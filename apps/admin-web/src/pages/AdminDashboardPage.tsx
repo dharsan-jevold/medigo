@@ -82,7 +82,7 @@ function AdminOverview({
   return <>
     <p className="admin-dashboard-subtitle">A focused view of order activity, delivery progress, and medicine demand.</p>
     <div className="admin-metrics" aria-label="Order summary">
-      {orderMetrics.map((item) => <button type="button" className={'admin-metric ' + item.tone} key={item.label} onClick={() => openOrders(item.status, item.range)} aria-label={`View ${item.value ?? 0} ${item.label.toLowerCase()} orders`}>
+      {orderMetrics.map((item) => <button type="button" className={'admin-metric ' + item.tone} data-has-orders={(item.value ?? 0) > 0} key={item.label} onClick={() => openOrders(item.status, item.range)} aria-label={`View ${item.value ?? 0} ${item.label.toLowerCase()} orders`}>
         <div><span>{item.label}</span><span className="admin-metric-icon"><InlineIcon name={item.icon} size={18} /></span></div>
         <strong>{item.value ?? '\u2014'}</strong>
         <small>{item.detail}</small>
@@ -91,12 +91,12 @@ function AdminOverview({
     <section className="admin-operations admin-work-queue" aria-label="Admin work queue">
       <header><div><h2>Work queue</h2><p>Items waiting for your review or approval.</p></div></header>
       <div className="admin-operation-grid">
-        <button type="button" className="admin-operation-card" onClick={() => navigate('Prescription Requests')}>
+        <button type="button" className="admin-operation-card" data-has-work={(workflowCounts?.prescriptionRequests ?? 0) > 0} onClick={() => navigate('Prescription Requests')}>
           <span className="admin-operation-count">{workflowCounts?.prescriptionRequests.toLocaleString() ?? '—'}</span>
           <span className="admin-operation-copy"><strong>Manual assignments</strong><small>Monitor pharmacy searches and manage older requests.</small></span>
           <span className="admin-operation-action">View requests<b aria-hidden="true">&rarr;</b></span>
         </button>
-        <button type="button" className="admin-operation-card" onClick={() => navigate('Pharmacy Quotations')}>
+        <button type="button" className="admin-operation-card" data-has-work={(workflowCounts?.pharmacyQuotations ?? 0) > 0} onClick={() => navigate('Pharmacy Quotations')}>
           <span className="admin-operation-count">{workflowCounts?.pharmacyQuotations.toLocaleString() ?? '—'}</span>
           <span className="admin-operation-copy"><strong>Awaiting customer</strong><small>Track quotes sent to customers.</small></span>
           <span className="admin-operation-action">View quotations<b aria-hidden="true">&rarr;</b></span>

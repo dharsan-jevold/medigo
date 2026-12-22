@@ -97,7 +97,10 @@ class EmailOtpDto {
 class VerifyEmailOtpDto extends EmailOtpDto {
  @IsString() @Matches(/^\d{6}$/) otp:string;
 }
-class ResetAdminPasswordDto extends EmailOtpDto {
+class VerifyAdminResetDto {
+ @IsString() @Matches(/^\d{6}$/) otp:string;
+}
+class ResetAdminPasswordDto {
  @IsString() @MinLength(20) @MaxLength(2048) verificationToken:string;
  @IsString() @MinLength(8) @MaxLength(72) password:string;
 }
@@ -1227,28 +1230,32 @@ export class AppController {
   const resolvedAvatarUrl=user.avatarUrl||user.customer?.avatarUrl||null;
   return {accessToken,user:{id:user.id,email:user.email,role:user.role,customerId:user.customerId,avatarUrl:resolvedAvatarUrl,...(registrationSetup?{registrationRequired:true,registration:{name:user.registration!.name,phone:user.registration!.phone}}:{})}};
  }
- @Public() @Throttle({default:{limit:3,ttl:300000}}) @Post('auth/admin-password-reset/send') async sendAdminPasswordReset(@Body() dto:EmailOtpDto){
-  const email=dto.email.trim().toLowerCase();
-  const admin=await this.db.user.findFirst({where:{email,role:Role.ADMIN,active:true},select:{id:true}});
+ private async recoveryAdmin(db:PrismaService|Prisma.TransactionClient=this.db){
+  const admins=await db.user.findMany({where:{role:Role.ADMIN,active:true},select:{id:true,email:true},take:2});
+  return admins.length===1?admins[0]:null;
+ }
+ @Public() @Throttle({default:{limit:3,ttl:300000}}) @Post('auth/admin-password-reset/send') async sendAdminPasswordReset(){
+  const admin=await this.recoveryAdmin();
   if(admin){
    try {
-    await this.partnerMessaging.sendEmailOtp(email,'ADMIN_PASSWORD_RESET');
+    await this.partnerMessaging.sendEmailOtp(admin.email,'ADMIN_PASSWORD_RESET');
    } catch (cause) {
     this.logger.error('Could not send an admin password recovery email',cause instanceof Error?cause.stack:undefined);
    }
   }
-  return {accepted:true,message:'If an active admin account matches that email and email delivery is available, a verification code will be sent.'};
+  return {accepted:true,message:'Recovery request accepted.'};
  }
- @Public() @Throttle({default:{limit:5,ttl:300000}}) @Post('auth/admin-password-reset/verify') async verifyAdminPasswordReset(@Body() dto:VerifyEmailOtpDto){
-  return {verificationToken:await this.partnerMessaging.verifyEmailOtp(dto.email,dto.otp,'ADMIN_PASSWORD_RESET')};
+ @Public() @Throttle({default:{limit:5,ttl:300000}}) @Post('auth/admin-password-reset/verify') async verifyAdminPasswordReset(@Body() dto:VerifyAdminResetDto){
+  const admin=await this.recoveryAdmin();
+  if(!admin)throw new UnauthorizedException('The admin account could not be verified');
+  return {verificationToken:await this.partnerMessaging.verifyEmailOtp(admin.email,dto.otp,'ADMIN_PASSWORD_RESET')};
  }
  @Public() @Throttle({default:{limit:5,ttl:300000}}) @Post('auth/admin-password-reset/complete') async completeAdminPasswordReset(@Body() dto:ResetAdminPasswordDto){
-  const email=dto.email.trim().toLowerCase();
   const passwordHash=await bcrypt.hash(dto.password,12);
   return this.db.$transaction(async tx=>{
-   const user=await tx.user.findFirst({where:{email,role:Role.ADMIN,active:true},select:{id:true}});
+   const user=await this.recoveryAdmin(tx);
    if(!user)throw new UnauthorizedException('The admin account could not be verified');
-   await this.partnerMessaging.consumeEmailVerification(dto.verificationToken,email,'ADMIN_PASSWORD_RESET',tx);
+   await this.partnerMessaging.consumeEmailVerification(dto.verificationToken,user.email,'ADMIN_PASSWORD_RESET',tx);
    await tx.user.update({where:{id:user.id},data:{passwordHash}});
    await tx.authSession.updateMany({where:{userId:user.id,revokedAt:null},data:{revokedAt:new Date()}});
    await tx.auditLog.create({data:{actorId:user.id,action:'ADMIN_PASSWORD_RESET',resourceType:'User',resourceId:user.id}});

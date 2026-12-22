@@ -1,15 +1,39 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { InlineIcon } from '../components/InlineIcon';
 import './AdminSignIn.css';
 
 const medigoLogo = new URL('../medigo-logo.png', import.meta.url).href;
 
 interface AdminSignInPageProps {
   onLogin: (event: FormEvent<HTMLFormElement>) => Promise<void>;
-  onSendReset: (email: string) => Promise<void>;
-  onVerifyReset: (email: string, otp: string) => Promise<string>;
-  onResetPassword: (email: string, verificationToken: string, password: string) => Promise<void>;
+  onSendReset: () => Promise<void>;
+  onVerifyReset: (otp: string) => Promise<string>;
+  onResetPassword: (verificationToken: string, password: string) => Promise<void>;
   busy: boolean;
   error: string;
+}
+
+function ResetPasswordField({ label, confirm, busy }: { label: string; confirm: boolean; busy: boolean }) {
+  const [visible, setVisible] = useState(false);
+  const id = confirm ? 'confirm-password' : 'reset-password';
+  return (
+    <div className="admin-signin-field-group">
+      <label htmlFor={id}><InlineIcon name="lock" />{label}</label>
+      <div className="admin-signin-input-wrap admin-password-field">
+        <input id={id} name={id} type={visible ? 'text' : 'password'} autoComplete="new-password"
+          placeholder={confirm ? 'Re-enter new password' : 'Enter new password'}
+          minLength={8} maxLength={72} required disabled={busy} />
+        <button className="admin-password-toggle" type="button" disabled={busy}
+          aria-label={`${visible ? 'Hide' : 'Show'} ${label.toLowerCase()}`} aria-pressed={visible}
+          onClick={() => setVisible(!visible)}>
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" />
+            {visible && <path d="m3 3 18 18" />}
+          </svg>
+        </button>
+      </div>
+    </div>
+  );
 }
 
 export default function AdminSignInPage({
@@ -23,11 +47,10 @@ export default function AdminSignInPage({
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
-  const [resetStage, setResetStage] = useState<'request' | 'verify' | 'password'>('request');
-  const [resetEmail, setResetEmail] = useState('');
+  const [resetStage, setResetStage] = useState<'verify' | 'password'>('verify');
   const [resetOtp, setResetOtp] = useState('');
   const [verificationToken, setVerificationToken] = useState('');
-  const [resetPassword, setResetPassword] = useState('');
+  const creatingPassword = resetOpen && resetStage === 'password';
   const [resetBusy, setResetBusy] = useState(false);
   const [resetError, setResetError] = useState('');
   const [resetMessage, setResetMessage] = useState('');
@@ -37,14 +60,34 @@ export default function AdminSignInPage({
     return () => document.documentElement.classList.remove('admin-login-html');
   }, []);
 
+  const verifying = resetOpen && resetStage === 'verify';
+  const [resendAt, setResendAt] = useState(0);
+  const [secondsLeft, setSecondsLeft] = useState(0);
+  const [caret, setCaret] = useState(0);
+
+  useEffect(() => {
+    if (!resendAt) return;
+    const tick = () => {
+      const seconds = Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));
+      setSecondsLeft(seconds);
+      if (!seconds) setResendAt(0);
+    };
+    tick();
+    const timer = window.setInterval(tick, 500);
+    return () => window.clearInterval(timer);
+  }, [resendAt]);
+
   async function requestResetCode() {
     setResetError('');
     setResetMessage('');
     setResetBusy(true);
     try {
-      await onSendReset(resetEmail);
+      if (Date.now() < resendAt) return;
+      await onSendReset();
+      setResendAt(Date.now() + 60000);
+      setCaret(0);
       setResetStage('verify');
-      setResetMessage('If an active admin account matches and email delivery is available, a verification code will be sent.');
+      setResetOtp('');
     } catch (cause) {
       setResetError(cause instanceof Error ? cause.message : 'Could not send the verification code');
     } finally {
@@ -52,17 +95,13 @@ export default function AdminSignInPage({
     }
   }
 
-  async function sendResetCode(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    await requestResetCode();
-  }
 
   async function verifyResetCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setResetError('');
     setResetBusy(true);
     try {
-      setVerificationToken(await onVerifyReset(resetEmail, resetOtp));
+      setVerificationToken(await onVerifyReset(resetOtp));
       setResetStage('password');
     } catch (cause) {
       setResetError(cause instanceof Error ? cause.message : 'Could not verify the code');
@@ -73,16 +112,22 @@ export default function AdminSignInPage({
 
   async function updatePassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const resetPassword = String(fields.get('reset-password') ?? '');
+    if (resetPassword !== fields.get('confirm-password')) {
+      setResetError('The passwords do not match. Re-enter your new password.');
+      event.currentTarget.querySelector<HTMLInputElement>('#confirm-password')?.focus();
+      return;
+    }
     setResetError('');
     setResetBusy(true);
     try {
-      await onResetPassword(resetEmail, verificationToken, resetPassword);
+      await onResetPassword(verificationToken, resetPassword);
       setResetOpen(false);
-      setResetStage('request');
+      setResetStage('verify');
       setResetOtp('');
       setVerificationToken('');
-      setResetPassword('');
-      setResetMessage('Password updated. Sign in with your new password.');
+        setResetMessage('Password updated. Sign in with your new password.');
     } catch (cause) {
       setResetError(cause instanceof Error ? cause.message : 'Could not update the password');
     } finally {
@@ -92,16 +137,15 @@ export default function AdminSignInPage({
 
   function closeReset() {
     setResetOpen(false);
-    setResetStage('request');
+    setResetStage('verify');
     setResetError('');
     setResetMessage('');
     setResetOtp('');
     setVerificationToken('');
-    setResetPassword('');
   }
 
   return (
-    <main className="admin-auth-page">
+    <main className={verifying ? "admin-auth-page admin-code-page" : creatingPassword ? "admin-auth-page admin-create-password" : "admin-auth-page"}>
       <section className="admin-branding-panel" aria-label="About ZIVIPLUS">
         <div className="admin-brand-header" aria-label="ZIVIPLUS">
           <div className="admin-brand-icon-wrap">
@@ -114,90 +158,76 @@ export default function AdminSignInPage({
         </div>
 
         <div className="admin-branding-content">
-          <p className="admin-hero-eyebrow">CARE, CONNECTED</p>
-          <h1 className="admin-hero-heading">
-            Healthcare made
-            <br />
-            simpler for
-            <br />
-            everyone.
-          </h1>
-          <p className="admin-hero-description">
-            From trusted pharmacies to your doorstep, ZIVIPLUS brings every
-            step of care together.
-          </p>
+          <p className="admin-hero-eyebrow">Admin portal</p>
+          <h1 className="admin-hero-heading">{verifying ? <>Secure Access<br />to Admin Portal</> : <>Manage Your<br />Operations</>}</h1>
+          <p className="admin-hero-description">{verifying ? 'Verify your identity to reset your admin password.' : 'Control orders, pharmacies, deliveries and settlements from a single dashboard.'}</p>
+          <ul className="admin-feature-tiles">
+            <li><InlineIcon name="package" />Orders</li>
+            <li><InlineIcon name="grid" />Pharmacies</li>
+            <li><InlineIcon name="truck" />Deliveries</li>
+            <li><InlineIcon name="report" />Reports</li>
+          </ul>
         </div>
-
-        <div className="admin-branding-bottom">
-          <svg className="admin-login-illustration" viewBox="0 0 520 340" fill="none" role="img" aria-label="First aid kit surrounded by healthcare symbols">
-            <path d="M20 285c78-40 145-45 216-25 73 20 136 10 264-15v95H20v-55Z" fill="#D6EDE0"/>
-            <path d="M105 180v-36c0-15 12-27 27-27h104c15 0 27 12 27 27v36" stroke="#B1D4C1" strokeWidth="10"/>
-            <rect x="91" y="163" width="190" height="128" rx="20" fill="white"/>
-            <path d="M91 189h190" stroke="#E4F1E9" strokeWidth="9"/>
-            <rect x="125" y="207" width="122" height="64" rx="12" fill="#E4F3E9"/>
-            <path d="M186 220v38m-19-19h38" stroke="#287C62" strokeWidth="12" strokeLinecap="round"/>
-            <circle cx="365" cy="96" r="48" fill="#D8EDE1"/>
-            <circle cx="365" cy="96" r="25" fill="#B9DCC9"/>
-            <path d="m53 143 8 17 19 3-14 13 4 19-17-9-17 9 4-19-14-13 19-3 8-17Z" fill="#F3C75A"/>
-            <rect x="301" y="213" width="81" height="62" rx="13" fill="#F5D778"/>
-            <path d="m318 242 18 17 33-36" stroke="white" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round"/>
-            <path d="M39 291h81m184 0h77" stroke="#A7CDB7" strokeWidth="3" strokeLinecap="round"/>
-            <path d="M54 217c18-29 44-38 70-26v63H54c-15-10-24-23 0-37Zm318 42c14-29 39-42 69-34l12 48h-70c-13-5-20-6-11-14Z" fill="#82B99B"/>
-            <path d="M69 209c17 13 27 29 30 49m286-4c11-17 25-28 43-31" stroke="#D8EDE1" strokeWidth="5" strokeLinecap="round"/>
-            <path d="m301 111 22 39" stroke="#F2C44F" strokeWidth="13" strokeLinecap="round"/>
-            <path d="m295 115 20 35" stroke="#FFE7A1" strokeWidth="5" strokeLinecap="round"/>
-            <circle cx="414" cy="166" r="7" fill="#F3C75A"/>
-            <circle cx="77" cy="185" r="5" fill="#F3C75A"/>
-            <path d="M270 290c17-16 38-17 56-2" stroke="#5CA17F" strokeWidth="4" strokeLinecap="round"/>
-          </svg>
-          <p className="admin-login-tagline">Thoughtful care. Right to your door.</p>
+        <div className="admin-branding-bottom" aria-hidden="true">
+          <div className="admin-laptop">
+            <div className="admin-laptop-toolbar" />
+            <div className="admin-laptop-charts">
+              {verifying ? <InlineIcon name="lock" size={44} /> : <><div className="admin-chart-bars"><i /><i /><i /><i /></div>
+              <div className="admin-chart-ring" /></>}
+            </div>
+          </div>
+          <div className="admin-medical-case">+</div>
         </div>
       </section>
 
-      <section className="admin-form-panel" aria-label="Sign in">
+      <section className="admin-form-panel" aria-label={resetOpen ? "Password recovery" : "Sign in"}>
         <div className="admin-login-card">
-          <p className="admin-card-brand-sub">ZIVIPLUS PORTAL</p>
-          <h2 className="admin-card-heading">Welcome back</h2>
-          <p className="admin-card-subtitle">{resetOpen ? 'Recover access to your admin account.' : 'Sign in to continue to your account.'}</p>
+          {verifying ? <div className="admin-code-envelope" aria-hidden="true"><span>******</span></div> : <div className="admin-auth-lock"><InlineIcon name="lock" size={28} /></div>}
+          <h2 className="admin-card-heading">{resetOpen ? (resetStage === 'verify' ? 'Verify your code' : 'Create a new password') : 'Admin sign in'}</h2>
+          {resetOpen && <p className="admin-card-subtitle">{resetStage === 'verify' ? 'Check the registered admin inbox for your six-digit code.' : 'Use 8 to 72 characters for your new admin password.'}</p>}
 
           {resetOpen ? (
             <form
               className="admin-signin-form"
-              onSubmit={(event) => void (resetStage === 'request'
-                ? sendResetCode(event)
-                : resetStage === 'verify'
+              onSubmit={(event) => void (resetStage === 'verify'
                   ? verifyResetCode(event)
                   : updatePassword(event))}
             >
-              <label className="admin-signin-field" htmlFor="reset-email">
-                <span>Admin email address</span>
-                <input id="reset-email" type="email" autoComplete="username" required value={resetEmail} onChange={(event) => setResetEmail(event.currentTarget.value)} disabled={resetBusy || resetStage !== 'request'} />
-              </label>
               {resetStage === 'verify' && (
-                <label className="admin-signin-field" htmlFor="reset-otp">
-                  <span>6-digit email code</span>
-                  <input id="reset-otp" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={resetOtp} onChange={(event) => setResetOtp(event.currentTarget.value)} disabled={resetBusy} />
+                <label className="admin-code-entry">
+                  <span className="sr-only">Six-digit verification code</span>
+                  {Array.from({ length: 6 }, (_, index) => (
+                    <span key={index} aria-hidden="true" className={index === Math.min(caret, 5) ? 'code-cell current' : 'code-cell'}>{resetOtp[index]}</span>
+                  ))}
+                  <input id="reset-otp" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required value={resetOtp}
+                    onChange={event => {
+                      const digits = event.currentTarget.value.replace(/[^0-9]/g, '').slice(0, 6);
+                      setResetOtp(digits);
+                      setCaret(Math.min(event.currentTarget.selectionStart ?? digits.length, digits.length));
+                    }}
+                    onSelect={event => setCaret(event.currentTarget.selectionStart ?? resetOtp.length)}
+                    readOnly={resetBusy} autoFocus />
                 </label>
               )}
               {resetStage === 'password' && (
-                <label className="admin-signin-field" htmlFor="reset-password">
-                  <span>New password</span>
-                  <input id="reset-password" type="password" autoComplete="new-password" minLength={8} maxLength={72} required value={resetPassword} onChange={(event) => setResetPassword(event.currentTarget.value)} disabled={resetBusy} />
-                </label>
+                <>
+                  <ResetPasswordField label="New password" confirm={false} busy={resetBusy} />
+                  <ResetPasswordField label="Confirm password" confirm busy={resetBusy} />
+                </>
               )}
               {resetMessage && <p className="admin-reset-message" role="status">{resetMessage}</p>}
               {resetError && <p className="admin-error-banner" role="alert">{resetError}</p>}
               <button className="admin-signin-btn" type="submit" disabled={resetBusy}>
-                {resetBusy ? 'Please wait…' : resetStage === 'request' ? 'SEND VERIFICATION CODE' : resetStage === 'verify' ? 'VERIFY CODE' : 'UPDATE PASSWORD'}
+                {resetBusy ? 'Please wait…' : resetStage === 'verify' ? 'Verify code' : 'Update password'}
               </button>
-              {resetStage === 'verify' && <button className="admin-text-button" type="button" disabled={resetBusy} onClick={() => void requestResetCode()}>Resend code</button>}
-              <button className="admin-text-button" type="button" onClick={closeReset}>Back to sign in</button>
+              {resetStage === 'verify' && <button className="admin-text-button" type="button" disabled={resetBusy || secondsLeft > 0} onClick={() => void requestResetCode()}><InlineIcon name="clock" /> {secondsLeft ? `Resend code in ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, '0')}` : 'Resend code'}</button>}
+              <button className="admin-text-button" type="button" disabled={resetBusy} onClick={closeReset}>Back to sign in</button>
             </form>
           ) : (
           <>
           <form className="admin-signin-form" onSubmit={(event) => void onLogin(event)}>
             <div className="admin-signin-field-group">
-              <label htmlFor="admin-email">Email address</label>
+              <label htmlFor="admin-email"><InlineIcon name="mail" />Email address</label>
               <div className="admin-signin-input-wrap">
                 <input
                   id="admin-email"
@@ -205,13 +235,13 @@ export default function AdminSignInPage({
                   type="email"
                   autoComplete="username"
                   required
-                  placeholder="Email address"
+                  placeholder="Enter your email"
                   disabled={busy}
                 />
               </div>
             </div>
             <div className="admin-signin-field-group">
-              <label htmlFor="admin-password">Password</label>
+              <label htmlFor="admin-password"><InlineIcon name="lock" />Password</label>
               <div className="admin-signin-input-wrap admin-password-field">
                 <input
                   id="admin-password"
@@ -219,7 +249,7 @@ export default function AdminSignInPage({
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
                   required
-                  placeholder="Password"
+                  placeholder="Enter your password"
                   disabled={busy}
                 />
                 <button className="admin-password-toggle" type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword((visible) => !visible)} disabled={busy}>
@@ -245,14 +275,14 @@ export default function AdminSignInPage({
                 <input type="checkbox" name="rememberMe" checked={rememberMe} onChange={(event) => setRememberMe(event.currentTarget.checked)} disabled={busy} />
                 <span>Remember me</span>
               </label>
-              <button className="admin-text-button" type="button" onClick={() => { setResetOpen(true); setResetMessage(''); setResetError(''); }}>Forgot password?</button>
+              <button className="admin-text-button" type="button" onClick={() => { setResetOpen(true); void requestResetCode(); }}>Forgot password?</button>
             </div>
 
             {error && <p className="admin-error-banner" role="alert">{error}</p>}
             {resetMessage && <p className="admin-reset-message" role="status">{resetMessage}</p>}
 
             <button className="admin-signin-btn" type="submit" disabled={busy}>
-              {busy ? 'Signing in…' : 'SIGN IN'}
+              {busy ? 'Signing in…' : 'Sign in'}
             </button>
           </form>
           </>
