@@ -36,9 +36,6 @@ export const Help: React.FC<HelpProps> = ({
       <div className="page-header-row">
         <div>
           <h1 className="page-heading">Patient Help & Support Center</h1>
-          <p className="page-subheading">
-            Have questions about prescription clarity, medicine quotes, or delivery status? Reach our dedicated healthcare team.
-          </p>
         </div>
       </div>
 

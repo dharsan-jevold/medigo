@@ -29,6 +29,8 @@ export type Pharmacy = {
   logoUrl?: string;
   addressLine1?: string;
   city?: string;
+  state?: string;
+  postalCode?: string;
   latitude?: string | number | null;
   longitude?: string | number | null;
 };
@@ -104,6 +106,9 @@ export type Order = {
   paymentMethod?: string;
   paymentStatus?: string;
   paymentRef?: string;
+  refundStatus?: string | null;
+  refundAmount?: string | number | null;
+  refundReference?: string | null;
   items: OrderItem[];
   files?: PrescriptionFileRef[];
   estimates: Estimate[];
@@ -120,6 +125,8 @@ export type Order = {
   prescriptionExpiryDate?: string | null;
   issueDateUnconfirmed?: boolean;
   prescriptionVerificationStatus?: string | null;
+  pharmacyRouting?: string | null;
+  acceptsAlternatives?: boolean;
   preferredPharmacy?: string | null;
   specialInstructions?: string | null;
   retailPrice?: string | number | null;

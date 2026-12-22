@@ -1,5 +1,5 @@
 import React from 'react';
-import type { CartItem, Pharmacy, Address, Medicine, NavItem } from '../types';
+import type { CartItem, Address, Medicine, NavItem } from '../types';
 import {
   ShoppingBag,
   Building2,
@@ -16,15 +16,15 @@ import {
 } from '../components/Icons';
 
 export interface CartProps {
+  routingFields: React.ReactNode;
   medicineCart: CartItem[];
-  selectedPharmacy: Pharmacy;
   selectedAddress: Address | null;
   prescriptionFile: File | null;
   busy?: boolean;
   prescriptionNotes?: string;
   onSetPrescriptionNotes?: (notes: string) => void;
   onSubmitRequest?: () => Promise<void> | void;
-  submittedOrder?: { publicId: string; id: string; status: string } | null;
+  submittedOrder?: { preferredPharmacy?: string | null; publicId: string; id: string; status: string } | null;
   onDismissSubmittedOrder?: () => void;
   onUpdateCartQuantity: (medicine: Medicine, delta: number) => void;
   onUpdatePrescribedQuantity?: (medicine: Medicine, prescribedQty: number) => void;
@@ -35,7 +35,7 @@ export interface CartProps {
 
 export const Cart: React.FC<CartProps> = ({
   medicineCart,
-  selectedPharmacy,
+  routingFields,
   selectedAddress,
   prescriptionFile,
   busy = false,
@@ -59,9 +59,6 @@ export const Cart: React.FC<CartProps> = ({
       <div className="page-header-row">
         <div>
           <h1 className="page-heading">Medicine Cart</h1>
-          <p className="page-subheading">
-            Review your selected medicines, fulfilling pharmacy, and delivery destination before checkout.
-          </p>
         </div>
         {medicineCart.length > 0 && (
           <span className="status-badge status-pill-success" style={{ fontSize: 13, padding: '6px 14px', borderRadius: 20, fontWeight: 700 }}>
@@ -87,7 +84,7 @@ export const Cart: React.FC<CartProps> = ({
               type="button"
               className="btn-primary"
               style={{ width: 'auto', padding: '10px 22px', display: 'inline-flex', alignItems: 'center', gap: 8 }}
-              onClick={() => onNavigate('upload-rx')}
+              onClick={() => onNavigate('pharmacies')}
             >
               <FileUp size={16} />
               <span>Upload Prescription</span>
@@ -261,7 +258,7 @@ export const Cart: React.FC<CartProps> = ({
                   type="button"
                   className="btn-outline"
                   style={{ padding: '8px 16px', fontSize: 12.5, whiteSpace: 'nowrap' }}
-                  onClick={() => onNavigate('upload-rx')}
+                  onClick={() => onNavigate('pharmacies')}
                 >
                   Upload Rx
                 </button>
@@ -271,31 +268,8 @@ export const Cart: React.FC<CartProps> = ({
 
           {/* Right Column: Pharmacy, Delivery Address, and Checkout Actions */}
           <div>
-            {/* Fulfillment Pharmacy Card */}
-            <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 16 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-primary)', letterSpacing: 0.5 }}>FULFILLMENT STORE</span>
-                <button
-                  type="button"
-                  style={{ background: 'none', border: 'none', color: 'var(--color-primary)', fontWeight: 700, fontSize: 12, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                  onClick={() => onNavigate('pharmacies')}
-                >
-                  <RotateCcw size={12} />
-                  <span>Change</span>
-                </button>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-                <div style={{ width: 38, height: 38, borderRadius: 10, backgroundColor: 'var(--color-primary-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-primary)', flexShrink: 0 }}>
-                  <Building2 size={20} />
-                </div>
-                <div>
-                  <strong style={{ fontSize: 14, color: 'var(--color-text-primary)' }}>{selectedPharmacy.name}</strong>
-                  <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)', marginTop: 2 }}>{selectedPharmacy.area}, Chennai</div>
-                  <div style={{ fontSize: 11.5, color: 'var(--color-text-muted)', marginTop: 2 }}>
-                    Verified Licensed Partner · Hours: {selectedPharmacy.operatingHours || '8:00 AM – 11:00 PM'}
-                  </div>
-                </div>
-              </div>
+            <div className="themed-card" style={{ padding: 18, marginBottom: 16 }}>
+              {routingFields}
             </div>
 
             {/* Delivery Destination Card */}
@@ -335,7 +309,7 @@ export const Cart: React.FC<CartProps> = ({
                 Request &amp; Final Quotation Process
               </h4>
               <p style={{ margin: '0 0 14px', fontSize: 12.5, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
-                Submitting your request sends your selected items and preferred store ({selectedPharmacy.name}) to ZIVIPLUS Admin for verification and pharmacy assignment. Once Admin prepares and approves your final quotation, you can review it before paying.
+                Your request goes directly to a pharmacy serving your address. Review the pharmacy’s quotation before paying.
               </p>
 
               <div className="medigo-banner medigo-banner--success medigo-banner--compact" style={{ display: 'block', padding: '10px 12px', marginBottom: 16 }}>
@@ -344,7 +318,7 @@ export const Cart: React.FC<CartProps> = ({
                   <span>No payment required now</span>
                 </span>
                 <p style={{ margin: '3px 0 0', fontSize: 11.5, lineHeight: 1.4, opacity: 0.9 }}>
-                  You only pay after ZIVIPLUS Admin sends your final quotation and you choose to approve it.
+                  You only pay after the pharmacy sends your final quotation and you choose to approve it.
                 </p>
               </div>
 
@@ -424,7 +398,7 @@ export const Cart: React.FC<CartProps> = ({
               Medicine Request Submitted
             </h2>
             <p style={{ margin: '0 0 16px', fontSize: 13.5, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
-              Your medicine request has been submitted to ZIVIPLUS Admin for verification and partner pharmacy assignment.
+              Your medicine request has been sent for pharmacy review.
             </p>
 
             <div className="themed-surface-box" style={{ padding: 16, marginBottom: 20, textAlign: 'left' }}>
@@ -435,12 +409,12 @@ export const Cart: React.FC<CartProps> = ({
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>Status:</span>
                 <span className="status-badge status-pill-amber" style={{ fontSize: 12, fontWeight: 700, padding: '3px 10px', borderRadius: 20 }}>
-                  Pending Admin Review
+                  Pending pharmacy review
                 </span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>Preferred Pharmacy:</span>
-                <strong style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>{selectedPharmacy.name}</strong>
+                <strong style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>{submittedOrder.preferredPharmacy || 'Any available pharmacy'}</strong>
               </div>
             </div>
 
@@ -450,9 +424,9 @@ export const Cart: React.FC<CartProps> = ({
                 <span>What happens next?</span>
               </strong>
               <ol style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 12, lineHeight: 1.5 }}>
-                <li>ZIVIPLUS Admin reviews your request and assigns an authorized partner pharmacy.</li>
-                <li>The pharmacy submits its quote to Admin, who prepares and sends your final quotation.</li>
-                <li>Once Admin submits the final quotation, you can accept or reject it—and live tracking activates after payment confirmation.</li>
+                <li>A pharmacy checks stock and reviews your request.</li>
+                <li>The pharmacy sends you an itemized quotation.</li>
+                <li>Accept or decline the quotation before payment.</li>
               </ol>
             </div>
 

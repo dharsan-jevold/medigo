@@ -1,8 +1,9 @@
 import type { ReactNode, SVGProps } from 'react';
 
-type IconName = 'alert' | 'check' | 'close' | 'file' | 'lock' | 'moon' | 'package' | 'refresh' | 'sun' | 'thermometer' | 'truck';
+type IconName = 'search' | 'alert' | 'check' | 'close' | 'file' | 'lock' | 'moon' | 'package' | 'refresh' | 'sun' | 'thermometer' | 'truck';
 
 const paths: Record<IconName, ReactNode> = {
+  search: <><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></>,
   alert: <><path d="m10.3 3.9-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3.1l-8-14a2 2 0 0 0-3.4 0Z" /><path d="M12 9v4m0 4h.01" /></>,
   check: <path d="m5 12 4 4L19 6" />,
   close: <path d="m18 6-12 12M6 6l12 12" />,

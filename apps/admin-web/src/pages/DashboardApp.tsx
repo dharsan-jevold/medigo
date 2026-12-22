@@ -1,3 +1,4 @@
+import { PrescriptionRoute, isSearching, routeStatus } from '../../../shared-assets/PrescriptionRoute';
 import { requestErrorMessage, requestFetch } from "../../../shared-assets/request-state";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import AdminOperations from './AdminOperations';
@@ -26,6 +27,8 @@ type Order = {
   paymentMethod?: string | null;
   paymentStatus?: string | null;
   paymentRef?: string | null;
+  pharmacyRouting?: string | null;
+  acceptsAlternatives?: boolean;
   preferredPharmacy?: string | null;
   specialInstructions?: string | null;
   retailPrice?: string | number | null;
@@ -1769,7 +1772,7 @@ function OrderDetails({ application, darkMode, order, pharmacies, serviceAreas, 
   const paymentStatusLabel = order.paymentStatus?.replaceAll('_', ' ') || 'Pending';
 
   const statusGuidance: Record<string, string> = {
-    PRESCRIPTION_SUBMITTED: 'Prescription received. Admin must review and assign a registered pharmacy partner.',
+    PRESCRIPTION_SUBMITTED: 'Prescription received. Awaiting pharmacy assignment.',
     ADMIN_REVIEW: 'Admin is reviewing prescription and selecting an appropriate partner pharmacy.',
     PHARMACY_ASSIGNED: 'Pharmacy partner assigned. Waiting for pharmacy stock verification and wholesale quotation.',
     AWAITING_PHARMACY_QUOTATION: 'Pharmacy is reviewing items and preparing wholesale partner quotation.',
@@ -1803,11 +1806,13 @@ function OrderDetails({ application, darkMode, order, pharmacies, serviceAreas, 
     <button className="quiet" onClick={back}>← Back to orders</button>
     <header className="order-detail-heading">
       <div><span className="eyebrow">ORDER REQUEST</span><h2>{order.publicId}</h2></div>
-      <span className="status">{formatOrderStatus(order.status)}</span>
+      <span className="status">{routeStatus(order) || formatOrderStatus(order.status)}</span>
     </header>
-    <p className="order-status-guidance">{statusGuidance[order.status] || 'Review the latest order information.'}</p>
+    <p className="order-status-guidance">{isSearching(order) ? 'Eligible pharmacies can accept this request. The first acceptance reserves it.' : statusGuidance[order.status] || 'Review the latest order information.'}</p>
 
-    {order.preferredPharmacy && <div className="admin-preferred-pharmacy-note">
+    <PrescriptionRoute order={order} />
+    {order.pharmacyRouting && order.specialInstructions && <p>{order.specialInstructions}</p>}
+    {!order.pharmacyRouting && order.preferredPharmacy && <div className="admin-preferred-pharmacy-note">
       <div className="admin-preferred-pharmacy-title">
         <InlineIcon name="star" size={15} /> Customer Preferred Medical Shop: {order.preferredPharmacy}
       </div>
@@ -1893,7 +1898,7 @@ function OrderDetails({ application, darkMode, order, pharmacies, serviceAreas, 
     </div>}
 
     {/* ADMIN ACTION 1: ASSIGN PRESCRIPTION TO REGISTERED PHARMACY */}
-    {application === 'ADMIN' && (['PRESCRIPTION_SUBMITTED', 'ADMIN_REVIEW', 'NEW'].includes(order.status) || (order.status === 'NEEDS_DETAILS' && !order.assignedPharmacyId && !order.pharmacyAssignments?.length)) && <div className="admin-order-action-card">
+    {application === 'ADMIN' && !order.pharmacyRouting && (['PRESCRIPTION_SUBMITTED', 'ADMIN_REVIEW', 'NEW'].includes(order.status) || (order.status === 'NEEDS_DETAILS' && !order.assignedPharmacyId && !order.pharmacyAssignments?.length)) && <div className="admin-order-action-card">
       <h3 style={{ margin: '0 0 8px', fontSize: 16 }}>Assign Registered Pharmacy Partner</h3>
       <p className="admin-order-action-copy">Select a qualified pharmacy to review this prescription and provide a wholesale quotation.</p>
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -2091,7 +2096,8 @@ function OrderDetails({ application, darkMode, order, pharmacies, serviceAreas, 
         <div><span className="muted">PAYMENT STATUS</span><strong>{paymentStatusLabel}</strong></div>
         <div><span className="muted">CUSTOMER TOTAL</span><strong>{order.finalTotal ? formatMoney(order.finalTotal) : estimate ? formatMoney(estimate.total) : 'Not available'}</strong></div>
         {order.partnerPrice && <div><span className="muted">PHARMACY PARTNER PRICE</span><strong>{formatMoney(order.partnerPrice)}</strong></div>}
-        {order.platformMargin && <div><span className="muted">PLATFORM GROSS MARGIN</span><strong>{formatMoney(order.platformMargin)}</strong></div>}
+        {order.platformRevenue != null && <div><span className="muted">ZIVIPLUS REVENUE</span><strong>{formatMoney(order.platformRevenue)}</strong></div>}
+        {order.platformMargin && <div><span className="muted">PLATFORM FEE / MARGIN</span><strong>{formatMoney(order.platformMargin)}</strong></div>}
         {order.deliveryCharge && <div><span className="muted">DELIVERY FEE</span><strong>{formatMoney(order.deliveryCharge)}</strong></div>}
         {application === 'ADMIN' && <div>
           <span className="muted">PHARMACY SETTLEMENT</span>

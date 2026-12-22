@@ -16,6 +16,7 @@ export interface RouteInfo {
   nav: NavItem;
   path: string;
   param?: string;
+  invalidPath?: string;
 }
 
 export const NAV_TO_PATH: Record<NavItem, string> = {
@@ -25,8 +26,8 @@ export const NAV_TO_PATH: Record<NavItem, string> = {
   medicines: '/dashboard',
   'upload-rx': '/pharmact/upload-prescription',
   'prescription-success': '/prescription-success',
-  requests: '/requests',
-  'request-detail': '/requests',
+  requests: '/orders',
+  'request-detail': '/orders',
   orders: '/orders',
   addresses: '/addresses',
   payments: '/payments',
@@ -53,7 +54,7 @@ export const PATH_TO_NAV: Record<string, NavItem> = {
   '/pharmact/upload-prescription': 'upload-rx',
   '/upload-prescription': 'upload-rx',
   '/prescription-success': 'prescription-success',
-  '/requests': 'requests',
+  '/requests': 'orders',
   '/orders': 'orders',
   '/cart': 'cart',
   '/checkout': 'checkout',
@@ -75,7 +76,7 @@ export function parseRoute(pathname: string): RouteInfo {
   }
 
   // Home / Dashboard
-  if (clean === '/' || clean === '/home' || clean === '/dashboard') {
+  if (clean === '/' || clean === '/home' || clean === '/dashboard' || clean === '/about' || clean === '/how-it-works') {
     return { nav: 'dashboard', path: '/dashboard' };
   }
 
@@ -131,19 +132,23 @@ export function parseRoute(pathname: string): RouteInfo {
   }
 
   // Estimate Review
+  const quoteMatch = clean.match(/^\/orders?\/([^/]+)\/quote$/);
+  if (quoteMatch) {
+    return { nav: 'estimate-review', path: clean, param: decodeURIComponent(quoteMatch[1]) };
+  }
   if (clean === '/estimate-review' || clean === '/estimate') {
     return { nav: 'estimate-review', path: '/estimate-review' };
   }
 
-  // Requests List
+  // Legacy request URLs redirect to the unified Orders page.
   if (clean === '/requests' || clean === '/request') {
-    return { nav: 'requests', path: '/requests' };
+    return { nav: 'orders', path: '/orders' };
   }
 
-  // Request Details: /requests/:requestId
+  // Legacy request details: /requests/:requestId
   const reqMatch = clean.match(/^\/requests?\/([^/]+)$/);
   if (reqMatch) {
-    return { nav: 'request-detail', path: clean, param: decodeURIComponent(reqMatch[1]) };
+    return { nav: 'request-detail', path: `/orders/${reqMatch[1]}`, param: decodeURIComponent(reqMatch[1]) };
   }
 
   // Orders List
@@ -151,10 +156,16 @@ export function parseRoute(pathname: string): RouteInfo {
     return { nav: 'orders', path: '/orders' };
   }
 
-  // Order Tracking / Details: /orders/:orderId
+  // Tracking has its own URL so an order URL always opens its details.
+  const trackingMatch = clean.match(/^\/orders?\/([^/]+)\/tracking$/);
+  if (trackingMatch) {
+    return { nav: 'order-tracking', path: clean, param: decodeURIComponent(trackingMatch[1]) };
+  }
+
+  // Order Details: /orders/:orderId
   const ordMatch = clean.match(/^\/orders?\/([^/]+)$/);
   if (ordMatch) {
-    return { nav: 'order-tracking', path: clean, param: decodeURIComponent(ordMatch[1]) };
+    return { nav: 'request-detail', path: clean, param: decodeURIComponent(ordMatch[1]) };
   }
 
   // Direct Order Tracking
@@ -172,6 +183,12 @@ export function parseRoute(pathname: string): RouteInfo {
     return { nav: 'addresses', path: '/addresses' };
   }
 
+  // Payments and an individual receipt
+  const paymentMatch = clean.match(/^\/payments?\/([^/]+)$/);
+  if (paymentMatch) {
+    return { nav: 'payments', path: clean, param: decodeURIComponent(paymentMatch[1]) };
+  }
+
   // Payments
   if (clean === '/payments' || clean === '/payment') {
     return { nav: 'payments', path: '/payments' };
@@ -187,7 +204,7 @@ export function parseRoute(pathname: string): RouteInfo {
     return { nav: 'support', path: '/help' };
   }
 
-  return { nav: 'dashboard', path: '/dashboard' };
+  return { nav: 'dashboard', path: clean, invalidPath: clean };
 }
 
 export function getNavFromPath(pathname: string): NavItem {
@@ -204,13 +221,19 @@ export function getPathForNav(nav: NavItem, param?: string): string {
     return `${prefix}/pharmacy/${param || 'seed-apollo'}`;
   }
   if (nav === 'request-detail') {
-    return `${prefix}/requests/${param || 'REQ-2026-088'}`;
+    return param ? `${prefix}/orders/${encodeURIComponent(param)}` : `${prefix}/orders`;
+  }
+  if (nav === 'estimate-review' && param) {
+    return `${prefix}/orders/${encodeURIComponent(param)}/quote`;
   }
   if (nav === 'prescription-success') {
     return param ? `${prefix}/prescription-success/${param}` : `${prefix}/prescription-success`;
   }
   if (nav === 'order-tracking' && param) {
-    return `${prefix}/orders/${param}`;
+    return `${prefix}/orders/${encodeURIComponent(param)}/tracking`;
+  }
+  if (nav === 'payments' && param) {
+    return `${prefix}/payments/${encodeURIComponent(param)}`;
   }
 
   const map: Record<NavItem, string> = {
@@ -220,8 +243,8 @@ export function getPathForNav(nav: NavItem, param?: string): string {
     medicines: '/dashboard',
     'upload-rx': '/pharmact/upload-prescription',
     'prescription-success': '/prescription-success',
-    requests: '/requests',
-    'request-detail': '/requests',
+    requests: '/orders',
+    'request-detail': '/orders',
     orders: '/orders',
     addresses: '/addresses',
     payments: '/payments',
@@ -651,7 +674,7 @@ export const SAMPLE_NOTIFICATIONS: CustomerNotification[] = [
     message: 'Apollo Pharmacy prepared price estimate for REQ-2026-088. 1 alternative medicine proposed for your decision.',
     createdAt: new Date(Date.now() - 1800000).toISOString(),
     orderId: 'sample-req-est',
-    targetNav: 'requests',
+    targetNav: 'orders',
   },
   {
     id: 'notif-2',
@@ -669,7 +692,7 @@ export const SAMPLE_NOTIFICATIONS: CustomerNotification[] = [
     message: 'Wellness Forever requested a clearer doctor signature for REQ-2026-079.',
     createdAt: new Date(Date.now() - 80000000).toISOString(),
     orderId: 'sample-req-clarify',
-    targetNav: 'requests',
+    targetNav: 'orders',
   },
   {
     id: 'notif-4',
@@ -677,6 +700,6 @@ export const SAMPLE_NOTIFICATIONS: CustomerNotification[] = [
     title: 'Free Delivery on Generic Medicines',
     message: 'Enjoy zero delivery fees on verified generic alternative medicines this week across Adyar and Besant Nagar.',
     createdAt: new Date(Date.now() - 172800000).toISOString(),
-    targetNav: 'requests',
+    targetNav: 'orders',
   },
 ];

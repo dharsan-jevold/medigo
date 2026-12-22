@@ -1,9 +1,11 @@
 import React, { useState, useRef } from 'react';
-import type { NavItem, Address } from '../types';
+import type { NavItem, Address, Pharmacy } from '../types';
 import {
   FileUp,
   FileText,
   ShieldCheck,
+  Building2,
+  Clock,
   Check,
   AlertTriangle,
   Eye,
@@ -19,6 +21,7 @@ export interface UploadPrescriptionProps {
   prescriptionPreviewUrl: string;
   prescriptionNotes: string;
   preferredPharmacy?: string;
+  selectedPharmacy?: Pharmacy | null;
   prescriptionError: string;
   prescriptionIssueDate?: string;
   isIssueDateUnconfirmed?: boolean;
@@ -26,9 +29,10 @@ export interface UploadPrescriptionProps {
   onFileSelect: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onRemoveFile: () => void;
   onChangeNotes: (notes: string) => void;
-  onChangePreferredPharmacy?: (preferred: string) => void;
+  routingFields: React.ReactNode;
   onChangeIssueDate?: (date: string) => void;
   onChangeUnconfirmed?: (unconfirmed: boolean) => void;
+  onChangePharmacy?: () => void;
   onNavigate: (nav: NavItem) => void;
   onOpenAddressManager?: () => void;
   onGpsLocate?: () => void;
@@ -43,6 +47,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
   prescriptionPreviewUrl,
   prescriptionNotes,
   preferredPharmacy = '',
+  selectedPharmacy = null,
   prescriptionError,
   prescriptionIssueDate = '',
   isIssueDateUnconfirmed = false,
@@ -50,9 +55,10 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
   onFileSelect,
   onRemoveFile,
   onChangeNotes,
-  onChangePreferredPharmacy,
+  routingFields,
   onChangeIssueDate,
   onChangeUnconfirmed,
+  onChangePharmacy,
   onNavigate,
   onOpenAddressManager,
   onGpsLocate,
@@ -84,22 +90,48 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
     <div className="upload-rx-page">
       <div className="upload-rx-header">
         <h1 className="page-heading">Upload Doctor&apos;s Prescription</h1>
-        <p className="page-subheading">
-          Submit your prescription securely to ZIVIPLUS. We&apos;ll verify it, assign a pharmacy, and deliver your medicines.
-        </p>
       </div>
 
-      {/* Workflow Information Notice */}
-      <div className="upload-rx-banner" role="note">
-        <span className="upload-rx-banner-icon" aria-hidden="true">
-          <ShieldCheck size={20} />
-        </span>
-        <div>
-          <strong>Centrally Managed Prescription Marketplace</strong>
-          <span>
-            Prescriptions are verified by ZIVIPLUS Admin for compliance and forwarded to an authorized pharmacy for quotations and delivery.
+      {/* Selected Pharmacy Header Card */}
+      <div className="upload-rx-banner upload-rx-pharmacy-bar" role="region" aria-label="Selected fulfillment pharmacy">
+        <div className="upload-rx-pharmacy-info">
+          <span className="upload-rx-banner-icon" aria-hidden="true">
+            {selectedPharmacy ? <Building2 size={20} /> : <ShieldCheck size={20} />}
           </span>
+          <div>
+            <div className="upload-rx-pharmacy-title-row">
+              <strong>
+                {selectedPharmacy ? selectedPharmacy.name : 'Any Available Partner Pharmacy'}
+              </strong>
+              <span className="upload-rx-verified-pill">
+                {selectedPharmacy
+                  ? selectedPharmacy.licenseRef
+                    ? `Verified · ${selectedPharmacy.licenseRef}`
+                    : 'Verified Partner'
+                  : 'First Available'}
+              </span>
+            </div>
+            <span className="upload-rx-pharmacy-meta">
+              {selectedPharmacy ? (
+                <>
+                  {[selectedPharmacy.addressLine1, selectedPharmacy.area, selectedPharmacy.city || 'Chennai'].filter(Boolean).join(', ')}
+                  {' · '}
+                  <Clock size={12} style={{ verticalAlign: '-1px', marginRight: 3 }} />
+                  {selectedPharmacy.operatingHours || '8:00 AM – 10:00 PM'}
+                </>
+              ) : (
+                `First available partner serving ${selectedAddress?.postalCode ? `PIN ${selectedAddress.postalCode}` : 'your address'} will review your Rx.`
+              )}
+            </span>
+          </div>
         </div>
+        <button
+          type="button"
+          className="upload-rx-change-pharmacy-btn"
+          onClick={onChangePharmacy || (() => onNavigate('pharmacies'))}
+        >
+          Change Pharmacy
+        </button>
       </div>
 
       {/* Hidden File Inputs */}
@@ -137,6 +169,9 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
           }}
           onDrop={handleDropZoneDrop}
         >
+          <div className="upload-rx-dropzone-badge" aria-hidden="true">
+            <FileUp size={24} />
+          </div>
           <h3>Choose Prescription File</h3>
           <p>Supports PDF, JPG, PNG or WebP files (up to 10 MB)</p>
 
@@ -233,100 +268,97 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
       )}
 
       <div className="upload-rx-grid">
-        {/* Delivery Address & Location Card */}
-        <div className="upload-rx-card">
-          <div className="upload-rx-card-head">
-            <div className="upload-rx-card-title-wrap">
-              <span className="upload-rx-card-icon" aria-hidden="true">
-                <MapPin size={18} />
-              </span>
-              <h3>Delivery Address &amp; Location</h3>
-            </div>
-            <div className="upload-rx-card-tools">
-              {onGpsLocate && (
-                <button
-                  type="button"
-                  className="upload-rx-tool-pill"
-                  disabled={gpsLocating || busy}
-                  onClick={onGpsLocate}
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <circle cx="12" cy="12" r="7" />
-                    <circle cx="12" cy="12" r="2.2" />
-                    <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
-                  </svg>
-                  <span>{gpsLocating ? 'Detecting…' : 'Use Current Location'}</span>
-                </button>
-              )}
-              {onOpenAddressManager && (
-                <button
-                  type="button"
-                  className="upload-rx-tool-pill"
-                  onClick={onOpenAddressManager}
-                >
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M12 20h9" />
-                    <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
-                  </svg>
-                  <span>Manage Addresses</span>
-                </button>
-              )}
-            </div>
-          </div>
-
-          {selectedAddress ? (
-            <button
-              type="button"
-              className="upload-rx-address-box"
-              onClick={onOpenAddressManager}
-              disabled={!onOpenAddressManager}
-            >
-              <div className="upload-rx-address-info">
-                <strong>
-                  {selectedAddress.label || 'Delivery Address'}
-                  {[selectedAddress.area, selectedAddress.city].filter(Boolean).length > 0
-                    ? ` – ${[selectedAddress.area, selectedAddress.city].filter(Boolean).join(', ')}`
-                    : ''}
-                </strong>
-                <span>
-                  {selectedAddress.line1}
-                  {selectedAddress.postalCode ? `, PIN: ${selectedAddress.postalCode}` : ''}
-                  {selectedAddress.latitude && selectedAddress.longitude
-                    ? `  •  GPS: ${Number(selectedAddress.latitude).toFixed(4)}, ${Number(selectedAddress.longitude).toFixed(4)}`
-                    : ''}
+        {/* Left Stack: Delivery Address & Prescription Issue Date */}
+        <div className="upload-rx-col-stack">
+          <div className="upload-rx-card">
+            <div className="upload-rx-card-head">
+              <div className="upload-rx-card-title-wrap">
+                <span className="upload-rx-card-icon" aria-hidden="true">
+                  <MapPin size={18} />
                 </span>
+                <h3>Delivery Address &amp; Location</h3>
               </div>
-              <ChevronRight size={19} className="upload-rx-address-chevron" />
-            </button>
-          ) : (
-            <div className="medigo-banner medigo-banner--warning medigo-banner--compact" style={{ marginBottom: 0 }}>
-              No delivery address selected. Click &ldquo;Use Current Location&rdquo; or &ldquo;Manage Addresses&rdquo; above to set your delivery address.
+              <div className="upload-rx-card-tools">
+                {onGpsLocate && (
+                  <button
+                    type="button"
+                    className="upload-rx-tool-pill"
+                    disabled={gpsLocating || busy}
+                    onClick={onGpsLocate}
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="7" />
+                      <circle cx="12" cy="12" r="2.2" />
+                      <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+                    </svg>
+                    <span>{gpsLocating ? 'Detecting…' : 'Use Current Location'}</span>
+                  </button>
+                )}
+                {onOpenAddressManager && (
+                  <button
+                    type="button"
+                    className="upload-rx-tool-pill"
+                    onClick={onOpenAddressManager}
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M12 20h9" />
+                      <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                    </svg>
+                    <span>Manage Addresses</span>
+                  </button>
+                )}
+              </div>
             </div>
-          )}
+
+            {selectedAddress ? (
+              <button
+                type="button"
+                className="upload-rx-address-box"
+                onClick={onOpenAddressManager}
+                disabled={!onOpenAddressManager}
+              >
+                <div className="upload-rx-address-info">
+                  <strong>
+                    {selectedAddress.label || 'Delivery Address'}
+                    {[selectedAddress.area, selectedAddress.city].filter(Boolean).length > 0
+                      ? ` – ${[selectedAddress.area, selectedAddress.city].filter(Boolean).join(', ')}`
+                      : ''}
+                  </strong>
+                  <span>
+                    {selectedAddress.line1}
+                    {selectedAddress.postalCode ? `, PIN: ${selectedAddress.postalCode}` : ''}
+                    {selectedAddress.latitude && selectedAddress.longitude
+                      ? `  •  GPS: ${Number(selectedAddress.latitude).toFixed(4)}, ${Number(selectedAddress.longitude).toFixed(4)}`
+                      : ''}
+                  </span>
+                </div>
+                <ChevronRight size={19} className="upload-rx-address-chevron" />
+              </button>
+            ) : (
+              <div className="medigo-banner medigo-banner--warning medigo-banner--compact" style={{ marginBottom: 0 }}>
+                No delivery address selected. Click &ldquo;Use Current Location&rdquo; or &ldquo;Manage Addresses&rdquo; above to set your delivery address.
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Preferred Medical Shop & Special Instructions (Optional) Card */}
+        {/* Right Card: Pharmacy & Medicine Preferences + Notes */}
         <div className="upload-rx-card">
           <div className="upload-rx-card-head">
             <div className="upload-rx-card-title-wrap">
               <span className="upload-rx-card-icon" aria-hidden="true">
                 <FileText size={18} />
               </span>
-              <h3>Preferred Medical Shop &amp; Special Instructions (Optional)</h3>
+              <h3>Pharmacy and medicine preferences</h3>
             </div>
           </div>
 
           <div className="upload-rx-fields">
-            <input
-              id="preferredPharmacyInput"
-              type="text"
-              className="form-input upload-rx-input"
-              placeholder="Enter your preferred medical shop name..."
-              value={preferredPharmacy}
-              onChange={(e) => onChangePreferredPharmacy?.(e.target.value)}
-            />
-
+            {routingFields}
             <div className="upload-rx-notes-wrap">
+              <label htmlFor="prescriptionNotesInput" className="upload-rx-notes-label">
+                Notes for pharmacist (optional)
+              </label>
               <textarea
                 id="prescriptionNotesInput"
                 className="form-input upload-rx-textarea"
@@ -353,7 +385,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
             } else if (typeof window !== 'undefined' && window.history.length > 1) {
               window.history.back();
             } else {
-              onNavigate(preferredPharmacy ? 'pharmacies' : 'dashboard');
+              onNavigate('pharmacies');
             }
           }}
         >
@@ -374,7 +406,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
             <path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" />
             <path d="m21.854 2.147-10.94 10.939" />
           </svg>
-          <span>{busy ? 'Submitting to Admin…' : 'Submit Prescription'}</span>
+          <span>{busy ? 'Submitting…' : 'Submit Prescription'}</span>
         </button>
       </div>
 

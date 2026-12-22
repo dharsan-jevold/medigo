@@ -140,9 +140,6 @@ export const Notifications: React.FC<NotificationsProps> = ({
       <div className="page-header-row">
         <div>
           <h1 className="page-heading">Notification Center</h1>
-          <p className="page-subheading">
-            Updates on your medicine quote requests, pharmacist reviews, prescription notices, and driver dispatches.
-          </p>
         </div>
         {unreadCount > 0 && (
           <button

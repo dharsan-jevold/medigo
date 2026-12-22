@@ -1,7 +1,7 @@
 import { HttpException, UnauthorizedException } from '@nestjs/common';
 import * as nodemailer from 'nodemailer';
 import { PartnerMessagingService } from './partner-messaging.service';
-import { TransactionalEmailService } from './transactional-email.service';
+import { TransactionalEmailService, renderZiviPlusEmailTemplate } from './transactional-email.service';
 
 jest.mock('nodemailer', () => ({
   createTransport: jest.fn(),
@@ -95,6 +95,29 @@ describe('ZiviPlus Transactional Emails (All 11 Notifications)', () => {
     return db;
   }
 
+  it('escapes customer data and keeps the shared template safe for email clients', () => {
+    const { html } = renderZiviPlusEmailTemplate({
+      preheader: 'Test', badgeText: 'Payment Failed', title: 'Payment Failed',
+      greeting: 'Hello <script>alert(1)</script>,', paragraphs: ['Order details'],
+      details: [{ label: 'Order ID', value: 'ORDER-<1>' }],
+      ctaLabel: 'Retry Payment', ctaUrl: 'https://ziviplus.com/orders/ORDER-1/quote?x="test"',
+    });
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(html).not.toContain('<script>');
+    expect(html).toContain('https://ziviplus.com/medigo-logo.png');
+    expect(html).toContain('alt="ZiviPlus scooter mascot"');
+    expect(html).toContain('table-layout:fixed');
+    expect(html).toContain('width:100%');
+    expect(html).toContain('x=&quot;test&quot;');
+  });
+
+  it('uses the customer web port for local links when only the shared base URL is configured', () => {
+    delete process.env.CUSTOMER_WEB_URL;
+    process.env.PUBLIC_BASE_URL = 'http://localhost:5173';
+    const service = new TransactionalEmailService(createMockDb());
+    expect(service.getCustomerAppUrl()).toBe('http://localhost:5176');
+  });
+
   it('1. sends OTP verification email with actual expiry time, sender, reply-to, and ZiviPlus branding', async () => {
     const db = createMockDb();
     db.$queryRaw
@@ -114,7 +137,7 @@ describe('ZiviPlus Transactional Emails (All 11 Notifications)', () => {
     expect(mail.replyTo).toBe('support@ziviplus.com');
     expect(mail.to).toBe('asha@example.com');
     expect(mail.html).toContain('ZIVIPLUS');
-    expect(mail.html).toContain('#4BA00C');
+    expect(mail.html).toContain('https://ziviplus.com/medigo-logo.png');
     expect(mail.html).toContain('support@ziviplus.com');
     expect(mail.html).toContain('5 minutes');
     expect(mail.text).toMatch(/Expires At:/);
@@ -130,7 +153,7 @@ describe('ZiviPlus Transactional Emails (All 11 Notifications)', () => {
       email: 'asha@example.com',
       name: 'Asha Sharma',
     });
-    const second = await service.sendWelcomeEmail({
+    const second = await new TransactionalEmailService(db).sendWelcomeEmail({
       userId: 'user-1',
       email: 'asha@example.com',
       name: 'Asha Sharma',
@@ -142,8 +165,34 @@ describe('ZiviPlus Transactional Emails (All 11 Notifications)', () => {
     const mail = sendMailMock.mock.calls[0][0];
     expect(mail.subject).toContain('Welcome to ZiviPlus');
     expect(mail.html).toContain('Hello Asha Sharma,');
-    expect(mail.html).toContain('Open ZiviPlus Dashboard');
+    expect(mail.html).toContain('Get Started');
+    expect(mail.html).toContain('https://ziviplus.com/dashboard');
+    expect(mail.html).toContain('https://ziviplus.com/medigo-logo.png');
+    expect(mail.html).toContain('ZIVIPLUS');
     expect(mail.html).toContain('support@ziviplus.com');
+    expect(db.$queryRaw).toHaveBeenCalled();
+    const realNodemailer = jest.requireActual<typeof nodemailer>('nodemailer');
+    const raw = await realNodemailer.createTransport({ streamTransport: true, buffer: true }).sendMail(mail);
+    const mime = raw.message.toString();
+    expect(mime).toContain('Content-Type: multipart/alternative');
+    expect(mime).toContain('Content-Type: text/html');
+  });
+
+  it('retries a temporary SMTP rejection once and records the successful send', async () => {
+    const temporary = Object.assign(new Error('Try again'), { responseCode: 451 });
+    sendMailMock.mockRejectedValueOnce(temporary);
+    const service = new TransactionalEmailService(createMockDb());
+    const result = await service.sendWelcomeEmail({ userId: 'user-retry', email: 'asha@example.com', name: 'Asha' });
+    expect(result.sent).toBe(true);
+    expect(sendMailMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not retry an ambiguous SMTP timeout that could have been accepted', async () => {
+    sendMailMock.mockRejectedValueOnce(Object.assign(new Error('Timed out'), { code: 'ETIMEDOUT' }));
+    const service = new TransactionalEmailService(createMockDb());
+    const result = await service.sendWelcomeEmail({ userId: 'user-timeout', email: 'asha@example.com', name: 'Asha' });
+    expect(result.sent).toBe(false);
+    expect(sendMailMock).toHaveBeenCalledTimes(1);
   });
 
   it('3. sends Quotation Ready email without exposing prescription images or sensitive medical items', async () => {
@@ -158,7 +207,8 @@ describe('ZiviPlus Transactional Emails (All 11 Notifications)', () => {
     expect(mail.subject).toContain('Quotation Ready');
     expect(mail.html).toContain('ZV-2026-1001');
     expect(mail.html).toContain('₹450.00');
-    expect(mail.html).toContain('Review Quotation');
+    expect(mail.html).toContain('Review Quote');
+    expect(mail.html).toContain('/orders/ZV-2026-1001/quote');
     expect(mail.html).not.toContain('prescription');
   });
 
@@ -195,6 +245,7 @@ describe('ZiviPlus Transactional Emails (All 11 Notifications)', () => {
     expect(mail.subject).toContain('Order Confirmed');
     expect(mail.html).toContain('Cash on Delivery (Pay upon delivery)');
     expect(mail.html).toContain('ZV-2026-1002');
+    expect(mail.html).toContain('/orders/ZV-2026-1002/tracking');
   });
 
   it('5. sends Payment Successful email with Order ID, paid amount, and transaction reference', async () => {
@@ -210,7 +261,8 @@ describe('ZiviPlus Transactional Emails (All 11 Notifications)', () => {
     expect(mail.html).toContain('ZV-2026-1001');
     expect(mail.html).toContain('₹450.00');
     expect(mail.html).toContain('TXN_998877');
-    expect(mail.html).toContain('View Order &amp; Receipt');
+    expect(mail.html).toContain('View Receipt');
+    expect(mail.html).toContain('/payments/ZV-2026-1001');
   });
 
   it('6. sends Payment Failed email with Order ID and Retry Payment button', async () => {
@@ -225,6 +277,7 @@ describe('ZiviPlus Transactional Emails (All 11 Notifications)', () => {
     expect(mail.subject).toContain('Payment Failed');
     expect(mail.html).toContain('ZV-2026-1001');
     expect(mail.html).toContain('Retry Payment');
+    expect(mail.html).toContain('/orders/ZV-2026-1001/quote');
   });
 
   it('7. sends Order Delivered email with Order ID and completion details', async () => {
@@ -239,6 +292,7 @@ describe('ZiviPlus Transactional Emails (All 11 Notifications)', () => {
     expect(mail.subject).toContain('Order Delivered');
     expect(mail.html).toContain('ZV-2026-1001');
     expect(mail.html).toContain('successfully delivered');
+    expect(mail.html).toContain('/orders/ZV-2026-1001');
   });
 
   it('8. sends Order Cancelled email with Order ID and cancellation confirmation', async () => {
@@ -253,6 +307,7 @@ describe('ZiviPlus Transactional Emails (All 11 Notifications)', () => {
     expect(mail.subject).toContain('Order Cancelled');
     expect(mail.html).toContain('ZV-2026-1001');
     expect(mail.html).toContain('Requested by customer');
+    expect(mail.html).toContain('View Cancellation');
   });
 
   it('9. sends Refund Completed email with refunded amount and refund reference', async () => {
@@ -268,6 +323,7 @@ describe('ZiviPlus Transactional Emails (All 11 Notifications)', () => {
     expect(mail.html).toContain('ZV-2026-1001');
     expect(mail.html).toContain('₹450.00');
     expect(mail.html).toContain('RFND_445566');
+    expect(mail.html).toContain('/payments/ZV-2026-1001');
   });
 
   it('10. sends Forgot Password email with single-use expiry link, prevents account enumeration, and enforces rate limit', async () => {
@@ -293,6 +349,7 @@ describe('ZiviPlus Transactional Emails (All 11 Notifications)', () => {
     const mail = sendMailMock.mock.calls[0][0];
     expect(mail.subject).toContain('Reset your ZiviPlus password');
     expect(mail.html).toContain('?resetToken=');
+    expect(mail.html).toContain('https://ziviplus.com/login?resetToken=');
     expect(mail.html).toContain('15 minutes');
 
     // Rate limit (3 requests in 15 minutes) throws 429
@@ -326,6 +383,7 @@ describe('ZiviPlus Transactional Emails (All 11 Notifications)', () => {
     const mail = sendMailMock.mock.calls[0][0];
     expect(mail.subject).toContain('Your ZiviPlus password was changed');
     expect(mail.html).toContain('support@ziviplus.com');
+    expect(mail.html).toContain('https://ziviplus.com/login');
     expect(mail.html).not.toContain('NewStrongPassword!99');
     expect(mail.text).not.toContain('NewStrongPassword!99');
 

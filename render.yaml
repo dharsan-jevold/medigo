@@ -1,0 +1,44 @@
+services:
+  - type: web
+    name: ziviplus-customer-web
+    runtime: static
+    buildCommand: npm ci && MEDIGO_BASE_PATH=/ npm run build --workspace @medigo/customer-web
+    staticPublishPath: apps/customer-web/dist
+    headers:
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+  - type: web
+    name: ziviplus-admin-web
+    runtime: static
+    buildCommand: npm ci && MEDIGO_BASE_PATH=/ npm run build --workspace @medigo/admin-web
+    staticPublishPath: apps/admin-web/dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+  - type: web
+    name: ziviplus-pharmacy-web
+    runtime: static
+    buildCommand: npm ci && MEDIGO_BASE_PATH=/ npm run build --workspace @medigo/pharmacy-web
+    staticPublishPath: apps/pharmacy-web/dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+  - type: web
+    name: ziviplus-delivery-web
+    runtime: static
+    buildCommand: npm ci && MEDIGO_BASE_PATH=/ npm run build --workspace @medigo/delivery-web
+    staticPublishPath: apps/delivery-web/dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
