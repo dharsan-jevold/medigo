@@ -60,7 +60,13 @@ async function main() {
   const rider3 = await db.deliveryPartner.upsert({where:{phone:'+919840166542'},update:{},create:{id:'seed-rider-3',name:'Vikram Sethi',phone:'+919840166542',active:true}});
   const rider4 = await db.deliveryPartner.upsert({where:{phone:'+919840177653'},update:{},create:{id:'seed-rider-4',name:'Karthik Raja',phone:'+919840177653',active:false}});
 
-  await db.user.upsert({where:{email:'admin@medigo.local'},update:{passwordHash},create:{email:'admin@medigo.local',passwordHash,role:Role.ADMIN}});
+  if (!await db.user.findFirst({ where: { role: Role.ADMIN }, select: { id: true } })) {
+    const initialPassword = process.env.ADMIN_SEED_PASSWORD;
+    if (!initialPassword) throw new Error('Set ADMIN_SEED_PASSWORD before creating the initial admin.');
+    await db.user.create({ data: {
+      email: 'admin@ziviplus.com', role: Role.ADMIN, passwordHash: await bcrypt.hash(initialPassword, 12),
+    } });
+  }
   await db.user.upsert({where:{email:'pharmacy@medigo.local'},update:{passwordHash},create:{email:'pharmacy@medigo.local',passwordHash,role:Role.PHARMACY,pharmacyId:apollo.id}});
   await db.user.upsert({where:{email:'delivery@medigo.local'},update:{passwordHash},create:{email:'delivery@medigo.local',passwordHash,role:Role.DELIVERY,deliveryPartnerId:rider.id}});
   const customer = await db.customer.upsert({where:{phone:'+919876543210'},update:{name:'Priya Raman'},create:{phone:'+919876543210',name:'Priya Raman'}});
