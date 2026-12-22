@@ -12,6 +12,7 @@ import AdminReportsPage from './AdminReportsPage';
 import AdminSupportQueriesPage from './AdminSupportQueriesPage';
 import { InlineIcon } from '../components/InlineIcon';
 import { AdminLiveDeliveryMap, type TrackingRoute } from '../components/AdminLiveDeliveryMap';
+import { AdminSuccessToast } from '../components/AdminSuccessToast';
 import { formatOrderStatus, isOrderStatusFilter, orderStatuses, statusesForFilter } from '../services/order-statuses';
 import '../dashboard.css';
 import '../../../shared-assets/medigo-card-background.css';
@@ -507,25 +508,42 @@ function DashboardApp({ application }: { application: Role }) {
   }, []);
 
   function backFromOrder() {
+    if (application === 'ADMIN') {
+      const currentParams = new URLSearchParams(window.location.search);
+      const params: Record<string, string> = {};
+      for (const key of ['status', 'from', 'to']) {
+        const value = currentParams.get(key);
+        if (value) params[key] = value;
+      }
+      setOrderFilters((current) => ({
+        ...current,
+        query: '',
+        status: params.status || '',
+        from: params.from || '',
+        to: params.to || '',
+        page: 1,
+      }));
+      setPage('Order list');
+      setSelected(null);
+      setAdminSidebarOpen(false);
+      window.history.replaceState(
+        { orderStatus: params.status || '' },
+        '',
+        adminPageUrl('Order list', new URLSearchParams(params)),
+      );
+      return;
+    }
     if (window.history.state?.orderDetail) {
       window.history.back();
       return;
     }
     setSelected(null);
-    // Remove the order ID from the current route.
-    if (application === 'ADMIN') {
-      const params = new URLSearchParams(window.location.search);
-      params.delete('orderId');
-      const query = params.toString();
-      window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}`);
-    } else {
-      const currentSlug = window.location.hash.slice(1).split('?')[0];
-      const params = new URLSearchParams(window.location.hash.split('?')[1] || '');
-      params.delete('orderId');
-      const query = params.toString();
-      const hash = `#${currentSlug}${query ? `?${query}` : ''}`;
-      window.history.replaceState(null, '', hash);
-    }
+    const currentSlug = window.location.hash.slice(1).split('?')[0];
+    const params = new URLSearchParams(window.location.hash.split('?')[1] || '');
+    params.delete('orderId');
+    const query = params.toString();
+    const hash = `#${currentSlug}${query ? `?${query}` : ''}`;
+    window.history.replaceState(null, '', hash);
   }
 
   function togglePharmacyTheme() {
@@ -1162,12 +1180,13 @@ function DashboardApp({ application }: { application: Role }) {
               </button>
               <h1 className="admin-page-title">{page}</h1>
             </div>
-          ) : application === 'ADMIN' && page === 'Financials' ? null : (
-            <h1 className={application === 'ADMIN' ? 'admin-page-title' : undefined}>{selected ? 'Order ' + selected.publicId : page === 'Add medicine' ? 'Add Medicine' : page === 'Prescription Requests' ? 'Requests' : page === 'Pharmacy Quotations' ? 'Quotations' : page}</h1>
+          ) : application === 'ADMIN' && page === 'Financials' ? null : selected ? null : (
+            <h1 className={application === 'ADMIN' ? 'admin-page-title' : undefined}>{page === 'Add medicine' ? 'Add Medicine' : page === 'Prescription Requests' ? 'Requests' : page === 'Pharmacy Quotations' ? 'Quotations' : page}</h1>
           )}
         </>}
         {error && <p className="error" role="alert">{error}</p>}
-        {notice && <p className="success" role="status">{notice}</p>}
+        {application === 'ADMIN' && notice && <AdminSuccessToast message={notice} onDismiss={() => setNotice('')} />}
+        {application !== 'ADMIN' && notice && <p className="success" role="status">{notice}</p>}
         {busy && (application === 'ADMIN'
           ? <div className="admin-page-loading" role="status" aria-live="polite"><span className="admin-loading-spinner" aria-hidden="true" />Loading…</div>
           : <p className="muted" role="status">Loading…</p>)}
@@ -1178,7 +1197,7 @@ function DashboardApp({ application }: { application: Role }) {
           <button type="button" className="primary" onClick={() => navigateToPage('Dashboard')}>Go to dashboard</button>
         </section>
           : selected ? <OrderDetails key={selected.id} application={application} darkMode={application === 'ADMIN' && adminDarkMode} order={selected} pharmacies={pharmacies} serviceAreas={serviceAreas} mutate={mutate} back={backFromOrder} download={downloadPrescription} onError={(message) => setError(message)} />
-          : application === 'ADMIN' && ['Manage pharmacy access', 'Manage delivery access'].includes(page) ? <PartnerAccessRequests role={page === 'Manage pharmacy access' ? 'PHARMACY' : 'DELIVERY'} registrations={registrations} onReview={reviewRegistration} onVerifyDocuments={verifyRegistrationDocuments} onOpenDocument={openRegistrationDocument} actionError={error} actionNotice={notice} />
+          : application === 'ADMIN' && ['Manage pharmacy access', 'Manage delivery access'].includes(page) ? <PartnerAccessRequests role={page === 'Manage pharmacy access' ? 'PHARMACY' : 'DELIVERY'} registrations={registrations} onReview={reviewRegistration} onVerifyDocuments={verifyRegistrationDocuments} onOpenDocument={openRegistrationDocument} actionError={error} />
           : application === 'ADMIN' && page === 'Dashboard' ? <AdminDashboardPage metrics={metrics} workflowCounts={adminWorkflowCounts} pharmacies={pharmacies.length} deliveryPartners={partners.length} navigate={navigateToPage} openOrders={openOrdersFromOverview} loadTopMedicines={loadTopMedicines} serviceAreas={serviceAreas} orders={orders} total={orderFilters.total} openOrder={openOrder} />
           : application === 'ADMIN' && page === 'Orders' ? <AdminOrdersPage navigate={navigateToPage} counts={adminWorkflowCounts} />
           : application === 'ADMIN' && page === 'Financials' ? <AdminFinancialsPage request={request} navigate={navigateToPage} overview={financialOverview} onOverviewChange={setFinancialOverview} />
@@ -1206,7 +1225,6 @@ function PartnerAccessRequests({
   onVerifyDocuments,
   onOpenDocument,
   actionError,
-  actionNotice,
 }: {
   role: 'PHARMACY' | 'DELIVERY';
   registrations: Registration[];
@@ -1214,7 +1232,6 @@ function PartnerAccessRequests({
   onVerifyDocuments: (id: string) => Promise<void>;
   onOpenDocument: (id: string, documentType: 'identity' | 'pan' | 'driving-license') => Promise<void>;
   actionError: string;
-  actionNotice: string;
 }) {
   const requests = registrations.filter((registration) => registration.role === role);
   const label = role === 'PHARMACY' ? 'pharmacy' : 'delivery partner';
@@ -1251,7 +1268,6 @@ function PartnerAccessRequests({
       <div><span className="eyebrow">PARTNER ONBOARDING</span><h2>{label === 'pharmacy' ? 'Pharmacy access requests' : 'Delivery partner access requests'}</h2><p className="muted">Review and decide who can join the ZIVIPLUS {label} network.</p></div>
       <span className="partner-access-count">{requests.length} pending</span>
     </header>
-    {!pendingAction && actionNotice && <p className="success" role="status">{actionNotice}</p>}
     {!pendingAction && actionError && !requests.some((item) => item.id === activeRequestId) && <p className="error" role="alert">{actionError}</p>}
     {requests.length ? <>
       <div className="partner-access-toolbar">
@@ -1802,12 +1818,12 @@ function OrderDetails({ application, darkMode, order, pharmacies, serviceAreas, 
   };
 
   return <section className="panel detail">
-    <button className="quiet" onClick={back}>← Back to orders</button>
+    <button type="button" className="quiet order-detail-back-button" onClick={back}>← Back to orders</button>
     <header className="order-detail-heading">
-      <div><span className="eyebrow">ORDER REQUEST</span><h2>{order.publicId}</h2></div>
+      <div><h1 className="order-detail-title">{order.publicId}</h1></div>
       <span className="status">{routeStatus(order) || formatOrderStatus(order.status)}</span>
     </header>
-    <p className="order-status-guidance">{isSearching(order) ? 'Eligible pharmacies can accept this request. The first acceptance reserves it.' : statusGuidance[order.status] || 'Review the latest order information.'}</p>
+    {!latestUpdate?.note && <p className="order-status-guidance">{isSearching(order) ? 'Eligible pharmacies can accept this request. The first acceptance reserves it.' : statusGuidance[order.status] || 'Review the latest order information.'}</p>}
 
     <PrescriptionRoute order={order} />
     {order.pharmacyRouting && order.specialInstructions && <p>{order.specialInstructions}</p>}
@@ -1884,7 +1900,7 @@ function OrderDetails({ application, darkMode, order, pharmacies, serviceAreas, 
     </section>}
 
     {(latestUpdate || (showPrescription && !!order.files?.length)) && <div className="order-detail-context-grid">
-      {latestUpdate && <div className="order-latest-update"><strong>{order.status === 'DELIVERED' ? 'Delivered' : 'Latest status update'}: {formatOrderStatus(latestUpdate.toStatus)}</strong><time>{new Date(latestUpdate.createdAt).toLocaleString()}</time>{application === 'ADMIN' && latestUpdate.note && <p>{latestUpdate.note}</p>}</div>}
+      {latestUpdate && <div className="order-latest-update"><strong>Latest update</strong><time>{new Date(latestUpdate.createdAt).toLocaleString()}</time>{application === 'ADMIN' && latestUpdate.note && <p>{latestUpdate.note}</p>}</div>}
 
       {showPrescription && !!order.files?.length && <section className="order-prescription-section">
         <header><h3>Prescription document</h3><span>{order.files.length} {order.files.length === 1 ? 'file' : 'files'}</span></header>
@@ -2109,9 +2125,12 @@ function OrderDetails({ application, darkMode, order, pharmacies, serviceAreas, 
     </div>}
 
     {application === 'ADMIN' && ['PRESCRIPTION_SUBMITTED', 'ADMIN_REVIEW', 'PHARMACY_ASSIGNED', 'AWAITING_PHARMACY_QUOTATION', 'QUOTATION_RECEIVED', 'ADMIN_APPROVED_QUOTATION', 'AWAITING_CUSTOMER_APPROVAL', 'CUSTOMER_APPROVED', 'PAYMENT_PENDING', 'PAYMENT_SUCCESSFUL', 'PREPARING', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED', 'PAYMENT_FAILED', 'NEW', 'NEEDS_DETAILS', 'ASSIGNED', 'REVIEWING', 'ESTIMATED', 'APPROVED', 'READY', 'FAILED_DELIVERY'].includes(order.status) && <section className="refund-cancellation-action" aria-label="Cancel order" style={{ marginTop: 20 }}>
-      <div><h3 style={{ margin: '0 0 4px' }}>Cancel this order</h3><p className="muted" style={{ margin: 0 }}>The customer will be notified. Any refund must be handled separately in Financials.</p></div>
-      <label>Cancellation reason<input className="admin-input" minLength={5} maxLength={500} value={cancellationReason} onChange={(event) => setCancellationReason(event.target.value)} placeholder="Why is this order being cancelled?" /></label>
-      <button type="button" className="quiet" disabled={cancellationReason.trim().length < 5} onClick={() => void mutate(`/admin/orders/${order.id}/cancel`, { reason: cancellationReason.trim() }, `Order ${order.publicId} cancelled. The customer was notified.`)}>Cancel order</button>
+      <div><h3 style={{ margin: '0 0 4px' }}>Cancel this order</h3><p className="muted" style={{ margin: 0 }}>Customer will be notified. Handle refunds in Financials.</p></div>
+      <label>Cancellation reason
+        <input id="order-cancellation-reason" className="admin-input" aria-describedby="order-cancellation-reason-help" minLength={5} maxLength={500} value={cancellationReason} onChange={(event) => setCancellationReason(event.target.value)} placeholder="Reason for cancellation" />
+        <small className="refund-cancellation-reason-hint" id="order-cancellation-reason-help">Minimum 5 characters.</small>
+      </label>
+      <button type="button" className="quiet" disabled={cancellationReason.trim().length < 5} title={cancellationReason.trim().length < 5 ? 'Enter a reason with at least 5 characters.' : undefined} onClick={() => void mutate(`/admin/orders/${order.id}/cancel`, { reason: cancellationReason.trim() }, `Order ${order.publicId} cancelled. The customer was notified.`)}>Cancel order</button>
     </section>}
   </section>;
 }
