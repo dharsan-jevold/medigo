@@ -15,7 +15,6 @@ import {
   Navigation,
   Pill,
   Receipt,
-  Search,
   ShieldCheck,
   Truck,
   UserRound,
@@ -31,6 +30,8 @@ import rightMedicinesImg from '../assets/landing-right-medicines.webp';
 import cardRxImg from '../assets/landing-card-rx.webp';
 import cardOrderImg from '../assets/landing-card-order.webp';
 import priorityBannerImg from '../assets/landing-priority-banner.webp';
+import mobileSplashScreenshot from '../assets/mobile-splash-screenshot.jpg';
+import mobileHomeScreenshot from '../assets/mobile-home-screenshot.jpg';
 
 export interface LandingQuickArea {
   area: string;
@@ -253,8 +254,8 @@ export function LandingPage({
         >
           <div className="landing-mobile-hero-row">
             <h1 className="landing-hero-title">
-              Order Medicines Safely.
-              <br />
+              Order Medicines Safely.{' '}
+              <br className="landing-hero-title-br" />
               From Trusted Pharmacies.
             </h1>
             <img className="landing-mobile-hero-mascot" src={mascotImg} alt="" aria-hidden="true" />
@@ -281,10 +282,30 @@ export function LandingPage({
             <button
               type="button"
               className="landing-mobile-search"
-              onClick={() => onOpenAuth('login', 'pharmacies', 'Sign in to search medicines from verified partner pharmacies.')}
+              onClick={() =>
+                onOpenAuth(
+                  'login',
+                  'pharmacies',
+                  'Sign in or create an account to choose a pharmacy and upload your prescription.'
+                )
+              }
             >
-              <Search size={20} strokeWidth={2.2} />
-              <span>Search medicines</span>
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+              <span>Upload Prescription</span>
               <ArrowRight size={18} strokeWidth={2.2} />
             </button>
 
@@ -454,6 +475,9 @@ export function LandingPage({
                   data-landing-reveal
                   style={{ transitionDelay: `${index * 90}ms` }}
                 >
+                  <span className="landing-how-step-badge" aria-hidden="true">
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
                   <div className="landing-how-icon">{step.icon}</div>
                   <h3 className="landing-how-card-title">{step.title}</h3>
                   <p className="landing-how-card-desc">{step.desc}</p>
@@ -486,51 +510,106 @@ export function LandingPage({
             </p>
           </div>
 
-          <div className="landing-why-grid">
+          <div className="landing-why-timeline">
+            <svg
+              className="landing-why-spine-svg"
+              viewBox="0 0 230 600"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <defs>
+                <linearGradient id="whySpineGrad" x1="0" y1="0" x2="0" y2="600" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stopColor="#56C916" />
+                  <stop offset="35%" stopColor="#10B981" />
+                  <stop offset="70%" stopColor="#62D419" />
+                  <stop offset="100%" stopColor="#22C55E" />
+                </linearGradient>
+              </defs>
+              <polyline
+                points="174,50 56,150 174,250 56,350 174,450 56,550"
+                fill="none"
+                stroke="url(#whySpineGrad)"
+                strokeWidth="20"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+
             {[
               {
                 title: 'Trusted Pharmacies',
                 desc: 'Medicines sourced from verified pharmacies.',
-                icon: <ShieldCheck size={28} strokeWidth={2.2} />,
+                icon: <ShieldCheck size={30} strokeWidth={2.1} />,
+                side: 'right',
+                tone: 'lime',
               },
               {
                 title: 'Secure Prescriptions',
                 desc: 'Your medical information stays protected.',
-                icon: <Lock size={28} strokeWidth={2.2} />,
+                icon: <Lock size={30} strokeWidth={2.1} />,
+                side: 'left',
+                tone: 'emerald',
               },
               {
                 title: 'Live Order Tracking',
                 desc: 'Track your medicines through delivery.',
-                icon: <MapPin size={28} strokeWidth={2.2} />,
+                icon: <MapPin size={30} strokeWidth={2.1} />,
+                side: 'right',
+                tone: 'emerald',
               },
               {
                 title: 'Flexible Payments',
                 desc: 'Online payment or cash on delivery.',
-                icon: <CreditCard size={28} strokeWidth={2.2} />,
+                icon: <CreditCard size={30} strokeWidth={2.1} />,
+                side: 'left',
+                tone: 'lime',
               },
               {
                 title: 'Easy to Use',
                 desc: 'Designed for all age groups.',
-                icon: <Heart size={28} strokeWidth={2.2} />,
+                icon: <Heart size={30} strokeWidth={2.1} />,
+                side: 'right',
+                tone: 'forest',
               },
               {
                 title: 'Transparent Pricing',
                 desc: 'Review your medicines before confirming.',
-                icon: <Receipt size={28} strokeWidth={2.2} />,
+                icon: <Receipt size={30} strokeWidth={2.1} />,
+                side: 'left',
+                tone: 'lime',
               },
             ].map((item, idx) => (
               <div
                 key={item.title}
-                className="landing-why-card landing-reveal"
+                className={`landing-why-row is-${item.side} tone-${item.tone} landing-reveal`}
                 data-landing-reveal
                 style={{ transitionDelay: `${idx * 65}ms` }}
               >
-                <div className="landing-why-icon" aria-hidden="true">
-                  {item.icon}
+                <div className="landing-why-side is-left-col">
+                  {item.side === 'left' && (
+                    <div className="landing-why-copy">
+                      <h3 className="landing-why-card-title">{item.title}</h3>
+                      <span className="landing-why-underline" aria-hidden="true" />
+                      <p className="landing-why-card-desc">{item.desc}</p>
+                    </div>
+                  )}
                 </div>
-                <div className="landing-why-copy">
-                  <h3 className="landing-why-card-title">{item.title}</h3>
-                  <p className="landing-why-card-desc">{item.desc}</p>
+
+                <div className="landing-why-node-cell">
+                  <span className="landing-why-dots" aria-hidden="true" />
+                  <div className="landing-why-node-ring" aria-hidden="true">
+                    <div className="landing-why-node-core">{item.icon}</div>
+                  </div>
+                </div>
+
+                <div className="landing-why-side is-right-col">
+                  {item.side === 'right' && (
+                    <div className="landing-why-copy">
+                      <h3 className="landing-why-card-title">{item.title}</h3>
+                      <span className="landing-why-underline" aria-hidden="true" />
+                      <p className="landing-why-card-desc">{item.desc}</p>
+                    </div>
+                  )}
                 </div>
               </div>
             ))}
@@ -582,48 +661,24 @@ export function LandingPage({
             {/* Tilted Splash Phone */}
             <div className="landing-phone-frame is-splash">
               <div className="landing-phone-notch" />
-              <div className="landing-phone-screen is-splash-screen">
-                <div className="landing-phone-splash-body">
-                  <img src={mascotImg} alt="" className="landing-phone-splash-mascot" />
-                  <span className="landing-phone-splash-brand">ZIVIPLUS</span>
-                </div>
-                <div className="landing-phone-splash-wave" />
+              <div className="landing-phone-screen is-screenshot-screen">
+                <img
+                  src={mobileSplashScreenshot}
+                  alt="ZIVIPLUS mobile app splash screen"
+                  className="landing-phone-screenshot"
+                />
               </div>
             </div>
 
             {/* Front Home App Preview Phone */}
             <div className="landing-phone-frame is-home">
               <div className="landing-phone-notch" />
-              <div className="landing-phone-screen is-home-screen">
-                <div className="landing-phone-appbar">
-                  <span className="landing-phone-appbar-brand">ZIVIPLUS</span>
-                  <div className="landing-phone-appbar-icons">
-                    <Bell size={13} />
-                    <UserRound size={13} />
-                  </div>
-                </div>
-                <div className="landing-phone-hero-card">
-                  <span className="landing-phone-hero-tag">Doorstep Pharmacy Care</span>
-                  <strong>Trusted Medicines in 30 mins</strong>
-                </div>
-                <div className="landing-phone-tile-grid">
-                  <div className="landing-phone-tile">
-                    <FileUp size={16} color="#4BA00C" />
-                    <span>Upload Rx</span>
-                  </div>
-                  <div className="landing-phone-tile">
-                    <Pill size={16} color="#4BA00C" />
-                    <span>Order Meds</span>
-                  </div>
-                  <div className="landing-phone-tile">
-                    <ClipboardList size={16} color="#4BA00C" />
-                    <span>Estimates</span>
-                  </div>
-                  <div className="landing-phone-tile">
-                    <Truck size={16} color="#4BA00C" />
-                    <span>Track Order</span>
-                  </div>
-                </div>
+              <div className="landing-phone-screen is-screenshot-screen">
+                <img
+                  src={mobileHomeScreenshot}
+                  alt="ZIVIPLUS mobile app home screen"
+                  className="landing-phone-screenshot"
+                />
               </div>
             </div>
           </div>

@@ -708,13 +708,13 @@ describe('pharmacy settlement notifications',()=>{
 
 describe('admin password recovery',()=>{
  it('keeps email recovery responses generic when the account is missing or email delivery fails',async()=>{
-  const db:any={user:{findFirst:jest.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({id:'admin-1'})}};
+  const db:any={user:{findMany:jest.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([{id:'admin-1',email:'admin@example.test'}])}};
   const messaging:any={sendEmailOtp:jest.fn().mockRejectedValue(new Error('SMTP unavailable'))};
   const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,messaging);
   jest.spyOn((controller as any).logger,'error').mockImplementation(()=>undefined);
 
-  const missingAccount=await controller.sendAdminPasswordReset({email:'unknown@example.test'});
-  const deliveryFailure=await controller.sendAdminPasswordReset({email:'admin@example.test'});
+  const missingAccount=await controller.sendAdminPasswordReset();
+  const deliveryFailure=await controller.sendAdminPasswordReset();
 
   expect(missingAccount).toEqual(deliveryFailure);
   expect(messaging.sendEmailOtp).toHaveBeenCalledWith('admin@example.test','ADMIN_PASSWORD_RESET');
@@ -722,7 +722,7 @@ describe('admin password recovery',()=>{
 
  it('updates only an active admin password after consuming its email verification',async()=>{
   const tx:any={
-   user:{findFirst:jest.fn().mockResolvedValue({id:'admin-1'}),update:jest.fn().mockResolvedValue({})},
+   user:{findMany:jest.fn().mockResolvedValue([{id:'admin-1',email:'admin@example.test'}]),update:jest.fn().mockResolvedValue({})},
    authSession:{updateMany:jest.fn().mockResolvedValue({count:1})},
    auditLog:{create:jest.fn().mockResolvedValue({})}
   };
@@ -731,12 +731,11 @@ describe('admin password recovery',()=>{
   const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,messaging);
 
   await expect(controller.completeAdminPasswordReset({
-   email:' ADMIN@EXAMPLE.TEST ',
    verificationToken:'verified-reset-token',
    password:'Admin-recovery-123'
   })).resolves.toEqual({updated:true,message:'Admin password updated. Sign in with your new password.'});
 
-  expect(tx.user.findFirst).toHaveBeenCalledWith({where:{email:'admin@example.test',role:'ADMIN',active:true},select:{id:true}});
+  expect(tx.user.findMany).toHaveBeenCalledWith({where:{role:'ADMIN',active:true},select:{id:true,email:true},take:2});
   expect(messaging.consumeEmailVerification).toHaveBeenCalledWith('verified-reset-token','admin@example.test','ADMIN_PASSWORD_RESET',tx);
   const update = tx.user.update.mock.calls[0][0];
   expect(update.where).toEqual({id:'admin-1'});
