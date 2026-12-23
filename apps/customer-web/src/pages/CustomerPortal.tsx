@@ -93,6 +93,7 @@ import { AboutPage } from '../components/AboutPage';
 import { HowItWorksPage } from '../components/HowItWorksPage';
 import type { PublicPageRoute } from '../components/PublicLayout';
 import { GoogleSignIn } from '../components/GoogleSignIn';
+import CodeSlots from '../components/CodeSlots';
 
 function parsePublicPageRoute(pathname: string): PublicPageRoute {
   let clean = (pathname || '/').replace(/\/$/, '') || '/';
@@ -123,6 +124,10 @@ function resolveLocationRoute(pathname: string, hasToken: boolean): RouteInfo {
   if (parsed.invalidPath) return parsed;
   if (parsed.nav === 'login' && typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('resetToken')) return parsed;
   if (!hasToken) {
+    const clean = ((pathname || '/').replace(/\/$/, '') || '/').replace(/^\/customer(?=\/|$)/, '') || '/';
+    if (clean === '/' || clean === '/home') {
+      return { nav: 'login', path: getPublicPagePath('landing', pathname) };
+    }
     const nav: NavItem = parsed.nav === 'register' ? 'register' : 'login';
     return { nav, path: getPathForNav(nav) };
   }
@@ -324,17 +329,7 @@ export default function CustomerPortal() {
     }
   });
 
-  useEffect(() => {
-    if (!authModalOpen) return undefined;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setAuthModalOpen(false);
-        setAuthPromptHint('');
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [authModalOpen]);
+
 
   const [publicPage, setPublicPage] = useState<PublicPageRoute>(() => {
     if (typeof window === 'undefined') return 'landing';
@@ -372,19 +367,12 @@ export default function CustomerPortal() {
     setGlobalNotice('');
     setAuthMode(mode);
     setAuthModalOpen(true);
-    if (mode === 'register' && activeNav !== 'register') {
-      setActiveNav('register', true);
-    } else if (mode === 'login' && activeNav !== 'login') {
-      setActiveNav('login', true);
-    }
-  };
-
-  const handleCloseLandingAuth = () => {
-    setAuthModalOpen(false);
-    setAuthPromptHint('');
-    if (activeNav === 'register') {
-      setAuthMode('login');
-      setActiveNav('login', true);
+    if (publicPage === 'landing') {
+      if (mode === 'register' && activeNav !== 'register') {
+        setActiveNav('register', true);
+      } else if (mode === 'login' && activeNav !== 'login') {
+        setActiveNav('login', true);
+      }
     }
   };
 
@@ -394,6 +382,34 @@ export default function CustomerPortal() {
     return resolveLocationRoute(window.location.pathname, Boolean(localStorage.getItem(tokenKey)));
   });
   const activeNav = routeState.nav;
+
+  const handleCloseLandingAuth = useCallback(() => {
+    setAuthModalOpen(false);
+    setAuthPromptHint('');
+    if (activeNav === 'register') {
+      setAuthMode('login');
+    }
+    if (typeof window !== 'undefined') {
+      const targetPath = getPublicPagePath(publicPage, window.location.pathname);
+      if (window.location.pathname !== targetPath) {
+        window.history.replaceState({ publicPage }, '', targetPath);
+      }
+      const nextState: RouteInfo = { nav: 'login', path: targetPath };
+      routeStateRef.current = nextState;
+      setRouteState(nextState);
+    }
+  }, [activeNav, publicPage]);
+
+  useEffect(() => {
+    if (!authModalOpen) return undefined;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        handleCloseLandingAuth();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [authModalOpen, handleCloseLandingAuth]);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [topbarHidden, setTopbarHidden] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
@@ -502,9 +518,15 @@ export default function CustomerPortal() {
   useEffect(() => {
     if (!token && !googleSessionPending && activeNav !== 'login' && activeNav !== 'register' && publicPage === 'landing') {
       setAuthMode('login');
-      setActiveNav('login', true);
+      const landingPath = typeof window !== 'undefined' ? getPublicPagePath('landing', window.location.pathname) : '/';
+      if (typeof window !== 'undefined' && window.location.pathname !== landingPath) {
+        window.history.replaceState({ publicPage: 'landing' }, '', landingPath);
+      }
+      const nextState: RouteInfo = { nav: 'login', path: landingPath };
+      routeStateRef.current = nextState;
+      setRouteState(nextState);
     }
-  }, [activeNav, googleSessionPending, publicPage, setActiveNav, token]);
+  }, [activeNav, googleSessionPending, publicPage, token]);
 
   const handleBack = useCallback((fallbackNav: NavItem = 'dashboard', fallbackParam?: string) => {
     if (navHistoryRef.current.length > 0) {
@@ -804,6 +826,7 @@ export default function CustomerPortal() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [registrationEmailSent, setRegistrationEmailSent] = useState('');
   const [registrationOtp, setRegistrationOtp] = useState('');
+  const [registrationOtpStatus, setRegistrationOtpStatus] = useState<'idle' | 'error' | 'success'>('idle');
   const [emailVerificationToken, setEmailVerificationToken] = useState('');
   const [showOtpSection, setShowOtpSection] = useState(false);
   const [sendingCode, setSendingCode] = useState(false);
@@ -1491,6 +1514,7 @@ export default function CustomerPortal() {
       });
       setRegistrationEmailSent(normalizedEmail);
       setEmailVerificationToken('');
+      setRegistrationOtpStatus('idle');
       setGlobalNotice(`Verification code sent to ${normalizedEmail}. Check your email inbox.`);
     } catch (cause) {
       // Keep section visible so user who already received the email can still enter and verify the code
@@ -1518,9 +1542,11 @@ export default function CustomerPortal() {
         body: JSON.stringify({ email: normalizedEmail, otp: registrationOtp.trim() }),
       });
       setEmailVerificationToken(result.verificationToken);
+      setRegistrationOtpStatus('success');
       setRegistrationEmailSent(normalizedEmail);
       setGlobalNotice('Email verified successfully! You can now complete your registration.');
     } catch (cause) {
+      setRegistrationOtpStatus('error');
       setGlobalError(cause instanceof Error ? cause.message : 'Could not verify the code. Please check and try again.');
     } finally {
       setVerifyingCode(false);
@@ -3302,23 +3328,28 @@ export default function CustomerPortal() {
                                 <div className="cust-otp-row">
                                   <div className="cust-otp-input-wrap">
                                     <label className="cust-reg-label">Enter 6-digit verification code <span className="req">*</span></label>
-                                    <input
-                                      className="cust-reg-input cust-otp-input"
-                                      inputMode="numeric"
-                                      autoComplete="one-time-code"
-                                      maxLength={6}
-                                      placeholder="123456"
+                                    <CodeSlots
+                                      length={6}
                                       value={registrationOtp}
-                                      onChange={(e) => setRegistrationOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                      status={registrationOtpStatus}
+                                      disabled={verifyingCode || busy}
+                                      ariaLabel="6-digit email verification code"
+                                      slotSize={42}
+                                      gap={6}
+                                      radius={10}
+                                      onChange={(code) => {
+                                        setRegistrationOtp(code);
+                                        if (registrationOtpStatus !== 'idle') setRegistrationOtpStatus('idle');
+                                      }}
                                     />
                                   </div>
                                   <button
                                     type="button"
                                     className="cust-btn-verify"
-                                    disabled={verifyingCode || busy || registrationOtp.trim().length !== 6}
+                                    disabled={verifyingCode || busy || registrationOtp.trim().length !== 6 || registrationOtpStatus === 'success'}
                                     onClick={() => void verifyRegistrationCode()}
                                   >
-                                    {verifyingCode ? 'Verifying…' : 'Verify Code'}
+                                    {verifyingCode ? 'Verifying…' : registrationOtpStatus === 'success' ? 'Verified' : 'Verify Code'}
                                   </button>
                                 </div>
                                 <span className="cust-reg-hint">
