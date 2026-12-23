@@ -3,6 +3,7 @@ import { confirmAction } from "../../../shared-assets/confirm-action";
 import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react';
 import { formatOrderStatus, orderStatuses } from '../services/order-statuses';
 import { InlineIcon } from '../components/InlineIcon';
+import CodeSlots from '../components/CodeSlots';
 import { AdminSuccessToast } from '../components/AdminSuccessToast';
 import { exportPharmacyFinancialsExcel, exportPharmacyFinancialsPdf } from '../utils/pharmacyFinancialExport';
 import { useModalAccessibility } from '../components/useModalAccessibility';
@@ -980,6 +981,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
   const [saving, setSaving] = useState(false);
   const [otpBusy, setOtpBusy] = useState(false);
   const [otpCode, setOtpCode] = useState('');
+  const [otpStatus, setOtpStatus] = useState<'idle' | 'error' | 'success'>('idle');
   const [currentEmail, setCurrentEmail] = useState('');
   const duplicateNoticeRef = useRef<HTMLElement>(null);
   useModalAccessibility(Boolean(duplicateNotice), () => setDuplicateNotice(''), duplicateNoticeRef);
@@ -1095,6 +1097,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
       await request('/admin/email-verification/send', { method: 'POST', body: JSON.stringify({ email }) });
       setEmailVerification({ email, token: '', sent: true });
       setOtpCode('');
+      setOtpStatus('idle');
     } catch (cause) {
       reportDirectoryError(cause, 'Could not send email verification code');
     } finally {
@@ -1111,8 +1114,10 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
         method: 'POST',
         body: JSON.stringify({ email, otp: otpCode }),
       });
+      setOtpStatus('success');
       setEmailVerification({ email, token: result.verificationToken, sent: true });
     } catch (cause) {
+      setOtpStatus('error');
       reportDirectoryError(cause, 'Could not verify email address');
     } finally {
       setOtpBusy(false);
@@ -1343,7 +1348,23 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
                   {emailVerificationRequired && <div className="onboarding-email-verification">
                     <button type="button" disabled={otpBusy} onClick={(event) => { const form = event.currentTarget.form; if (form) void sendEmailOtp(form); }}>{otpBusy ? 'Sending…' : emailVerification.sent ? 'Resend email code' : 'Send code to email'}</button>
                     {emailVerification.sent && <>
-                      <label>6-digit verification code<input className={inputClass} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={otpCode} onChange={(event) => setOtpCode(event.currentTarget.value)} /></label>
+                      <div style={{ display: 'grid', gap: 6 }}>
+                        <span style={{ fontSize: 13, fontWeight: 600 }}>6-digit verification code</span>
+                        <CodeSlots
+                          length={6}
+                          value={otpCode}
+                          status={otpStatus}
+                          disabled={otpBusy}
+                          ariaLabel="6-digit verification code"
+                          slotSize={42}
+                          gap={6}
+                          radius={10}
+                          onChange={(code) => {
+                            setOtpCode(code);
+                            if (otpStatus !== 'idle') setOtpStatus('idle');
+                          }}
+                        />
+                      </div>
                       {emailVerification.token ? <p className="onboarding-email-verified">Email verified</p> : <button type="button" disabled={otpBusy || otpCode.length !== 6} onClick={(event) => { const form = event.currentTarget.form; if (form) void verifyEmailOtp(form); }}>{otpBusy ? 'Verifying…' : 'Verify email'}</button>}
                     </>}
                   </div>}
@@ -1389,7 +1410,23 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
                   {emailVerificationRequired && <div className="onboarding-email-verification">
                     <button type="button" disabled={otpBusy} onClick={(event) => { const form = event.currentTarget.form; if (form) void sendEmailOtp(form); }}>{otpBusy ? 'Sending…' : emailVerification.sent ? 'Resend email code' : 'Send code to email'}</button>
                     {emailVerification.sent && <>
-                      <label>6-digit verification code<input className={inputClass} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={otpCode} onChange={(event) => setOtpCode(event.currentTarget.value)} /></label>
+                      <div style={{ display: 'grid', gap: 6 }}>
+                        <span style={{ fontSize: 13, fontWeight: 600 }}>6-digit verification code</span>
+                        <CodeSlots
+                          length={6}
+                          value={otpCode}
+                          status={otpStatus}
+                          disabled={otpBusy}
+                          ariaLabel="6-digit verification code"
+                          slotSize={42}
+                          gap={6}
+                          radius={10}
+                          onChange={(code) => {
+                            setOtpCode(code);
+                            if (otpStatus !== 'idle') setOtpStatus('idle');
+                          }}
+                        />
+                      </div>
                       {emailVerification.token ? <p className="onboarding-email-verified">Email verified</p> : <button type="button" disabled={otpBusy || otpCode.length !== 6} onClick={(event) => { const form = event.currentTarget.form; if (form) void verifyEmailOtp(form); }}>{otpBusy ? 'Verifying…' : 'Verify email'}</button>}
                     </>}
                   </div>}

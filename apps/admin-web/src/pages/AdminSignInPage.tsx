@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { InlineIcon } from '../components/InlineIcon';
+import CodeSlots from '../components/CodeSlots';
 import './AdminSignIn.css';
 
 const medigoLogo = new URL('../medigo-logo.png', import.meta.url).href;
@@ -49,6 +50,7 @@ export default function AdminSignInPage({
   const [resetOpen, setResetOpen] = useState(false);
   const [resetStage, setResetStage] = useState<'verify' | 'password'>('verify');
   const [resetOtp, setResetOtp] = useState('');
+  const [resetOtpStatus, setResetOtpStatus] = useState<'idle' | 'error' | 'success'>('idle');
   const [verificationToken, setVerificationToken] = useState('');
   const creatingPassword = resetOpen && resetStage === 'password';
   const [resetBusy, setResetBusy] = useState(false);
@@ -88,6 +90,7 @@ export default function AdminSignInPage({
       setCaret(0);
       setResetStage('verify');
       setResetOtp('');
+      setResetOtpStatus('idle');
     } catch (cause) {
       setResetError(cause instanceof Error ? cause.message : 'Could not send the verification code');
     } finally {
@@ -101,9 +104,12 @@ export default function AdminSignInPage({
     setResetError('');
     setResetBusy(true);
     try {
-      setVerificationToken(await onVerifyReset(resetOtp));
+      const token = await onVerifyReset(resetOtp);
+      setResetOtpStatus('success');
+      setVerificationToken(token);
       setResetStage('password');
     } catch (cause) {
+      setResetOtpStatus('error');
       setResetError(cause instanceof Error ? cause.message : 'Could not verify the code');
     } finally {
       setResetBusy(false);
@@ -126,6 +132,7 @@ export default function AdminSignInPage({
       setResetOpen(false);
       setResetStage('verify');
       setResetOtp('');
+      setResetOtpStatus('idle');
       setVerificationToken('');
         setResetMessage('Password updated. Sign in with your new password.');
     } catch (cause) {
@@ -186,20 +193,23 @@ export default function AdminSignInPage({
                   : updatePassword(event))}
             >
               {resetStage === 'verify' && (
-                <label className="admin-code-entry">
-                  <span className="sr-only">Six-digit verification code</span>
-                  {Array.from({ length: 6 }, (_, index) => (
-                    <span key={index} aria-hidden="true" className={index === Math.min(caret, 5) ? 'code-cell current' : 'code-cell'}>{resetOtp[index]}</span>
-                  ))}
-                  <input id="reset-otp" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required value={resetOtp}
-                    onChange={event => {
-                      const digits = event.currentTarget.value.replace(/[^0-9]/g, '').slice(0, 6);
-                      setResetOtp(digits);
-                      setCaret(Math.min(event.currentTarget.selectionStart ?? digits.length, digits.length));
+                <div style={{ display: 'flex', justifyContent: 'center', margin: '6px 0' }}>
+                  <CodeSlots
+                    length={6}
+                    value={resetOtp}
+                    status={resetOtpStatus}
+                    disabled={resetBusy}
+                    autoFocus
+                    ariaLabel="Six-digit verification code"
+                    slotSize={44}
+                    gap={6}
+                    radius={12}
+                    onChange={(code) => {
+                      setResetOtp(code);
+                      if (resetOtpStatus !== 'idle') setResetOtpStatus('idle');
                     }}
-                    onSelect={event => setCaret(event.currentTarget.selectionStart ?? resetOtp.length)}
-                    readOnly={resetBusy} autoFocus />
-                </label>
+                  />
+                </div>
               )}
               {resetStage === 'password' && (
                 <>

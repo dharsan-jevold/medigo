@@ -11,6 +11,7 @@ import AdminOrdersPage, { OrdersPanel, type AdminOrderFilters } from './AdminOrd
 import AdminReportsPage from './AdminReportsPage';
 import AdminSupportQueriesPage from './AdminSupportQueriesPage';
 import { InlineIcon } from '../components/InlineIcon';
+import CodeSlots from '../components/CodeSlots';
 import { AdminLiveDeliveryMap, type TrackingRoute } from '../components/AdminLiveDeliveryMap';
 import { AdminSuccessToast } from '../components/AdminSuccessToast';
 import { formatOrderStatus, isOrderStatusFilter, orderStatuses, statusesForFilter } from '../services/order-statuses';
@@ -285,6 +286,7 @@ function PartnerRegistrationForm({ onBack }: { onBack: () => void }) {
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
+  const [otpStatus, setOtpStatus] = useState<'idle' | 'error' | 'success'>('idle');
   const [otpSent, setOtpSent] = useState(false);
   const [verificationToken, setVerificationToken] = useState('');
   const [busy, setBusy] = useState(false);
@@ -303,6 +305,7 @@ function PartnerRegistrationForm({ onBack }: { onBack: () => void }) {
       setOtpSent(true);
       setVerificationToken('');
       setOtp('');
+      setOtpStatus('idle');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not send email verification code');
     } finally {
@@ -318,8 +321,10 @@ function PartnerRegistrationForm({ onBack }: { onBack: () => void }) {
         method: 'POST',
         body: JSON.stringify({ email: email.trim().toLowerCase(), otp }),
       });
+      setOtpStatus('success');
       setVerificationToken(result.verificationToken);
     } catch (cause) {
+      setOtpStatus('error');
       setError(cause instanceof Error ? cause.message : 'Could not verify email address');
     } finally {
       setBusy(false);
@@ -386,7 +391,23 @@ function PartnerRegistrationForm({ onBack }: { onBack: () => void }) {
     <div className="partner-register-otp">
       <button type="button" disabled={busy || !email.trim()} onClick={() => void sendOtp()}>{busy ? 'Please wait…' : otpSent ? 'Resend email code' : 'Send code to email'}</button>
       {otpSent && <>
-        <label>6-digit verification code<input name="otp" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={otp} onChange={(event) => setOtp(event.currentTarget.value)} /></label>
+        <div style={{ display: 'grid', gap: 6 }}>
+          <span style={{ fontSize: 13, fontWeight: 600 }}>6-digit verification code</span>
+          <CodeSlots
+            length={6}
+            value={otp}
+            status={otpStatus}
+            disabled={busy}
+            ariaLabel="6-digit verification code"
+            slotSize={42}
+            gap={6}
+            radius={10}
+            onChange={(code) => {
+              setOtp(code);
+              if (otpStatus !== 'idle') setOtpStatus('idle');
+            }}
+          />
+        </div>
         {verificationToken ? <p className="onboarding-email-verified">Email verified</p> : <button type="button" disabled={busy || otp.length !== 6} onClick={() => void verifyOtp()}>{busy ? 'Verifying…' : 'Verify email'}</button>}
       </>}
     </div>
