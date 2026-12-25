@@ -6155,12 +6155,10 @@ function CustomerApp({
               const customerAddress = activeTrackingOrder.address
                 ? `${activeTrackingOrder.address.line1}, ${activeTrackingOrder.address.area}, ${activeTrackingOrder.address.city}`
                 : '12, Gandhi Street, Adyar, Chennai';
-              const customerName = activeTrackingOrder.address?.receiverName || 'Priya Raman';
+              const customerName = activeTrackingOrder.address?.receiverName || 'Customer';
 
               const milestoneWeight = getOrderMilestoneProgress(activeTrackingOrder);
               const currentPhase = getDeliveryPhaseStep(activeTrackingOrder);
-              const isDeliveredOrder = milestoneWeight === 7;
-              const isOutForDeliveryOrder = milestoneWeight >= 5 && milestoneWeight < 7;
 
               const hasDeliveryCode = deliveryCodeOrderId === activeTrackingOrder.id && Boolean(deliveryCode);
               const deliveryOtp = hasDeliveryCode ? deliveryCode : '';
@@ -6185,7 +6183,7 @@ function CustomerApp({
                   <View
                     style={[
                       styles.screenBodyContainer,
-                      { paddingHorizontal: horizontalPad, gap: 18 },
+                      { paddingHorizontal: 16, gap: 12 },
                       maxContentWidth ? { maxWidth: maxContentWidth } : null,
                     ]}
                   >
@@ -6210,78 +6208,13 @@ function CustomerApp({
                       </View>
                     )}
 
-                    {/* =========================================================================
-                  1. SWIGGY / BLINKIT HERO LIVE STATUS BANNER
-                  ========================================================================= */}
-                    <View
-                      style={{
-                        backgroundColor: '#FFFFFF',
-                        borderRadius: 20,
-                        padding: 22,
-                        gap: 16,
-                        borderWidth: 1,
-                        borderColor: '#E2E8F0',
-                        shadowColor: '#000000',
-                        shadowOffset: { width: 0, height: 4 },
-                        shadowOpacity: 0.06,
-                        shadowRadius: 10,
-                        elevation: 3,
-                      }}
-                    >
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <View
-                          style={{
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            gap: 6,
-                            backgroundColor: '#F8FAFC',
-                            paddingHorizontal: 12,
-                            paddingVertical: 6,
-                            borderRadius: 14,
-                            borderWidth: 1,
-                            borderColor: '#E2E8F0',
-                          }}
-                        >
-                          <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: '#64748B' }} />
-                          <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#0F172A', letterSpacing: 0.5 }}>
-                            DELIVERY STATUS
-                          </Text>
-                        </View>
-                        <View
-                          style={{
-                            backgroundColor: '#F8FAFC',
-                            paddingHorizontal: 12,
-                            paddingVertical: 6,
-                            borderRadius: 10,
-                            borderWidth: 1,
-                            borderColor: '#E2E8F0',
-                          }}
-                        >
-                          <Text style={{ fontSize: 12, color: '#0F172A', fontWeight: '700' }}>
-                            #{activeTrackingOrder.publicId}
-                          </Text>
-                        </View>
-                      </View>
-
-                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={{ fontSize: 24, fontWeight: '900', color: '#0F172A', letterSpacing: -0.4 }}>
-                            {isDeliveredOrder
-                              ? 'Delivered'
-                              : !partner.name
-                                ? 'Finding a Delivery Partner'
-                                : isOutForDeliveryOrder
-                                  ? 'Order is on the way'
-                                  : 'Order is being prepared'}
-                          </Text>
-                        </View>
-                        <Image
-                          source={cartoonDeliveryGuyImg}
-                          style={{ width: 92, height: 92 }}
-                          resizeMode="contain"
-                        />
-                      </View>
-
+                    <CustomerTrackingMap
+                      key={activeTrackingOrder.id + activeTrackingOrder.status}
+                      order={activeTrackingOrder}
+                      mapsConfigured={Platform.OS !== 'web' && Boolean(Platform.OS === 'android' ? Constants.expoConfig?.extra?.androidMapsApiKey : Constants.expoConfig?.extra?.iosMapsApiKey)}
+                      onRequestRoute={(orderId) => api<TrackingRoute>(`/orders/${orderId}/tracking-route`, token)}
+                    />
+                    <View style={styles.whiteCard}>
                       {/* 4-Step Blinkit / Swiggy Phase Line */}
                       <View style={{ marginTop: 10 }}>
                         <View style={{ height: 4, backgroundColor: '#E2E8F0', borderRadius: 2, position: 'relative' }}>
@@ -6307,7 +6240,7 @@ function CustomerApp({
                         <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 }}>
                           {[
                             { num: 1, label: 'Placed', done: currentPhase >= 1, active: currentPhase === 1 },
-                            { num: 2, label: 'Packed', done: currentPhase >= 2, active: currentPhase === 2 },
+                            { num: 2, label: 'Preparing', done: currentPhase >= 2, active: currentPhase === 2 },
                             { num: 3, label: 'On Way', done: currentPhase >= 3, active: currentPhase === 3 },
                             { num: 4, label: 'Delivered', done: currentPhase >= 4, active: currentPhase === 4 },
                           ].map((st) => (
@@ -6352,64 +6285,7 @@ function CustomerApp({
                         </View>
                       </View>
                     </View>
-
-                    <CustomerTrackingMap
-                      order={activeTrackingOrder}
-                      mapsConfigured={Platform.OS !== 'web' && Boolean(Platform.OS === 'android' ? Constants.expoConfig?.extra?.androidMapsApiKey : Constants.expoConfig?.extra?.iosMapsApiKey)}
-                      onRequestRoute={(orderId) => api<TrackingRoute>(`/orders/${orderId}/tracking-route`, token)}
-                    />
-                    {/* =========================================================================
-                  3. DELIVERY PARTNER PROFILE & ACTIONS (SWIGGY / BLINKIT STYLE)
-                  ========================================================================= */}
                     <View style={styles.whiteCard}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 14, borderBottomWidth: 1, borderColor: '#E7EEEA' }}>
-                        <View style={[styles.riderAvatar, { backgroundColor: '#ECFDF5', overflow: 'hidden' }]}>
-                          <Image source={cartoonDeliveryGuyImg} style={{ width: 48, height: 48 }} resizeMode="contain" />
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                            <Text style={styles.riderNameTitle}>{partner.name || 'Assigning Delivery Partner'}</Text>
-                            <View style={{ backgroundColor: '#E8F5EC', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8 }}>
-                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                                <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#146C43' }}>
-                                  {partner.name ? 'Assigned' : 'Dispatching'}
-                                </Text>
-                              </View>
-                            </View>
-                          </View>
-                          {partner.vehicle ? <Text style={styles.metaLineText}>Vehicle: {partner.vehicle}</Text> : null}
-                          <Text style={[styles.metaLineText, { color: '#146C43', fontWeight: '700', marginTop: 2 }]}>
-                            Status: {isOutForDeliveryOrder
-                              ? 'On the way'
-                              : isDeliveredOrder
-                                ? 'Delivered'
-                                : activeTrackingOrder.status.replaceAll('_', ' ').toLowerCase()}
-                          </Text>
-                        </View>
-                      </View>
-
-                      {/* Call Rider Button (only when phone is available) */}
-                      {partner.phone ? (
-                        <Pressable
-                          style={{
-                            backgroundColor: '#146C43',
-                            borderRadius: 12,
-                            paddingVertical: 11,
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: 8,
-                            marginTop: 12,
-                          }}
-                          onPress={() => Linking.openURL(`tel:${partner.phone}`)}
-                        >
-                          <Phone size={14} color="#FFFFFF" />
-                          <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '800' }}>
-                            Call Rider ({partner.phone})
-                          </Text>
-                        </Pressable>
-                      ) : null}
-
                       {/* Quick Delivery Instructions */}
                       <View style={{ marginTop: 14 }}>
                         <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#111827', marginBottom: 8 }}>

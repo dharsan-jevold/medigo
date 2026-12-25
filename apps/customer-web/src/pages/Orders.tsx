@@ -16,7 +16,6 @@ import {
   Heart,
   Sparkles,
   ArrowRight,
-  CheckCircle2,
   Building2,
   House,
   X,
@@ -256,51 +255,13 @@ export const Orders: React.FC<OrdersProps> = ({
 
 
 
-        {/* =========================================================================
-            1. HERO LIVE TRACKING & ETA BANNER (SWIGGY / BLINKIT SIGNATURE)
-            ========================================================================= */}
-        <div className="swiggy-hero-banner">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
-            <div>
-              <div className="swiggy-live-tag">
-                <span className="swiggy-radar-dot swiggy-radar-dot--idle" />
-                <span>Order status and GPS refresh when updates arrive</span>
-              </div>
-              <h1 className="swiggy-eta-heading">
-                {!hasPartner && effectiveTrackingOrder.status !== 'DELIVERED' ? (
-                  <span>Finding a Delivery Partner</span>
-                ) : effectiveTrackingOrder.status === 'DELIVERED' ? (
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><CheckCircle2 size={20} /> Delivery Completed</span>
-                ) : (
-                  <span>{['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes(effectiveTrackingOrder.status) ? 'Order is on the way' : 'Order is being prepared'}</span>
-                )}
-              </h1>
-              <p className="swiggy-hero-sub">
-                {!hasPartner && effectiveTrackingOrder.status !== 'DELIVERED'
-                  ? 'Your order is being prepared while we find a delivery partner.'
-                  : effectiveTrackingOrder.status === 'DELIVERED'
-                  ? 'Your medicine package was safely delivered to your doorstep. Delivery completed.'
-                  : `We’ll show ${partnerDisplayName}’s latest GPS location and road-route ETA when updates are available.`}
-              </p>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <span className={`status-badge status-${effectiveTrackingOrder.status}`} style={{ fontSize: 12, padding: '5px 12px' }}>
-                {formatRequiredStatus(
-                  effectiveTrackingOrder.status,
-                  effectiveTrackingOrder.paymentStatus,
-                  effectiveTrackingOrder.decisions?.[0]?.decision,
-                  effectiveTrackingOrder.statusHistory?.[0]?.note,
-                  (effectiveTrackingOrder as any).prescriptionVerificationStatus
-                )}
-              </span>
-              <div className="swiggy-order-id-box">
-                <div className="swiggy-order-id-label">Order ID</div>
-                <div className="swiggy-order-id-value">{effectiveTrackingOrder.publicId}</div>
-              </div>
-            </div>
-          </div>
-
-          {/* Blinkit / Swiggy 4-Step Progress Bar */}
+        <CustomerTrackingMap
+          key={effectiveTrackingOrder.id + effectiveTrackingOrder.status}
+          order={effectiveTrackingOrder}
+          apiKey={import.meta.env.VITE_GOOGLE_MAPS_API_KEY || ''}
+          onRequestRoute={onRequestTrackingRoute}
+        />
+        <div style={{padding:12}}>
           <div className="swiggy-phases-bar">
             <div className="swiggy-phases-line-bg" />
             <div
@@ -319,9 +280,9 @@ export const Orders: React.FC<OrdersProps> = ({
 
             {[
               { num: 1, label: 'Order Placed', done: currentPhase >= 1, active: currentPhase === 1 },
-              { num: 2, label: 'Packed & Sealed', done: currentPhase >= 2, active: currentPhase === 2 },
+              { num: 2, label: 'Preparing', done: currentPhase >= 2, active: currentPhase === 2 },
               { num: 3, label: 'On The Way', done: currentPhase >= 3, active: currentPhase === 3 },
-              { num: 4, label: 'Delivery Completed', done: currentPhase >= 4, active: currentPhase === 4 },
+              { num: 4, label: 'Delivered', done: currentPhase >= 4, active: currentPhase === 4 },
             ].map((node) => (
               <div key={node.num} className={`swiggy-phase-node ${node.active ? 'active' : ''}`}>
                 <div className={`swiggy-phase-circle ${node.done ? 'done' : ''} ${node.active ? 'active' : ''}`}>
@@ -332,49 +293,7 @@ export const Orders: React.FC<OrdersProps> = ({
             ))}
           </div>
         </div>
-
-        <CustomerTrackingMap
-          order={effectiveTrackingOrder}
-          apiKey={import.meta.env.VITE_GOOGLE_MAPS_API_KEY || ''}
-          onRequestRoute={onRequestTrackingRoute}
-        />
-        {/* =========================================================================
-            3. DELIVERY PARTNER PROFILE & QUICK ACTIONS (SWIGGY / BLINKIT SIGNATURE)
-            ========================================================================= */}
         <div className="swiggy-partner-card">
-          <div className="swiggy-partner-header">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-              <div className="swiggy-rider-avatar">
-                <Truck size={26} color="currentColor" />
-              </div>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <strong style={{ fontSize: 16, color: 'var(--color-text-primary)' }}>
-                    {hasPartner ? partner.name.trim() : 'Assigning Delivery Partner'}
-                  </strong>
-                  <span className="swiggy-rating-chip">
-                    {hasPartner ? 'Assigned to your order' : 'Express dispatch'}
-                  </span>
-                </div>
-                <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)', marginTop: 2 }}>
-                  Vehicle: <strong>{partner.vehicle || 'Not provided'}</strong>
-                </div>
-                <div style={{ fontSize: 12, color: '#3FC026', fontWeight: 700, marginTop: 3 }}>
-                  {['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes(effectiveTrackingOrder.status)
-                    ? 'Status: On the way to your delivery address'
-                    : `Status: ${effectiveTrackingOrder.status.replaceAll('_', ' ').toLowerCase()}`}
-                </div>
-              </div>
-            </div>
-
-            {/* Call Rider Button (Preserving link) */}
-            <a href={partner.phone ? `tel:${partner.phone}` : 'tel:+914440008000'} className="swiggy-call-btn">
-              <Phone size={15} />
-              <span>{partner.phone ? `Call Rider (${partner.phone})` : 'Call Support (+91 44 4000 8000)'}</span>
-            </a>
-          </div>
-
-          {/* Quick Delivery Instructions (Iconic Blinkit/Swiggy Feature) */}
           <div className="swiggy-instructions-row">
             <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-primary)' }}>
               Quick Delivery Instructions for {partnerDisplayName}:
