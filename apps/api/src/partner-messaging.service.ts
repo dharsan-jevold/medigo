@@ -287,7 +287,14 @@ export class PartnerMessagingService implements OnModuleInit {
     mailOptions: { from: string; replyTo?: string; to: string; subject: string; text: string; html: string },
     context: string,
   ): Promise<SentMailInfo> {
-    const info = (await this.createSmtpTransport().sendMail(mailOptions)) as SentMailInfo | undefined;
+    let info: SentMailInfo | undefined;
+    try {
+      info = (await this.createSmtpTransport().sendMail(mailOptions)) as SentMailInfo | undefined;
+    } catch (smtpError) {
+      const resendInfo = await this.tryResendHttpsFallback(mailOptions, context, smtpError);
+      if (resendInfo) return resendInfo;
+      throw smtpError;
+    }
     const accepted = this.formatAddressList(info?.accepted);
     const rejected = this.formatAddressList(info?.rejected);
     const hasRecipientArrays = Array.isArray(info?.accepted) || Array.isArray(info?.rejected);
@@ -315,6 +322,50 @@ export class PartnerMessagingService implements OnModuleInit {
       `Email accepted (${context}) to=${mailOptions.to} messageId=${info?.messageId || 'n/a'} accepted=[${accepted.join(', ') || mailOptions.to}] rejected=[${rejected.join(', ')}] response="${info?.response || 'ok'}"`,
     );
     return info || {};
+  }
+
+  private async tryResendHttpsFallback(
+    mailOptions: { from: string; replyTo?: string; to: string; subject: string; text: string; html: string },
+    context: string,
+    smtpError: unknown,
+  ): Promise<SentMailInfo | null> {
+    const host = process.env.SMTP_HOST?.trim().toLowerCase() || '';
+    const apiKey = process.env.RESEND_API_KEY?.trim() || (host === 'smtp.resend.com' ? process.env.SMTP_PASSWORD?.trim() : '');
+    if (!apiKey || !apiKey.startsWith('re_')) return null;
+
+    const smtpMessage = smtpError instanceof Error ? smtpError.message : String(smtpError);
+    this.logger.warn(`SMTP failed for ${context} (${smtpMessage}); falling back to Resend HTTPS API.`);
+
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: mailOptions.from,
+        to: [mailOptions.to],
+        ...(mailOptions.replyTo ? { reply_to: mailOptions.replyTo } : {}),
+        subject: mailOptions.subject,
+        text: mailOptions.text,
+        html: mailOptions.html,
+      }),
+    });
+
+    if (!response.ok) {
+      const errBody = await response.text().catch(() => '');
+      this.logger.error(`Resend HTTPS fallback failed (${response.status}): ${errBody}`);
+      return null;
+    }
+
+    const data = (await response.json().catch(() => ({}))) as { id?: string };
+    this.logger.log(`Email accepted via Resend HTTPS fallback (${context}) to=${mailOptions.to} messageId=${data.id || 'n/a'}`);
+    return {
+      messageId: data.id,
+      accepted: [mailOptions.to],
+      rejected: [],
+      response: '250 OK (Resend HTTPS)',
+    };
   }
 
   private formatAddressList(list?: Array<string | { address?: string }>): string[] {
