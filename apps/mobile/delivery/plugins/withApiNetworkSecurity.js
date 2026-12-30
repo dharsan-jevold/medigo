@@ -1,6 +1,7 @@
 const { withAndroidManifest, withDangerousMod } = require('@expo/config-plugins');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { networkInterfaces } = require('node:os');
 
 function escapeXml(value) {
   return value.replace(/[<>&'"]/g, (character) => ({
@@ -55,6 +56,29 @@ function withApiNetworkSecurity(config, { apiUrl }) {
         path.join(resourceDirectory, 'network_security_config.xml'),
         networkSecurityConfig,
       );
+
+      // Metro opens the development client using the computer's LAN address.
+      // Android gives this XML precedence over usesCleartextTraffic in the manifest.
+      const debugHosts = new Set(['localhost', '127.0.0.1', '10.0.2.2']);
+      if (protocol === 'http:') debugHosts.add(hostname);
+      for (const entry of Object.values(networkInterfaces()).flat()) {
+        if (entry?.family === 'IPv4' && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(entry.address)) {
+          debugHosts.add(entry.address);
+        }
+      }
+      const debugDirectory = path.resolve(resourceDirectory, '../../../debug/res/xml');
+      await fs.mkdir(debugDirectory, { recursive: true });
+      const domains = [...debugHosts].map(host =>
+        `    <domain includeSubdomains="false">${escapeXml(host)}</domain>`
+      ).join('\n');
+      await fs.writeFile(path.join(debugDirectory, 'network_security_config.xml'), `<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+  <base-config cleartextTrafficPermitted="false" />
+  <domain-config cleartextTrafficPermitted="true">
+${domains}
+  </domain-config>
+</network-security-config>
+`);
       return modConfig;
     },
   ]);

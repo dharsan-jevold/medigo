@@ -14,6 +14,7 @@ import { InlineIcon } from '../components/InlineIcon';
 import CodeSlots from '../components/CodeSlots';
 import { AdminLiveDeliveryMap, type TrackingRoute } from '../components/AdminLiveDeliveryMap';
 import { AdminSuccessToast } from '../components/AdminSuccessToast';
+import { OrderStatusHistory, type StatusChange } from '../components/OrderStatusHistory';
 import { formatOrderStatus, isOrderStatusFilter, orderStatuses, statusesForFilter } from '../services/order-statuses';
 import '../dashboard.css';
 import '../../../shared-assets/medigo-card-background.css';
@@ -48,7 +49,7 @@ type Order = {
   customerNotes?: string | null;
   customer?: { name?: string; phone?: string };
   address?: { line1: string; area: string; city: string; postalCode?: string; latitude?: number | null; longitude?: number | null };
-  statusHistory?: Array<{ id: string; fromStatus?: string | null; toStatus: string; createdAt: string; note?: string | null }>;
+  statusHistory?: StatusChange[];
   items?: Array<{ id: string; description: string; quantity: number }>;
   files?: Array<{ id: string; originalName: string }>;
   estimates?: Array<{ id: string; version: number; status?: string | null; total: string; retailTotal?: string | number | null; partnerTotal?: string | number | null; platformMargin?: string | number | null; deliveryCharge?: string | number | null; customerTotal?: string | number | null; note?: string | null; items: Array<{ id?: string; description: string; quantity: number; unitPrice: string; lineTotal?: string; retailPrice?: string | number; partnerPrice?: string | number }> }>;
@@ -1921,7 +1922,12 @@ function OrderDetails({ application, darkMode, order, pharmacies, serviceAreas, 
     </section>}
 
     {(latestUpdate || (showPrescription && !!order.files?.length)) && <div className="order-detail-context-grid">
-      {latestUpdate && <div className="order-latest-update"><strong>Latest update</strong><time>{new Date(latestUpdate.createdAt).toLocaleString()}</time>{application === 'ADMIN' && latestUpdate.note && <p>{latestUpdate.note}</p>}</div>}
+      {latestUpdate && <div className="order-latest-update">
+        <strong>Latest update</strong>
+        <time>{new Date(latestUpdate.createdAt).toLocaleString()}</time>
+        {application === 'ADMIN' && latestUpdate.note && <p>{latestUpdate.note}</p>}
+        {application === 'ADMIN' && <OrderStatusHistory key={order.id} publicId={order.publicId} entries={order.statusHistory || []} />}
+      </div>}
 
       {showPrescription && !!order.files?.length && <section className="order-prescription-section">
         <header><h3>Prescription document</h3><span>{order.files.length} {order.files.length === 1 ? 'file' : 'files'}</span></header>
