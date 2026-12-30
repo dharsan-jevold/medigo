@@ -938,6 +938,7 @@ export class AppController {
   }
  }
  @Public() @Get('health') health(){return {status:'ok',service:'medigo-api',time:new Date().toISOString()}}
+ @Public() @Get('auth/google/config') googleAuthConfig(){return {clientId:process.env.GOOGLE_WEB_CLIENT_ID?.trim()||null}}
  @Public() @Throttle({default:{limit:3,ttl:300000}}) @Post('auth/email-verification/send') async sendRegistrationOtp(@Body() dto:EmailOtpDto){
   this.assertEmailCanReceiveMessages(dto.email);
   const email=dto.email.trim().toLowerCase();
