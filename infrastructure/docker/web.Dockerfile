@@ -11,6 +11,8 @@ COPY apps/mobile/delivery/package.json apps/mobile/delivery/package.json
 COPY packages/shared-types/package.json packages/shared-types/package.json
 RUN npm ci
 COPY . .
+ARG VITE_GOOGLE_WEB_CLIENT_ID=""
+ENV VITE_GOOGLE_WEB_CLIENT_ID=$VITE_GOOGLE_WEB_CLIENT_ID
 RUN npm run build --workspace @medigo/admin-web --workspace @medigo/pharmacy-web --workspace @medigo/customer-web --workspace @medigo/delivery-web
 
 FROM nginx:1.27-alpine
