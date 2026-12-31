@@ -4,7 +4,7 @@ import { mobileDesignTokens } from '../../../../shared-assets/mobile-design-toke
 
 export const DarkMode = createContext(false);
 type Role = 'surface' | 'ink' | 'border';
-export const CUSTOMER_GREEN = mobileDesignTokens.colors.customerAccent;
+export const CUSTOMER_GREEN = '#40AA20';
 
 function isCustomerGreen(value: unknown) {
   if (typeof value !== 'string') return false;
@@ -26,21 +26,21 @@ function nightColor(value: unknown, role: Role) {
   const isOrange = r > g * 1.6 && g > b * 1.4;
   if (isGreen || isOrange) {
     if (role === 'surface' && isGreen && low >= 180) {
-      return 'rgba(74, 182, 106, 0.16)';
+      return '#1D2C1D';
     }
     if (role === 'border' && isGreen && low >= 180) {
-      return 'rgba(74, 182, 106, 0.45)';
+      return '#2E522B';
     }
     return CUSTOMER_GREEN;
   }
-  if (role === 'border') return low > 140 ? '#454545' : value;
+  if (role === 'border') return low > 140 ? '#2C302D' : value;
   if (role === 'surface') {
-    if (hex.toUpperCase() === 'F6F8FA') return '#000000';
-    if (low > 155) return '#1B1B1B';
+    if (hex.toUpperCase() === 'F6F8FA' || hex.toUpperCase() === 'F8FAFC' || hex.toUpperCase() === 'F3FAF4' || hex.toUpperCase() === 'F2F8F3') return '#0B0F0C';
+    if (low > 155) return '#191B1A';
     return value;
   }
   if (low > 180) return value;
-  if (high - low < 66) return high < 95 ? '#FFFFFF' : '#BDBDBD';
+  if (high - low < 66) return high < 95 ? '#F5F7F5' : '#A0A8A3';
   return 'rgb(' + [r, g, b].map(n => Math.round(150 + n * 0.4)).join(',') + ')';
 }
 
