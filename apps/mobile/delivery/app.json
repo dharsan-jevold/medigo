@@ -8,6 +8,7 @@
     "scheme": "medigo-delivery",
     "android": {
       "package": "com.medigo.delivery",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/medigo-mascot-transparent.png",
         "backgroundColor": "#E8F5ED"

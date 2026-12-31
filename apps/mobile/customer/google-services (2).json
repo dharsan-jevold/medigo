@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1074153153206",
+    "project_id": "ziviplus-cde9d",
+    "storage_bucket": "ziviplus-cde9d.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1074153153206:android:baf2cee96bade812e67c17",
+        "android_client_info": {
+          "package_name": "com.medigo.customer"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCgHfkm-alLhKbDDsS4Ig-_OMNK8aEnpAE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

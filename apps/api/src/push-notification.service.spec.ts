@@ -78,10 +78,70 @@ describe('PushNotificationService', () => {
       update: {
         userId: undefined,
         partnerId: 'partner-1',
-        customerId: undefined,
+        customerId: null,
         platform: 'expo',
       },
     });
+  });
+
+  it('prevents duplicate pushes within the dedupe window', async () => {
+    process.env.PUSH_NOTIFICATION_PROVIDER = 'expo';
+    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: { status: 'ok', id: 'expo-1' } }),
+    } as any);
+    const db: any = {
+      pushSubscription: {
+        findMany: jest.fn().mockResolvedValue([{ token: 'ExponentPushToken[abc123456]' }]),
+      },
+    };
+    const service = new PushNotificationService(db);
+
+    const first = await service.sendToCustomer('cust-1', 'Order Confirmed', 'Preparing', { orderId: 'ord-1' }, { dedupeKey: 'ord-1:ORDER_PREPARING' });
+    const second = await service.sendToCustomer('cust-1', 'Order Confirmed', 'Preparing', { orderId: 'ord-1' }, { dedupeKey: 'ord-1:ORDER_PREPARING' });
+
+    expect(first[0].success).toBe(true);
+    expect(second[0].providerId).toBe('deduped');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fetchMock.mockRestore();
+  });
+
+  it('removes invalid FCM tokens when FCM v1 returns UNREGISTERED', async () => {
+    process.env.FIREBASE_PROJECT_ID = 'ziviplus-cde9d';
+    process.env.FIREBASE_CLIENT_EMAIL = 'firebase-adminsdk@ziviplus-cde9d.iam.gserviceaccount.com';
+    process.env.FIREBASE_PRIVATE_KEY = '-----BEGIN PRIVATE KEY-----\nTEST\n-----END PRIVATE KEY-----\n';
+
+    const db: any = {
+      pushSubscription: {
+        deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+    const service = new PushNotificationService(db);
+    (service as any).auth = {
+      getClient: jest.fn().mockResolvedValue({
+        getAccessToken: jest.fn().mockResolvedValue({ token: 'mock-oauth-token' }),
+      }),
+    };
+    (service as any).cachedAuthKey = 'ziviplus-cde9d:firebase-adminsdk@ziviplus-cde9d.iam.gserviceaccount.com';
+
+    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: false,
+      status: 404,
+      text: async () => JSON.stringify({ error: { status: 'NOT_FOUND', details: [{ errorCode: 'UNREGISTERED' }] } }),
+    } as any);
+
+    const result = await service.sendPush({
+      to: 'fcm-stale-token-123',
+      title: 'Order Delivered',
+      body: 'Delivered',
+    });
+
+    expect(result.provider).toBe('FCM');
+    expect(result.success).toBe(false);
+    expect(db.pushSubscription.deleteMany).toHaveBeenCalledWith({
+      where: { token: 'fcm-stale-token-123' },
+    });
+    fetchMock.mockRestore();
   });
 });
 
