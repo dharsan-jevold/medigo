@@ -1,4 +1,4 @@
-﻿/* Partner workspace surfaces, navigation, and dispensing worklist. */
+/* Partner workspace surfaces, navigation, and dispensing worklist. */
 .pharmacy-shell {
   --desk-ink: #232825;
   --desk-muted: #59645e;
@@ -728,7 +728,7 @@
   width: 100%;
   max-width: var(--desk-page-width);
   margin-inline: auto;
-  padding: 0 var(--desk-page-gutter) 28px;
+  padding: 16px var(--desk-page-gutter) 0;
 }
 .rx-order-column {
   display: flex;
@@ -769,7 +769,7 @@
   .rx-order-column .rx-offers time { float: right; margin: 0; }
   .rx-order-column .pharmacy-status-pill { text-align: left; }
 }
-.rx-offers-container .rx-offers { max-width: 440px; font: 14px/1.45 var(--desk-heading); color: var(--desk-ink); }
+.rx-offers-container .rx-offers { max-width: none; font: 14px/1.45 var(--desk-heading); color: var(--desk-ink); }
 .rx-offers-container h2 { margin: 0; font: 650 18px/1.25 var(--desk-heading); letter-spacing: -.025em; }
 .rx-offers h2 { min-width: 0; overflow-wrap: anywhere; }
 .rx-offer-count {

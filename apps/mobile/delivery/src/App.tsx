@@ -17,16 +17,17 @@ import { ApiError, api, apiBase } from './api';
 import { AppearancePanel, DeliveryProgress, SettingsRow } from './PartnerPanels';
 import { LOCATION_TASK } from './backgroundLocation';
 import { mobileDesignTokens } from '../../../shared-assets/mobile-design-tokens';
+import {
+  extractDeliveryPushTarget,
+  installDeliveryForegroundNotificationHandler,
+  isDeliveryRemotePushSupported,
+  presentForegroundDeliveryPushIfNeeded,
+  registerDeliveryPushDeviceToken,
+  sendDeliveryFcmTokenToBackend,
+  unregisterDeliveryPushDeviceToken,
+} from './pushNotifications';
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
-});
+installDeliveryForegroundNotificationHandler();
 
 const mascot = require('../assets/medigo-mascot.png');
 const transparentMascot = require('../assets/medigo-mascot-transparent.png');
@@ -417,39 +418,63 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
     });
     return () => subscription.remove();
   }, [cache, token, registrationSetup, nursingMode]);
+  const handledPushIdRef = useRef<string | null>(null);
   useEffect(() => {
     if (!token || registrationSetup || nursingMode) return;
-    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
-      const data = response.notification.request.content.data || {};
-      const orderId = typeof data.orderId === 'string' ? data.orderId : typeof data.resourceId === 'string' ? data.resourceId : '';
-      if (orderId) {
-        setNotificationMenuOpen(false);
+    let active = true;
+
+    void registerDeliveryPushDeviceToken(token);
+
+    const handleNotificationResponse = (response: Notifications.NotificationResponse | null) => {
+      if (!active || !response) return;
+      const responseId = response.notification.request.identifier;
+      if (handledPushIdRef.current === responseId) return;
+      handledPushIdRef.current = responseId;
+
+      const target = extractDeliveryPushTarget(response);
+      setNotificationMenuOpen(false);
+      if (target.orderId) {
         setTab('deliveries');
-        setSelectedOrderId(orderId);
-        void cache.invalidateQueries({ queryKey: ['delivery-orders', token] });
+        setSelectedOrderId(target.orderId);
+      } else if (target.tab === 'notifications' || target.tab === 'earnings' || target.tab === 'home') {
+        setTab(target.tab as Tab);
+      } else {
+        setTab('deliveries');
       }
+      void cache.invalidateQueries({ queryKey: ['delivery-orders', token] });
+      void cache.invalidateQueries({ queryKey: ['delivery-notifications', token] });
+    };
+
+    void Notifications.getLastNotificationResponseAsync()
+      .then((resp) => handleNotificationResponse(resp))
+      .catch(() => undefined);
+
+    const receivedSub = Notifications.addNotificationReceivedListener((notification) => {
+      void presentForegroundDeliveryPushIfNeeded(notification);
+      void cache.invalidateQueries({ queryKey: ['delivery-orders', token] });
+      void cache.invalidateQueries({ queryKey: ['delivery-notifications', token] });
     });
-    return () => subscription.remove();
+
+    const responseSub = Notifications.addNotificationResponseReceivedListener((resp) => {
+      handleNotificationResponse(resp);
+    });
+
+    const tokenSub = isDeliveryRemotePushSupported()
+      ? Notifications.addPushTokenListener((pushToken) => {
+          const fcmToken = typeof pushToken?.data === 'string' ? pushToken.data.trim() : '';
+          if (fcmToken) {
+            void sendDeliveryFcmTokenToBackend(token, fcmToken);
+          }
+        })
+      : null;
+
+    return () => {
+      active = false;
+      receivedSub.remove();
+      responseSub.remove();
+      tokenSub?.remove();
+    };
   }, [cache, token, registrationSetup, nursingMode]);
-  useEffect(() => {
-    if (!token || registrationSetup || nursingMode) return;
-    void (async () => {
-      let permission = await Notifications.getPermissionsAsync();
-      if (!permission.granted && permission.canAskAgain) permission = await Notifications.requestPermissionsAsync();
-      if (Platform.OS === 'android') {
-        await Notifications.setNotificationChannelAsync('delivery-offers', {
-          name: 'Delivery updates',
-          importance: Notifications.AndroidImportance.HIGH,
-          vibrationPattern: [0, 250, 150, 250],
-        });
-      }
-      const projectId = Constants.easConfig?.projectId || Constants.expoConfig?.extra?.eas?.projectId || Constants.expoConfig?.extra?.pushProjectId;
-      if (permission.granted && projectId) {
-        const pushToken = await Notifications.getExpoPushTokenAsync({ projectId });
-        await api('/notifications/push-token', token, { method: 'POST', body: JSON.stringify({ token: pushToken.data, platform: 'expo' }) });
-      }
-    })().catch((cause) => console.warn('Could not enable delivery notifications', cause));
-  }, [token, registrationSetup, nursingMode]);
   useEffect(() => {
     if (!token || registrationSetup || nursingMode || !notificationsQuery.data) return;
     let active = true;
@@ -889,6 +914,7 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
   }
   async function stopTracking() { if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) await Location.stopLocationUpdatesAsync(LOCATION_TASK); await SecureStore.deleteItemAsync('pending-location-updates'); await SecureStore.deleteItemAsync('active-delivery-id'); setTrackingOrderId(''); }
   async function signOut() {
+    if (token) void unregisterDeliveryPushDeviceToken(token);
     try { if (token) await api('/auth/logout', token, { method: 'POST', body: '{}' }); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not record sign out'); }
     finally {
       await stopTracking();

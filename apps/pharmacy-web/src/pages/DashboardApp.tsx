@@ -665,7 +665,7 @@ function DashboardApp({ application }: { application: Role }) {
   const [offerRefresh, setOfferRefresh] = useState(0);
 
   useEffect(() => {
-    if (!session || application !== 'PHARMACY' || selected || !['Dashboard', 'Prescription Requests'].includes(page)) return;
+    if (!session || application !== 'PHARMACY' || selected || !['Dashboard', 'Prescription Requests', 'Orders'].includes(page)) return;
     let current = true;
     async function refreshOffers() {
       try {
@@ -1709,20 +1709,25 @@ function DashboardApp({ application }: { application: Role }) {
             onViewAll={() => navigatePharmacyWithFilter('ALL')}
           />
         ) : ['Prescription Requests', 'Orders', 'Order List', 'Needs Review', 'Order Approval', 'Order Picked Up', 'Completed'].includes(page) ? (
-          <PharmacyOrdersPage
-            orders={orders}
-            total={orderFilters.total}
-            page={orderFilters.page}
-            filters={orderFilters}
-            workflowCounts={workflowCounts}
-            busy={busy}
-            openOrder={openOrder}
-            onFiltersChange={updateOrderFilters}
-            onBack={() => handleBack('Dashboard')}
-            mutate={mutate}
-            viewPrescription={viewPrescription}
-            onError={(message) => setError(message)}
-          />
+          <>
+            {!selected && application === 'PHARMACY' && ['Prescription Requests', 'Orders'].includes(page) && (
+              <div className="rx-offers-container">{availablePrescriptions}</div>
+            )}
+            <PharmacyOrdersPage
+              orders={orders}
+              total={orderFilters.total}
+              page={orderFilters.page}
+              filters={orderFilters}
+              workflowCounts={workflowCounts}
+              busy={busy}
+              openOrder={openOrder}
+              onFiltersChange={updateOrderFilters}
+              onBack={() => handleBack('Dashboard')}
+              mutate={mutate}
+              viewPrescription={viewPrescription}
+              onError={(message) => setError(message)}
+            />
+          </>
         ) : page === 'Financials' ? (
           <PharmacyFinancialsPage request={request} openOrder={openOrder} refreshKey={financialsRefreshKey} />
         ) : (
@@ -1733,9 +1738,6 @@ function DashboardApp({ application }: { application: Role }) {
             onViewOrders={() => navigateToPage('Prescription Requests')}
             onSignOut={() => void signOut()}
           />
-        )}
-        {!selected && application === 'PHARMACY' && page === 'Prescription Requests' && (
-          <div className="rx-offers-container">{availablePrescriptions}</div>
         )}
       </section>
     </main>
