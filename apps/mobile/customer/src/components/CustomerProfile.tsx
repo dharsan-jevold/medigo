@@ -1,6 +1,6 @@
-import React, { useContext, type ReactNode } from 'react';
-import { Image, Pressable, StyleSheet, Switch, View } from 'react-native';
-import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import React, { useContext, useState, type ReactNode } from 'react';
+import { Image, Pressable, StyleSheet, Switch, View, type LayoutChangeEvent } from 'react-native';
+import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { DarkMode } from './Appearance';
 import { CustomerText as Text, customerCard, customerColors, useCustomerColors } from './CustomerHome';
 
@@ -135,7 +135,7 @@ function ProfileGroupRow({
 }: RowProps) {
   const colors = useCustomerColors();
   const dark = useContext(DarkMode);
-  const badgeBg = badgeTone === 'red' ? '#E5484D' : dark ? '#1C2B1E' : '#DCF0D7';
+  const badgeBg = badgeTone === 'red' ? '#E5484D' : dark ? '#2B2B2B' : '#DCF0D7';
   const badgeInk = badgeTone === 'red' ? '#FFFFFF' : colors.darkGreen;
   const content = (
     <View style={[styles.row, showDivider && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }]}>
@@ -174,6 +174,7 @@ function ProfileGroupRow({
 
 export interface CustomerProfileViewProps {
   name: string;
+  phone?: string;
   email: string;
   avatarUri: string;
   locationLabel: string;
@@ -197,6 +198,7 @@ export interface CustomerProfileViewProps {
 
 export function CustomerProfileView({
   name,
+  phone,
   email,
   avatarUri,
   locationLabel,
@@ -218,11 +220,22 @@ export function CustomerProfileView({
   onSignOut,
 }: CustomerProfileViewProps) {
   const colors = useCustomerColors();
-  const displayName = name || (email ? email.split('@')[0] : 'ZIVIPLUS User');
+  const displayName = (name || (email ? email.split('@')[0] : 'ZIVIPLUS User')).trim();
   const displayEmail = email || 'user@ziviplus.app';
-  const initial = displayName.charAt(0).toUpperCase() || 'U';
+  const contactText = phone?.trim() || displayEmail;
+  const parts = displayName.split(/\s+/).filter(Boolean);
+  const initials = parts.length >= 2
+    ? `${parts[0].charAt(0)}${parts[1].charAt(0)}`.toUpperCase()
+    : (displayName.charAt(0).toUpperCase() || 'U');
   const iconColor = colors.ink;
-  const buttonGreen = dark ? '#3B9E4E' : customerColors.green;
+  const buttonGreen = customerColors.green;
+  const [bannerSize, setBannerSize] = useState({ width: 0, height: 0 });
+  const handleBannerLayout = (event: LayoutChangeEvent) => {
+    const { width, height } = event.nativeEvent.layout;
+    if (width > 0 && height > 0 && (width !== bannerSize.width || height !== bannerSize.height)) {
+      setBannerSize({ width, height });
+    }
+  };
 
   return (
     <View style={[styles.screen, { paddingHorizontal: padding, maxWidth }]}>
@@ -230,56 +243,97 @@ export function CustomerProfileView({
         Profile
       </Text>
 
-      {/* Hero Card */}
-      <View style={[customerCard, styles.heroCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Change profile photo"
-          onPress={onChangeAvatar}
-          style={styles.avatarWrap}
-        >
-          {avatarUri ? (
-            <Image source={{ uri: avatarUri }} style={[styles.avatarImg, { borderColor: dark ? '#D4DBD6' : '#E4EAE5' }]} />
-          ) : (
-            <View style={[styles.avatarFallback, { backgroundColor: dark ? '#1C2B1E' : '#EAF6E7', borderColor: dark ? '#345138' : '#CFE9CA' }]}>
-              <Text style={[styles.avatarInitial, { color: colors.darkGreen }]}>{initial}</Text>
+      {/* Rectangular Profile Banner */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${displayName}, edit profile`}
+        onPress={onEditProfile}
+        onLayout={handleBannerLayout}
+        style={({ pressed }) => [styles.bannerWrap, pressed && { opacity: 0.94 }]}
+      >
+        {bannerSize.width > 0 && bannerSize.height > 0 && (
+          <Svg
+            width={bannerSize.width}
+            height={bannerSize.height}
+            viewBox={`0 0 ${bannerSize.width} ${bannerSize.height}`}
+            style={styles.bannerBg}
+            pointerEvents="none"
+          >
+            <Defs>
+              <LinearGradient id="profileBannerGrad" x1="0%" y1="50%" x2="100%" y2="50%">
+                <Stop offset="0%" stopColor="#2A8214" />
+                <Stop offset="55%" stopColor="#40AA20" />
+                <Stop offset="100%" stopColor="#5EC439" />
+              </LinearGradient>
+            </Defs>
+            <Rect x={0} y={0} width={bannerSize.width} height={bannerSize.height} fill="url(#profileBannerGrad)" />
+            <Circle
+              cx={bannerSize.width - 20}
+              cy={bannerSize.height + 12}
+              r={76}
+              fill="none"
+              stroke="#FFFFFF"
+              strokeOpacity={0.14}
+              strokeWidth={18}
+            />
+            <Circle
+              cx={bannerSize.width - 20}
+              cy={bannerSize.height + 12}
+              r={38}
+              fill="none"
+              stroke="#FFFFFF"
+              strokeOpacity={0.1}
+              strokeWidth={14}
+            />
+          </Svg>
+        )}
+
+        <View style={styles.bannerContent}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Change profile photo"
+            onPress={(event) => {
+              event.stopPropagation();
+              onChangeAvatar();
+            }}
+            style={styles.avatarWrap}
+          >
+            {avatarUri ? (
+              <Image source={{ uri: avatarUri }} style={styles.avatarImg} />
+            ) : (
+              <View style={styles.avatarFallback}>
+                <Text style={styles.avatarInitial}>{initials}</Text>
+              </View>
+            )}
+            <View style={styles.cameraBadge}>
+              <ProfileIconCamera size={11} color="#2A8214" />
             </View>
-          )}
-          <View style={[styles.cameraBadge, { backgroundColor: buttonGreen, borderColor: colors.surface }]}>
-            <ProfileIconCamera size={13} color="#FFFFFF" />
+          </Pressable>
+
+          <View style={styles.bannerDivider} />
+
+          <View style={styles.bannerCopy}>
+            <Text numberOfLines={1} style={styles.bannerName}>
+              {displayName}
+            </Text>
+            <View style={styles.bannerContactRow}>
+              {phone?.trim() ? (
+                <ProfileSvg size={13} color="#FFFFFF">
+                  <Path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.8a2 2 0 0 1-.4 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z" />
+                </ProfileSvg>
+              ) : (
+                <ProfileSvg size={13} color="#FFFFFF">
+                  <Rect x="3" y="5" width="18" height="14" rx="2" />
+                  <Path d="m3 7 9 6 9-6" />
+                </ProfileSvg>
+              )}
+              <Text numberOfLines={1} style={styles.bannerContactText}>
+                {contactText}
+              </Text>
+            </View>
           </View>
-        </Pressable>
-
-        <Text numberOfLines={1} style={[styles.heroName, { color: colors.ink }]}>
-          {displayName}
-        </Text>
-        <Text numberOfLines={1} style={[styles.heroEmail, { color: colors.muted }]}>
-          {displayEmail}
-        </Text>
-
-        <View style={styles.metaRow}>
-          <Text style={[styles.metaText, { color: colors.muted }]}>ZIVIPLUS User</Text>
-          <Text style={[styles.metaDot, { color: colors.muted }]}>·</Text>
-          <ProfileIconPin size={13} color={colors.green} />
-          <Text numberOfLines={1} style={[styles.metaText, { color: colors.muted }]}>
-            {locationLabel}
-          </Text>
         </View>
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Edit profile"
-          onPress={onEditProfile}
-          style={({ pressed }) => [
-            styles.editButton,
-            { backgroundColor: buttonGreen },
-            pressed && { opacity: 0.9 },
-          ]}
-        >
-          <ProfileIconPencil size={14} color="#FFFFFF" />
-          <Text style={styles.editButtonLabel}>Edit Profile</Text>
-        </Pressable>
-      </View>
+      </Pressable>
 
       {/* Account */}
       <View style={styles.section}>
@@ -313,7 +367,7 @@ export function CustomerProfileView({
                 accessibilityLabel="Dark Mode"
                 value={dark}
                 onValueChange={onDarkChange}
-                trackColor={{ false: dark ? '#343835' : '#D5DDD7', true: buttonGreen }}
+                trackColor={{ false: dark ? '#3A3A3A' : '#D5DDD7', true: buttonGreen }}
                 thumbColor="#FFFFFF"
               />
             }
@@ -372,7 +426,7 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
     paddingTop: 6,
-    gap: 18,
+    gap: 16,
   },
   pageTitle: {
     fontSize: 24,
@@ -381,83 +435,97 @@ const styles = StyleSheet.create({
     letterSpacing: -0.6,
     includeFontPadding: false,
   },
-  heroCard: {
-    borderRadius: 24,
-    borderWidth: 1,
-    paddingVertical: 24,
-    paddingHorizontal: 20,
+  bannerWrap: {
+    borderRadius: 20,
+    overflow: 'hidden',
+    minHeight: 100,
+    backgroundColor: '#40AA20',
+    position: 'relative',
+    boxShadow: '0px 8px 20px rgba(42, 130, 20, 0.22)',
+  },
+  bannerBg: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+  },
+  bannerContent: {
+    paddingHorizontal: 18,
+    paddingVertical: 18,
+    flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 16,
   },
   avatarWrap: {
     position: 'relative',
-    marginBottom: 8,
+    flexShrink: 0,
   },
   avatarImg: {
-    width: 92,
-    height: 92,
-    borderRadius: 46,
-    borderWidth: 2.5,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
   },
   avatarFallback: {
-    width: 92,
-    height: 92,
-    borderRadius: 46,
-    borderWidth: 2.5,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: '#F0F8ED',
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarInitial: {
-    fontSize: 34,
+    fontSize: 23,
     fontWeight: '800',
+    color: '#2A8214',
+    includeFontPadding: false,
   },
   cameraBadge: {
     position: 'absolute',
     right: -2,
     bottom: -2,
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    borderWidth: 2.5,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#40AA20',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  heroName: {
-    fontSize: 22,
-    fontWeight: '800',
-    letterSpacing: -0.4,
+  bannerDivider: {
+    width: 1,
+    height: 46,
+    backgroundColor: '#FFFFFF',
+    opacity: 0.45,
   },
-  heroEmail: {
-    fontSize: 13.5,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  bannerCopy: {
+    flex: 1,
+    minWidth: 0,
     gap: 5,
-    marginTop: 2,
-    maxWidth: '100%',
   },
-  metaText: {
-    fontSize: 13,
-    flexShrink: 1,
+  bannerName: {
+    fontSize: 19,
+    lineHeight: 23,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+    color: '#FFFFFF',
+    includeFontPadding: false,
   },
-  metaDot: {
-    fontSize: 14,
-  },
-  editButton: {
-    marginTop: 14,
-    minHeight: 42,
-    paddingHorizontal: 26,
-    borderRadius: 999,
+  bannerContactRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
+    gap: 6,
   },
-  editButtonLabel: {
+  bannerContactText: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 13.5,
+    lineHeight: 17,
+    fontWeight: '500',
     color: '#FFFFFF',
-    fontSize: 14.5,
-    fontWeight: '700',
+    opacity: 0.94,
+    includeFontPadding: false,
   },
   section: {
     gap: 8,

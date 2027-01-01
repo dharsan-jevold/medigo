@@ -2047,6 +2047,10 @@ function CustomerApp({
         ? Math.max(0, contentHeight - layoutHeight)
         : Number.POSITIVE_INFINITY;
 
+    if (activeNav === 'orders' && Number.isFinite(maxScrollY) && maxScrollY > 0 && rawY >= maxScrollY - 320) {
+      setVisibleOrderCount((prev) => (prev < orderHistoryLengthRef.current ? prev + 10 : prev));
+    }
+
     // Clamp to scrollable bounds so top/bottom overscroll bounce never flickers header elements
     const currentY = Math.max(0, Math.min(rawY, maxScrollY));
 
@@ -2121,6 +2125,8 @@ function CustomerApp({
   const [pharmacyAreaFilter, setPharmacyAreaFilter] = useState('All');
   const [requestFilter, setRequestFilter] = useState<'ALL' | 'ACTION' | 'REVIEWING' | 'ESTIMATED' | 'COMPLETED' | 'CANCELLED'>('ALL');
   const [orderHistoryFilter, setOrderHistoryFilter] = useState<(typeof orderHistoryOptions)[number]['value']>('ALL');
+  const [visibleOrderCount, setVisibleOrderCount] = useState(10);
+  const orderHistoryLengthRef = useRef(0);
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [medicineSearchQuery, setMedicineSearchQuery] = useState('');
 
@@ -2283,6 +2289,9 @@ function CustomerApp({
     if (activeNav === 'requests') {
       setActiveNav('orders');
       return;
+    }
+    if (activeNav === 'orders') {
+      setVisibleOrderCount(10);
     }
     if (
       profileLoaded &&
@@ -2672,16 +2681,42 @@ function CustomerApp({
         let latestOrders = ordersRef.current;
         if (current && orderRes?.data) {
           latestOrders = sortOrdersByNewest(orderRes.data);
-          setOrders(latestOrders);
+          const getOrdersSig = (list: Order[]) => list
+            .map((o) => [
+              o.id,
+              o.status,
+              o.paymentStatus ?? '',
+              o.prescriptionVerificationStatus ?? '',
+              o.assignedPharmacyId ?? '',
+              o.pharmacyAssignments?.[0]?.pharmacy?.id ?? '',
+              o.estimates?.[0]?.id ?? '',
+              o.estimates?.[0]?.status ?? '',
+              o.estimates?.[0]?.total ?? '',
+              o.finalTotal ?? '',
+              o.customerPayable ?? '',
+              o.statusHistory?.length ?? 0,
+              o.deliveryAssignments?.[0]?.status ?? '',
+              o.deliveryAssignments?.[0]?.partner?.id ?? '',
+              o.deliveryAssignments?.[0]?.locations?.[0]?.recordedAt ?? '',
+              o.clarificationRequired ? '1' : '0',
+            ].join(':'))
+            .join('|');
+          if (getOrdersSig(latestOrders) !== getOrdersSig(ordersRef.current)) {
+            setOrders(latestOrders);
+            setActiveTrackingOrder((active) => active ? latestOrders.find((order) => order.id === active.id) || active : active);
+            setActiveEstimateOrder((active) => active ? latestOrders.find((order) => order.id === active.id) || active : active);
+            setActiveCheckoutOrder((active) => active ? latestOrders.find((order) => order.id === active.id) || active : active);
+          }
           setOrdersLoaded(true);
           setOrdersLoadError('');
           setOrdersLoadUnauthorized(false);
-          setActiveTrackingOrder((active) => active ? latestOrders.find((order) => order.id === active.id) || active : active);
-          setActiveEstimateOrder((active) => active ? latestOrders.find((order) => order.id === active.id) || active : active);
-          setActiveCheckoutOrder((active) => active ? latestOrders.find((order) => order.id === active.id) || active : active);
         }
         if (current && notifRes?.data) {
-          setNotifications(notifRes.data);
+          const nextNotifSig = notifRes.data.map((n) => `${n.id}:${n.readAt ?? ''}:${n.title}`).join('|');
+          setNotifications((prev) => {
+            const prevNotifSig = prev.map((n) => `${n.id}:${n.readAt ?? ''}:${n.title}`).join('|');
+            return prevNotifSig === nextNotifSig ? prev : notifRes.data;
+          });
           processIncomingNotifications(notifRes.data, latestOrders, false);
         } else if (current && orderRes?.data) {
           processIncomingNotifications([], latestOrders, false);
@@ -3906,6 +3941,7 @@ function CustomerApp({
     }
     return true;
   }), [sortedOrders, orderHistoryFilter]);
+  orderHistoryLengthRef.current = orderHistory.length;
 
   const unreadNotifCount = notifications.filter((n) => !n.readAt).length;
   const quotationReadyCount = sortedOrders.filter((o) => isQuotationReady(o)).length;
@@ -4295,7 +4331,7 @@ function CustomerApp({
   return (
     <View style={[styles.appRoot, dark && { backgroundColor: '#000000' }]}>
       <View style={styles.appShell}>
-        {!splashVisible && <StatusBar barStyle={usesReferenceLayout ? 'light-content' : 'dark-content'} />}
+        {!splashVisible && <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />}
 
         {/* Solid safe-area scrim prevents scrolled cards from colliding with system status icons */}
         {topSafeInset > 0 ? (
@@ -4307,7 +4343,7 @@ function CustomerApp({
               left: 0,
               right: 0,
               height: topSafeInset,
-              backgroundColor: dark || usesReferenceLayout ? '#000000' : customerColors.background,
+              backgroundColor: dark ? '#181818' : customerColors.background,
               zIndex: 10001,
             }}
           />
@@ -4728,15 +4764,15 @@ function CustomerApp({
                   title={selectedShopObj?.name || 'Any Available Pharmacy'}
                   subtitle={selectedShopObj
                     ? [selectedShopObj.area, selectedShopObj.operatingHours].filter(Boolean).join(' · ')
-                    : `First eligible pharmacy for ${deliveryPin ? `PIN ${deliveryPin}` : 'your address'}`}
+                    : `First eligible for ${deliveryPin ? `PIN ${deliveryPin}` : 'your address'}`}
                   icon="pharmacy"
                   action="Change Pharmacy"
                   onPress={() => setActiveNav('pharmacies')}
                   outlined
                 />
                 <ContextStrip
-                  title={deliveryAddress ? [deliveryAddress.label, deliveryAddress.line1].filter(Boolean).join(' · ') : 'Select a delivery address'}
-                  subtitle={[deliveryAddress?.area, deliveryAddress?.city].filter(Boolean).join(', ')}
+                  title={deliveryAddress ? [deliveryAddress.label, deliveryAddress.receiverName || name].filter(Boolean).join(' · ') : 'Select a delivery address'}
+                  subtitle={[deliveryAddress?.line1, deliveryAddress?.area, deliveryAddress?.city].filter(Boolean).join(', ')}
                   icon="address"
                   action="Change"
                   onPress={() => setAddressManagerModal(true)}
@@ -4776,24 +4812,13 @@ function CustomerApp({
                 onAlternatives={setAcceptsAlternatives}
               />
 
-              <RNView style={flowLayout.compact}>
-                <CustomerText style={[styles.flowFieldLabel, { color: flowColors.ink }]}>Notes (Optional)</CustomerText>
-                <FlowInput
-                  accessibilityLabel="Notes for the pharmacy"
-                  multiline
-                  numberOfLines={2}
-                  placeholder="Any notes for the pharmacy…"
-                  value={prescriptionNotes}
-                  onChangeText={setPrescriptionNotes}
-                  style={[styles.flowNotes, { backgroundColor: flowColors.surface, borderColor: flowColors.border }]}
-                />
-              </RNView>
               <FlowButton
                 label={busy ? 'Submitting…' : 'Submit Prescription'}
                 disabled={!prescriptionFile || busy}
                 busy={busy}
                 onPress={() => void submitMedicineRequest()}
                 style={styles.flowSubmit}
+                labelStyle={styles.flowSubmitLabel}
               />
             </FlowScreen>
           )}
@@ -5281,7 +5306,7 @@ function CustomerApp({
                 }));
             const pharmacyName = activeEstimateOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Partner Pharmacy';
             const pharmacyArea = activeEstimateOrder.pharmacyAssignments?.[0]?.pharmacy?.area || 'Verified store';
-            const itemTint = dark ? '#203322' : '#EEF8EA';
+            const itemTint = dark ? '#2B2B2B' : '#EEF8EA';
             const chipBg = flowColors.surface;
             const badgeBg = dark ? '#433319' : '#FDF0CC';
             const badgeInk = dark ? '#F7CC8A' : '#9A5106';
@@ -5564,8 +5589,8 @@ function CustomerApp({
             const summaryItems = orderToCheck.estimates?.[0]?.items?.length
               ? orderToCheck.estimates[0].items
               : (orderToCheck.items || []).map((item) => ({ description: item.description, quantity: item.quantity, lineTotal: undefined }));
-            const summaryTint = dark ? '#243027' : '#F4F8F5';
-            const selectedOptionBg = dark ? '#203322' : '#F3FBF0';
+            const summaryTint = dark ? '#2B2B2B' : '#F4F8F5';
+            const selectedOptionBg = dark ? '#2B2B2B' : '#F3FBF0';
 
             return (
               <FlowScreen
@@ -5716,7 +5741,7 @@ function CustomerApp({
                             paddingHorizontal: 16,
                             borderRadius: 16,
                             borderWidth: active ? 1.5 : 1,
-                            borderColor: active ? customerColors.green : flowColors.border,
+                            borderColor: active ? (dark ? '#444444' : customerColors.green) : flowColors.border,
                             backgroundColor: active ? selectedOptionBg : flowColors.surface,
                           }}
                         >
@@ -5837,9 +5862,9 @@ function CustomerApp({
               const hasDeliveryCode = deliveryCodeOrderId === activeTrackingOrder.id && Boolean(deliveryCode);
               const deliveryOtp = hasDeliveryCode ? deliveryCode : '';
               const statusBadgeText = activeTrackingOrder.status.replaceAll('_', ' ');
-              const codeBoxBg = dark ? '#243027' : '#F4F8F5';
-              const selectedChipBg = dark ? '#203322' : '#F1FAF0';
-              const pendingRingColor = dark ? '#445247' : '#CBD5E1';
+              const codeBoxBg = dark ? '#2B2B2B' : '#F4F8F5';
+              const selectedChipBg = dark ? '#2B2B2B' : '#F1FAF0';
+              const pendingRingColor = dark ? '#444444' : '#CBD5E1';
               const paymentStatusLabel =
                 activeTrackingOrder.paymentStatus === 'COD_PENDING'
                   ? 'Payment Pending'
@@ -5882,7 +5907,7 @@ function CustomerApp({
                     </CustomerText>
                     <RNView
                       style={{
-                        backgroundColor: dark ? '#243C27' : '#DCF0D7',
+                        backgroundColor: dark ? '#2B2B2B' : '#DCF0D7',
                         borderRadius: 999,
                         paddingHorizontal: 12,
                         paddingVertical: 6,
@@ -6021,7 +6046,7 @@ function CustomerApp({
                               style={{
                                 backgroundColor: isSelected ? selectedChipBg : flowColors.surface,
                                 borderWidth: isSelected ? 1.5 : 1,
-                                borderColor: isSelected ? customerColors.green : flowColors.border,
+                                borderColor: isSelected ? (dark ? '#444444' : customerColors.green) : flowColors.border,
                                 paddingHorizontal: 14,
                                 paddingVertical: 9,
                                 borderRadius: 999,
@@ -6082,7 +6107,7 @@ function CustomerApp({
                               style={{
                                 backgroundColor: isSelected ? customerColors.green : flowColors.surface,
                                 borderWidth: 1,
-                                borderColor: isSelected ? customerColors.green : flowColors.border,
+                                borderColor: isSelected ? (dark ? '#444444' : customerColors.green) : flowColors.border,
                                 paddingHorizontal: 11,
                                 paddingVertical: 8,
                                 borderRadius: 12,
@@ -6330,71 +6355,94 @@ function CustomerApp({
           {/* =========================================================================
             VIEW 10: ORDER HISTORY (EXACT MATCH TO IMAGE 3 REFERENCE)
             ========================================================================= */}
-          {activeNav === 'orders' && (
-            <FlowScreen
-              title="Order History"
-              padding={horizontalPad}
-              maxWidth={maxContentWidth}
-            >
-              <FlowFilters options={orderHistoryOptions} selected={orderHistoryFilter} onChange={setOrderHistoryFilter} />
-              <RNView style={[flowLayout.stack, styles.flowOrderList]}>
-                {orderHistory.map((order) => {
-                  const quote = isQuotationReady(order);
-                  const needsPayment = needsCustomerPayment(order);
-                  const delivered = getOrderMilestoneProgress(order) === 7;
-                  const payable = getOrderPayableTotal(order);
-                  const status = formatRequiredStatus(order.status, order.prescriptionVerificationStatus, order.paymentStatus);
-                  const routing = order.pharmacyRouting === 'ONLY' ? 'Only this pharmacy'
-                    : order.pharmacyRouting === 'PREFERRED' ? 'Try others' : 'Any pharmacy';
-                  const count = order.items?.length || 0;
-                  const qty = order.items?.reduce((total, item) => total + (item.quantity || 1), 0) || 1;
-                  const estimateLabel = count === 1 ? '1 medicine' : `${count} medicines`;
-                  const item = quote ? (count ? `Pharmacist verified Rx · ${estimateLabel}` : 'Pharmacist verified Rx')
-                    : delivered && order.paymentMethod === 'COD' ? 'Delivered safely – Cash on Delivery'
-                    : delivered && order.paymentMethod === 'ONLINE' ? 'Delivered safely – Online Payment'
-                    : order.items?.map(({ description }) => description).join(', ') || 'Prescription request';
-                  const amount = payable > 0 ? ` ₹${payable.toFixed(2)}` : '';
-                  const primary = quote || needsPayment
-                    ? { label: `${quote ? 'Review Estimate' : 'Pay Now'}${amount}`, onPress: () => openRecentOrder(order) }
-                    : !delivered && isOrderTrackable(order)
-                      ? { label: 'Track Delivery', icon: Truck, onPress: () => openRecentOrder(order) }
-                      : undefined;
+          {activeNav === 'orders' && (() => {
+            const visibleOrders = orderHistory.slice(0, visibleOrderCount);
+            const remainingCount = Math.max(0, orderHistory.length - visibleOrders.length);
+            return (
+              <FlowScreen
+                title="Order History"
+                padding={horizontalPad}
+                maxWidth={maxContentWidth}
+              >
+                <FlowFilters
+                  options={orderHistoryOptions}
+                  selected={orderHistoryFilter}
+                  onChange={(next) => {
+                    setOrderHistoryFilter(next);
+                    setVisibleOrderCount(10);
+                  }}
+                />
+                <RNView style={[flowLayout.stack, styles.flowOrderList]}>
+                  {visibleOrders.map((order) => {
+                    const quote = isQuotationReady(order);
+                    const needsPayment = needsCustomerPayment(order);
+                    const delivered = getOrderMilestoneProgress(order) === 7;
+                    const status = formatRequiredStatus(order.status, order.prescriptionVerificationStatus, order.paymentStatus);
+                    const isCancelled = ['CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'UNAVAILABLE', 'PHARMACY_UNAVAILABLE'].includes((order.status || '').toUpperCase().trim());
+                    const count = order.items?.length || 0;
+                    const qty = order.items?.reduce((total, item) => total + (item.quantity || 1), 0) || 1;
+                    const estimateLabel = count === 1 ? '1 medicine' : `${count} medicines`;
+                    const rawDesc = order.items?.map(({ description }) => description).join(', ') || '';
+                    const item = quote
+                      ? (count ? `Pharmacist verified Rx · ${estimateLabel}` : 'Pharmacist verified Rx')
+                      : isCancelled && (!rawDesc || /^prescription attached/i.test(rawDesc))
+                        ? 'Prescription request cancelled'
+                        : delivered && order.paymentMethod === 'COD'
+                          ? 'Delivered safely – Cash on Delivery'
+                          : delivered && order.paymentMethod === 'ONLINE'
+                            ? 'Delivered safely – Online Payment'
+                            : rawDesc
+                              ? `${rawDesc} · Qty: ${qty}`
+                              : `Prescription request · Qty: ${qty}`;
+                    const primary = quote || needsPayment
+                      ? { label: quote ? 'Review Estimate' : 'Pay Now', onPress: () => openRecentOrder(order) }
+                      : !delivered && isOrderTrackable(order)
+                        ? { label: 'Track Delivery', onPress: () => openRecentOrder(order) }
+                        : undefined;
 
-                  return (
-                    <OrderHistoryCard
-                      key={order.id}
-                      id={order.publicId}
-                      date={formatOrderedDate(order.createdAt)}
-                      status={quote ? 'Quotation Ready' : delivered ? 'Delivered' : routingStatus(order) || status.label}
-                      tone={quote ? 'amber' : delivered ? 'emerald' : status.tone}
-                      pharmacy={order.pharmacyAssignments?.[0]?.pharmacy?.name || order.preferredPharmacy || 'Partner pharmacy'}
-                      preferences={order.pharmacyRouting && !delivered ? `${routing} · ${order.acceptsAlternatives ? 'Alternatives OK' : 'Exact medicines'}` : undefined}
-                      item={item}
-                      quantity={qty}
-                      primary={primary}
-                      onReceipt={() => { setActiveReceiptOrder(order); setActiveNav('payments'); }}
-                      onReorder={() => count ? handleReorder(order) : setActiveNav('pharmacies')}
+                    return (
+                      <OrderHistoryCard
+                        key={order.id}
+                        id={order.publicId}
+                        date={formatOrderedDate(order.createdAt)}
+                        status={quote ? 'Quotation Ready' : delivered ? 'Delivered' : routingStatus(order) || status.label}
+                        tone={quote ? 'amber' : delivered ? 'emerald' : status.tone}
+                        pharmacy={order.pharmacyAssignments?.[0]?.pharmacy?.name || order.preferredPharmacy || 'Partner pharmacy'}
+                        item={item}
+                        primary={primary}
+                        onReceipt={() => { setActiveReceiptOrder(order); setActiveNav('payments'); }}
+                        onReorder={() => count ? handleReorder(order) : setActiveNav('pharmacies')}
+                      />
+                    );
+                  })}
+                  {remainingCount > 0 ? (
+                    <FlowButton
+                      label={`Show More Orders (${remainingCount})`}
+                      kind="secondary"
+                      singleLine
+                      onPress={() => setVisibleOrderCount((prev) => prev + 10)}
+                      style={{ minHeight: 44, borderRadius: 999 }}
                     />
-                  );
-                })}
-                {!orderHistory.length && (
-                  <FlowCard>
-                    <CustomerText style={[styles.flowMutedText, { color: flowColors.muted }]}>
-                      {ordersLoaded ? 'No orders in this view.' : 'Loading orders…'}
-                    </CustomerText>
-                  </FlowCard>
-                )}
-              </RNView>
-            </FlowScreen>
-          )}
+                  ) : null}
+                  {!orderHistory.length && (
+                    <FlowCard>
+                      <CustomerText style={[styles.flowMutedText, { color: flowColors.muted }]}>
+                        {ordersLoaded ? 'No orders in this view.' : 'Loading orders…'}
+                      </CustomerText>
+                    </FlowCard>
+                  )}
+                </RNView>
+              </FlowScreen>
+            );
+          })()}
 
           {/* =========================================================================
             VIEW 11: SAVED DELIVERY ADDRESSES
             ========================================================================= */}
           {activeNav === 'addresses' && (() => {
-            const addBg = dark ? '#1C2B1E' : '#DCF0D7';
-            const iconBg = dark ? '#202421' : '#EAF6E7';
-            const activeBorder = dark ? '#2E4731' : customerColors.green;
+            const addBg = dark ? '#2B2B2B' : '#DCF0D7';
+            const iconBg = dark ? '#2B2B2B' : '#EAF6E7';
+            const activeBorder = dark ? '#444444' : customerColors.green;
             const redBorder = dark ? '#5F3235' : '#F3C7C9';
             const redInk = dark ? '#F5A5A8' : '#C62828';
 
@@ -6462,14 +6510,18 @@ function CustomerApp({
                     {savedAddresses.map((addr) => {
                       const isCurrent = selectedAddress?.id === addr.id;
                       const isReal = addr.id !== 'addr-default' && addr.id !== 'addr-work';
+                      const displayLabel = addr.label?.trim() || addr.area?.trim() || 'Saved Address';
                       const fullLine = [addr.line1, addr.area, [addr.city, addr.postalCode].filter(Boolean).join(' ')].filter(Boolean).join(', ');
                       const recipientText = [addr.receiverName || name, addr.receiverPhone || phone].filter(Boolean).join(' · ');
+                      const canDelete = isReal && realSavedAddresses.length > 1;
+                      const showSetDefault = isReal && !addr.isDefault;
+                      const hasFooter = !isCurrent || showSetDefault || canDelete;
 
                       return (
                         <FlowCard
                           key={addr.id}
                           style={{
-                            padding: 18,
+                            padding: 16,
                             gap: 12,
                             borderWidth: isCurrent ? 1.5 : 1,
                             borderColor: isCurrent ? activeBorder : flowColors.border,
@@ -6481,8 +6533,8 @@ function CustomerApp({
                             </RNView>
                             <RNView style={{ flex: 1, minWidth: 0, gap: 3 }}>
                               <RNView style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-                                <CustomerText style={{ fontSize: 16, fontWeight: '700', color: flowColors.ink }}>
-                                  {addr.label}
+                                <CustomerText numberOfLines={1} style={{ fontSize: 16, fontWeight: '700', color: flowColors.ink, flexShrink: 1 }}>
+                                  {displayLabel}
                                 </CustomerText>
                                 {addr.isDefault ? (
                                   <RNView style={{ backgroundColor: addBg, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 }}>
@@ -6511,48 +6563,63 @@ function CustomerApp({
                             </RNView>
                           </RNView>
 
-                          <RNView style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 4, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: flowColors.border }}>
-                            {!isCurrent ? (
-                              <FlowButton
-                                label="Set Active"
-                                kind="primary"
-                                onPress={() => setSelectedAddress(addr)}
-                                style={{ flex: 1, minHeight: 38, borderRadius: 999 }}
-                                labelStyle={{ fontSize: 13 }}
-                              />
-                            ) : null}
-                            {isReal && !addr.isDefault ? (
-                              <FlowButton
-                                label="Make Default"
-                                kind="secondary"
-                                onPress={() => void handleSetDefaultAddress(addr)}
-                                style={{ flex: 1, minHeight: 38, borderRadius: 999 }}
-                                labelStyle={{ fontSize: 13 }}
-                              />
-                            ) : null}
-                            {isReal && realSavedAddresses.length > 1 ? (
-                              <RNPressable
-                                accessibilityRole="button"
-                                onPress={() => void handleDeleteAddress(addr.id)}
-                                style={({ pressed }) => [
-                                  {
-                                    minHeight: 38,
-                                    paddingHorizontal: 14,
-                                    borderRadius: 999,
-                                    borderWidth: 1,
-                                    borderColor: redBorder,
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                  },
-                                  pressed && { opacity: 0.85 },
-                                ]}
-                              >
-                                <CustomerText style={{ fontSize: 13, fontWeight: '600', color: redInk }}>
-                                  Remove
-                                </CustomerText>
-                              </RNPressable>
-                            ) : null}
-                          </RNView>
+                          {hasFooter ? (
+                            <RNView
+                              style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                justifyContent: !isCurrent || showSetDefault ? 'space-between' : 'flex-end',
+                                gap: 8,
+                                paddingTop: 12,
+                                borderTopWidth: 1,
+                                borderTopColor: flowColors.border,
+                              }}
+                            >
+                              {!isCurrent ? (
+                                <FlowButton
+                                  label="Set Active"
+                                  kind="primary"
+                                  singleLine
+                                  onPress={() => setSelectedAddress(addr)}
+                                  style={{ flex: 1, height: 40, minHeight: 40, paddingHorizontal: 10, paddingVertical: 0, borderRadius: 999 }}
+                                  labelStyle={{ fontSize: 12.5, fontWeight: '700' }}
+                                />
+                              ) : null}
+                              {showSetDefault ? (
+                                <FlowButton
+                                  label="Set Default"
+                                  kind="secondary"
+                                  singleLine
+                                  onPress={() => void handleSetDefaultAddress(addr)}
+                                  style={{ flex: 1, height: 40, minHeight: 40, paddingHorizontal: 10, paddingVertical: 0, borderRadius: 999 }}
+                                  labelStyle={{ fontSize: 12.5, fontWeight: '600' }}
+                                />
+                              ) : null}
+                              {canDelete ? (
+                                <RNPressable
+                                  accessibilityRole="button"
+                                  onPress={() => void handleDeleteAddress(addr.id)}
+                                  style={({ pressed }) => [
+                                    {
+                                      height: 40,
+                                      paddingHorizontal: 16,
+                                      borderRadius: 999,
+                                      borderWidth: 1,
+                                      borderColor: redBorder,
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      flexShrink: 0,
+                                    },
+                                    pressed && { opacity: 0.85 },
+                                  ]}
+                                >
+                                  <CustomerText numberOfLines={1} style={{ fontSize: 12.5, fontWeight: '600', color: redInk }}>
+                                    Remove
+                                  </CustomerText>
+                                </RNPressable>
+                              ) : null}
+                            </RNView>
+                          ) : null}
                         </FlowCard>
                       );
                     })}
@@ -6583,9 +6650,9 @@ function CustomerApp({
                   'DELIVERED',
                 ].includes((o.status || '').toUpperCase().trim()),
             );
-            const iconBg = dark ? '#202421' : '#EAF6E7';
-            const insetBg = dark ? '#232624' : '#F4F8F5';
-            const greenPillBg = dark ? '#1C2B1E' : '#DCF0D7';
+            const iconBg = dark ? '#2B2B2B' : '#EAF6E7';
+            const insetBg = dark ? '#2B2B2B' : '#F4F8F5';
+            const greenPillBg = dark ? '#2B2B2B' : '#DCF0D7';
             const amberPillBg = dark ? '#3B2E16' : '#FDF0CC';
             const amberPillInk = dark ? '#F7CC8A' : '#9A5106';
 
@@ -6706,9 +6773,9 @@ function CustomerApp({
             VIEW 13: NOTIFICATIONS
             ========================================================================= */}
           {activeNav === 'notifications' && (() => {
-            const readAllBg = dark ? '#1C2B1E' : '#DCF0D7';
-            const unreadBorder = dark ? '#2E4731' : '#CFE9CA';
-            const greenIconBg = dark ? '#202421' : '#EAF6E7';
+            const readAllBg = dark ? '#2B2B2B' : '#DCF0D7';
+            const unreadBorder = dark ? '#404040' : '#CFE9CA';
+            const greenIconBg = dark ? '#2B2B2B' : '#EAF6E7';
             const redIconBg = dark ? '#462225' : '#FCEBEC';
             const redIconInk = dark ? '#F5B7BA' : '#B42318';
 
@@ -6893,9 +6960,9 @@ function CustomerApp({
             VIEW 14: HELP & USER SUPPORT
             ========================================================================= */}
           {activeNav === 'support' && (() => {
-            const iconBg = dark ? '#202421' : '#EAF6E7';
-            const insetBg = dark ? '#232624' : '#F4F8F5';
-            const activeChipBg = dark ? '#1C2B1E' : '#EEF8EA';
+            const iconBg = dark ? '#2B2B2B' : '#EAF6E7';
+            const insetBg = dark ? '#2B2B2B' : '#F4F8F5';
+            const activeChipBg = dark ? '#2B2B2B' : '#EEF8EA';
             const faqs = [
               { q: 'Why is my request under review?', a: 'Pharmacists verify your prescription and stock before quoting.' },
               { q: 'Can I change alternatives?', a: 'Yes, approve or decline substitutes when reviewing your quote.' },
@@ -7080,6 +7147,7 @@ function CustomerApp({
             <>
               <CustomerProfileView
                 name={name}
+                phone={phone}
                 email={email}
                 avatarUri={avatarUrl ? resolveAvatarUrl(avatarUrl) : ''}
                 locationLabel={selectedAddress ? `${selectedAddress.area}, ${selectedAddress.city}` : 'Chennai, India'}
@@ -7137,7 +7205,7 @@ function CustomerApp({
                           width: 34,
                           height: 34,
                           borderRadius: 17,
-                          backgroundColor: dark ? '#232624' : '#F2F5F3',
+                          backgroundColor: dark ? '#2B2B2B' : '#F2F5F3',
                           alignItems: 'center',
                           justifyContent: 'center',
                         }}
@@ -7166,9 +7234,9 @@ function CustomerApp({
                               width: 88,
                               height: 88,
                               borderRadius: 44,
-                              backgroundColor: dark ? '#1C2B1E' : '#EAF6E7',
+                              backgroundColor: dark ? '#2B2B2B' : '#EAF6E7',
                               borderWidth: 2.5,
-                              borderColor: dark ? '#345138' : '#CFE9CA',
+                              borderColor: dark ? '#383838' : '#CFE9CA',
                               alignItems: 'center',
                               justifyContent: 'center',
                             }}
@@ -7186,7 +7254,7 @@ function CustomerApp({
                             width: 28,
                             height: 28,
                             borderRadius: 14,
-                            backgroundColor: dark ? '#3B9E4E' : customerColors.green,
+                            backgroundColor: customerColors.green,
                             borderWidth: 2.5,
                             borderColor: flowColors.surface,
                             alignItems: 'center',
@@ -7204,21 +7272,21 @@ function CustomerApp({
                     <RNView style={{ gap: 12 }}>
                       <RNView style={{ gap: 6 }}>
                         <CustomerText style={{ fontSize: 13, fontWeight: '600', color: flowColors.muted }}>Full Name</CustomerText>
-                        <RNView style={{ backgroundColor: dark ? '#232624' : '#F4F8F5', borderRadius: 14, borderWidth: 1, borderColor: flowColors.border, paddingHorizontal: 14 }}>
+                        <RNView style={{ backgroundColor: dark ? '#2B2B2B' : '#F4F8F5', borderRadius: 14, borderWidth: 1, borderColor: flowColors.border, paddingHorizontal: 14 }}>
                           <FlowInput value={name} onChangeText={setName} placeholder="Your full name" style={{ minHeight: 46, fontSize: 14.5 }} />
                         </RNView>
                       </RNView>
 
                       <RNView style={{ gap: 6 }}>
                         <CustomerText style={{ fontSize: 13, fontWeight: '600', color: flowColors.muted }}>Registered Phone</CustomerText>
-                        <RNView style={{ backgroundColor: dark ? '#232624' : '#F4F8F5', borderRadius: 14, borderWidth: 1, borderColor: flowColors.border, paddingHorizontal: 14 }}>
+                        <RNView style={{ backgroundColor: dark ? '#2B2B2B' : '#F4F8F5', borderRadius: 14, borderWidth: 1, borderColor: flowColors.border, paddingHorizontal: 14 }}>
                           <FlowInput value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="+91..." style={{ minHeight: 46, fontSize: 14.5 }} />
                         </RNView>
                       </RNView>
 
                       <RNView style={{ gap: 6 }}>
                         <CustomerText style={{ fontSize: 13, fontWeight: '600', color: flowColors.muted }}>Email Address</CustomerText>
-                        <RNView style={{ backgroundColor: dark ? '#1D201E' : '#ECEFEE', borderRadius: 14, borderWidth: 1, borderColor: flowColors.border, paddingHorizontal: 14, opacity: 0.78 }}>
+                        <RNView style={{ backgroundColor: dark ? '#181818' : '#ECEFEE', borderRadius: 14, borderWidth: 1, borderColor: flowColors.border, paddingHorizontal: 14, opacity: 0.78 }}>
                           <FlowInput editable={false} value={email} style={{ minHeight: 46, fontSize: 14.5, color: flowColors.muted }} />
                         </RNView>
                       </RNView>
@@ -8470,10 +8538,11 @@ const styles = StyleSheet.create({
   flowFieldLabel: { fontSize: 15, fontWeight: '700', lineHeight: 21 },
   flowMutedText: { fontSize: 13, lineHeight: 18 },
   flowAttachment: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  flowNotes: { borderRadius: 17, borderWidth: 1, paddingHorizontal: 16, minHeight: 48, textAlignVertical: 'top' },
+  flowNotes: { borderRadius: 14, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 8, minHeight: 40, textAlignVertical: 'top' },
   flowEqual: { flex: 1 },
-  flowSubmit: { minHeight: 46 },
-  flowOrderList: { marginTop: 3 },
+  flowSubmit: { minHeight: 48 },
+  flowSubmitLabel: { fontSize: 15, fontWeight: '700' },
+  flowOrderList: { marginTop: 2 },
 
   appRoot: {
     flex: 1,
