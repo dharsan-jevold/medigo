@@ -127,6 +127,14 @@ export function PublicLayout({
           <nav className="landing-nav" aria-label="Primary navigation">
             <button
               type="button"
+              className={`landing-nav-link${activePage === 'landing' ? ' is-active' : ''}`}
+              aria-current={activePage === 'landing' ? 'page' : undefined}
+              onClick={() => onNavigatePublic('landing')}
+            >
+              Home
+            </button>
+            <button
+              type="button"
               className={`landing-nav-link${activePage === 'about' ? ' is-active' : ''}`}
               aria-current={activePage === 'about' ? 'page' : undefined}
               onClick={() => onNavigatePublic('about')}

@@ -11,7 +11,25 @@ type GoogleIdentity = {
 declare global { interface Window { google?: GoogleIdentity } }
 
 const scriptUrl = 'https://accounts.google.com/gsi/client';
+const apiUrl = import.meta.env.VITE_API_URL || '/api';
 let scriptPromise: Promise<void> | undefined;
+let runtimeClientIdPromise: Promise<string> | undefined;
+
+function resolveGoogleClientId(): Promise<string> {
+  const buildClientId = import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID?.trim();
+  if (buildClientId) return Promise.resolve(buildClientId);
+  if (!runtimeClientIdPromise) {
+    runtimeClientIdPromise = fetch(`${apiUrl}/auth/google/config`, { credentials: 'include' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { clientId?: string | null } | null) => data?.clientId?.trim() || '')
+      .catch(() => '')
+      .then((clientId) => {
+        if (!clientId) runtimeClientIdPromise = undefined;
+        return clientId;
+      });
+  }
+  return runtimeClientIdPromise;
+}
 
 function loadGoogleIdentity(): Promise<void> {
   if (window.google) return Promise.resolve();
@@ -34,15 +52,17 @@ export function GoogleSignIn({ onCredential, onError }: { onCredential: (idToken
   callback.current = onCredential;
   useEffect(() => {
     let mounted = true;
-    const clientId = import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID;
-    if (!clientId) { onError('Google Sign-In is not configured.'); return; }
-    void loadGoogleIdentity().then(() => {
-      if (!mounted || !container.current || !window.google) return;
-      window.google.accounts.id.initialize({ client_id: clientId, auto_select: false, callback: (response) => {
-        if (response.credential) callback.current(response.credential);
-        else onError('Google did not return a sign-in credential.');
-      } });
-      window.google.accounts.id.renderButton(container.current, { type: 'standard', theme: 'outline', size: 'large', text: 'continue_with', width: Math.min(container.current.clientWidth || 320, 400) });
+    void resolveGoogleClientId().then((clientId) => {
+      if (!mounted) return;
+      if (!clientId) { onError('Google Sign-In is not configured.'); return; }
+      return loadGoogleIdentity().then(() => {
+        if (!mounted || !container.current || !window.google) return;
+        window.google.accounts.id.initialize({ client_id: clientId, auto_select: false, callback: (response) => {
+          if (response.credential) callback.current(response.credential);
+          else onError('Google did not return a sign-in credential.');
+        } });
+        window.google.accounts.id.renderButton(container.current, { type: 'standard', theme: 'outline', size: 'large', text: 'continue_with', width: Math.min(container.current.clientWidth || 320, 400) });
+      });
     }).catch((error) => { if (mounted) onError(error instanceof Error ? error.message : 'Google Sign-In could not load.'); });
     return () => { mounted = false; window.google?.accounts.id.cancel(); };
   }, []);

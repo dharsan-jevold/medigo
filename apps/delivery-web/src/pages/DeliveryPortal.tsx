@@ -5,6 +5,7 @@ import '../earnings.css';
 import '../../../shared-assets/medigo-card-background.css';
 import { InlineIcon } from '../components/InlineIcon';
 import { GoogleSignIn } from '../components/GoogleSignIn';
+import CodeSlots from '../components/CodeSlots';
 
 type Session = { accessToken: string; user: { id: string; email: string; role: string; homeNurse?: { id: string; name: string; phone: string }; registrationRequired?: boolean; registration?: { name: string; phone: string } } };
 type VehicleType = 'CYCLE' | 'E_BIKE' | 'TWO_WHEELER';
@@ -307,6 +308,8 @@ export default function DeliveryPortal() {
     identity: null, pan: null, drivingLicense: null,
   });
   const [registrationOtp, setRegistrationOtp] = useState('');
+  const [registrationOtpStatus, setRegistrationOtpStatus] = useState<'idle' | 'error' | 'success'>('idle');
+  const [deliveryOtpStatus, setDeliveryOtpStatus] = useState<'idle' | 'error' | 'success'>('idle');
   const [registrationEmailSent, setRegistrationEmailSent] = useState('');
   const [emailVerificationToken, setEmailVerificationToken] = useState('');
   const [profileDraft, setProfileDraft] = useState({
@@ -775,6 +778,8 @@ export default function DeliveryPortal() {
       });
       setRegistrationEmailSent(email.trim().toLowerCase());
       setEmailVerificationToken('');
+      setRegistrationOtp('');
+      setRegistrationOtpStatus('idle');
       setNotice('Verification code sent. Check your email.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not send verification code.');
@@ -796,8 +801,10 @@ export default function DeliveryPortal() {
         body: JSON.stringify({ email: registrationEmailSent, otp: registrationOtp }),
       });
       setEmailVerificationToken(result.verificationToken);
+      setRegistrationOtpStatus('success');
       setNotice('Email verified. Create your account, then complete your delivery details after signing in.');
     } catch (cause) {
+      setRegistrationOtpStatus('error');
       setError(cause instanceof Error ? cause.message : 'Could not verify the code.');
     } finally {
       setBusy(false);
@@ -1083,6 +1090,7 @@ export default function DeliveryPortal() {
     if (status === 'DELIVERED') {
       setCompleteDeliveryOrder(order);
       setDeliveryOtpInput('');
+      setDeliveryOtpStatus('idle');
       setCompletionError('');
       setResendOtpSuccess('');
       return;
@@ -1119,6 +1127,7 @@ export default function DeliveryPortal() {
     const order = completeDeliveryOrder;
     const code = deliveryOtpInput.trim();
     if (!/^\d{6}$/.test(code)) {
+      setDeliveryOtpStatus('error');
       setCompletionError('Please enter a valid 6-digit numeric verification code.');
       return;
     }
@@ -1129,11 +1138,13 @@ export default function DeliveryPortal() {
         method: 'POST',
         body: JSON.stringify({ status: 'DELIVERED', verificationCode: code, note: 'Customer handoff code verified' }),
       });
+      setDeliveryOtpStatus('success');
       if (trackingOrderId === order.id) stopTracking();
       setCompleteDeliveryOrder(null);
       setNotice(`Order ${order.publicId} delivered successfully!`);
       await load();
     } catch (cause) {
+      setDeliveryOtpStatus('error');
       setCompletionError(cause instanceof Error ? cause.message : 'Could not complete delivery. Please check the code.');
     } finally {
       setBusy(false);
@@ -1625,8 +1636,24 @@ export default function DeliveryPortal() {
                   <div className="delivery-email-verification delivery-registration-wide">
                     {registrationEmailSent && registrationEmailSent === normalizedEmail ? (
                       <>
-                        <label>Email verification code<input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={registrationOtp} onChange={(event) => setRegistrationOtp(event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="6-digit code" /></label>
-                        <button type="button" className="delivery-secondary" disabled={busy || registrationOtp.length !== 6} onClick={() => void verifyRegistrationCode()}>{emailVerificationToken ? 'Email verified' : busy ? 'Verifying…' : 'Verify email'}</button>
+                        <div style={{ display: 'grid', gap: 6 }}>
+                          <span style={{ fontSize: 13, fontWeight: 600 }}>Email verification code</span>
+                          <CodeSlots
+                            length={6}
+                            value={registrationOtp}
+                            status={registrationOtpStatus}
+                            disabled={busy}
+                            ariaLabel="6-digit email verification code"
+                            slotSize={42}
+                            gap={6}
+                            radius={10}
+                            onChange={(code) => {
+                              setRegistrationOtp(code);
+                              if (registrationOtpStatus !== 'idle') setRegistrationOtpStatus('idle');
+                            }}
+                          />
+                        </div>
+                        <button type="button" className="delivery-secondary" disabled={busy || registrationOtp.length !== 6 || !!emailVerificationToken} onClick={() => void verifyRegistrationCode()}>{emailVerificationToken ? 'Email verified' : busy ? 'Verifying…' : 'Verify email'}</button>
                         {emailVerificationToken && <small className="delivery-field-success">Email address verified.</small>}
                       </>
                     ) : (
@@ -3146,36 +3173,28 @@ export default function DeliveryPortal() {
                 )}
 
                 <form onSubmit={(event) => void submitCompleteDelivery(event)} style={{ display: 'grid', gap: 14 }}>
-                  <label style={{ display: 'grid', gap: 6 }}>
+                  <div style={{ display: 'grid', gap: 8 }}>
                     <span className="delivery-modal-label">
                       6-Digit Customer Delivery Code (OTP)
                     </span>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      maxLength={6}
-                      placeholder="••••••"
-                      value={deliveryOtpInput}
-                      onChange={(e) => {
-                        const val = e.target.value.replace(/\D/g, '').slice(0, 6);
-                        setDeliveryOtpInput(val);
-                        if (completionError) setCompletionError('');
-                      }}
-                      autoFocus
-                      required
-                      className="delivery-otp-input"
-                      style={{
-                        padding: '12px 16px',
-                        borderRadius: 8,
-                        border: '2px solid #94a3b8',
-                        fontSize: 24,
-                        letterSpacing: 8,
-                        fontWeight: 800,
-                        textAlign: 'center',
-                        outline: 'none',
-                      }}
-                    />
+                    <div style={{ display: 'flex', justifyContent: 'center', padding: '4px 0' }}>
+                      <CodeSlots
+                        length={6}
+                        value={deliveryOtpInput}
+                        status={deliveryOtpStatus}
+                        disabled={busy}
+                        autoFocus
+                        ariaLabel="6-digit customer delivery verification code"
+                        slotSize={44}
+                        gap={6}
+                        radius={12}
+                        onChange={(code) => {
+                          setDeliveryOtpInput(code);
+                          if (deliveryOtpStatus !== 'idle') setDeliveryOtpStatus('idle');
+                          if (completionError) setCompletionError('');
+                        }}
+                      />
+                    </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 2 }}>
                       <small className="delivery-modal-hint">
                         Ask the customer for the 6-digit code shown in their app or SMS.
@@ -3189,7 +3208,7 @@ export default function DeliveryPortal() {
                         {refreshingOtp ? 'Sending code…' : <><InlineIcon name="refresh" size={13} /> Resend OTP to customer</>}
                       </button>
                     </div>
-                  </label>
+                  </div>
 
                   <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
                     <button

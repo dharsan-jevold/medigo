@@ -12,7 +12,7 @@ module.exports = ({ config }) => ({
     ...(config.plugins || []),
     'expo-document-picker',
     'expo-sharing',
-    'expo-notifications',
+    ['expo-notifications', { color: '#087D83', defaultChannel: 'delivery-offers' }],
     ['../plugins/withShortCmakePaths', { appName: 'delivery' }],
     ['expo-build-properties', { android: { usesCleartextTraffic: false } }],
     ['./plugins/withApiNetworkSecurity', { apiUrl }],

@@ -1,17 +1,44 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
-  Easing,
-  Platform,
+  LayoutChangeEvent,
+  PanResponder,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import Svg, { Circle, Path, Rect } from 'react-native-svg';
-import { mobileDesignTokens } from '../../../../shared-assets/mobile-design-tokens';
+import Reanimated, {
+  Easing as ReanimatedEasing,
+  interpolate,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
+import Svg, {
+  Circle,
+  ClipPath,
+  Defs,
+  Ellipse,
+  LinearGradient,
+  Path,
+  RadialGradient,
+  Rect,
+  Stop,
+} from 'react-native-svg';
 
 export type FloatingNavKey = 'dashboard' | 'pharmacies' | 'upload-rx' | 'orders' | 'profile';
+
+export const FLOATING_NAV_HEIGHT = 64;
+const PILL_INSET = 5;
+const ACTIVE_PILL_HEIGHT = FLOATING_NAV_HEIGHT - PILL_INSET * 2;
+
+export function getFloatingNavBottom(bottomSafeInset: number) {
+  return Math.max(20, bottomSafeInset);
+}
 
 export interface FloatingBottomNavProps {
   activeNav: string;
@@ -23,16 +50,78 @@ export interface FloatingBottomNavProps {
   onSelectTab: (tab: FloatingNavKey) => void;
 }
 
-const ACCENT_GREEN_LIGHT = '#1EC14E';
-const ACCENT_GREEN_DARK = '#4AB66A';
-
-const TABS: ReadonlyArray<{ nav: FloatingNavKey; label: string }> = [
-  { nav: 'dashboard', label: 'Home' },
-  { nav: 'pharmacies', label: 'Pharmacy' },
-  { nav: 'upload-rx', label: 'Upload Rx' },
-  { nav: 'orders', label: 'Orders' },
-  { nav: 'profile', label: 'Profile' },
+const TABS: ReadonlyArray<{ nav: FloatingNavKey; label: string; shortLabel: string }> = [
+  { nav: 'dashboard', label: 'Home', shortLabel: 'Home' },
+  { nav: 'pharmacies', label: 'Partner Pharmacies', shortLabel: 'Pharmacy' },
+  { nav: 'upload-rx', label: 'Upload Prescription', shortLabel: 'Rx' },
+  { nav: 'orders', label: 'Orders', shortLabel: 'Orders' },
+  { nav: 'profile', label: 'Profile', shortLabel: 'Profile' },
 ];
+
+const NAV_COLORS = {
+  light: {
+    inactive: '#5B646D',
+    active: '#11161A',
+    badgeBorder: '#FFFFFF',
+    boxShadow: '0px 10px 26px rgba(15, 23, 42, 0.14), 0px 2px 6px rgba(15, 23, 42, 0.05)',
+    glassTop: '#FFFFFF',
+    glassMid: '#E8EDF2',
+    glassBottom: '#F5F7FA',
+    glassOpacityTop: 0.78,
+    glassOpacityMid: 0.62,
+    glassOpacityBottom: 0.74,
+    outerEdge: '#0F172A',
+    outerEdgeOp: 0.12,
+    rimColor: '#FFFFFF',
+    rimTopOp: 0.9,
+    rimMidOp: 0.35,
+    rimBottomOp: 0.78,
+    capGlowOp: 0.32,
+    topBandOp: 0.38,
+    causticOp: 0.22,
+    activeTop: '#D4DCE4',
+    activeBottom: '#FFFFFF',
+    activeTopOp: 0.56,
+    activeBottomOp: 0.48,
+    activeOuter: '#0F172A',
+    activeOuterOp: 0.08,
+    activeRimColor: '#FFFFFF',
+    activeRimTopOp: 0.85,
+    activeRimBottomOp: 0.42,
+    activeSheenOp: 0.36,
+  },
+  dark: {
+    inactive: '#A8B0BA',
+    active: '#FFFFFF',
+    badgeBorder: '#23272D',
+    boxShadow: '0px 12px 28px rgba(0, 0, 0, 0.55), 0px 2px 8px rgba(0, 0, 0, 0.28)',
+    glassTop: '#2D3238',
+    glassMid: '#1C2025',
+    glassBottom: '#252930',
+    glassOpacityTop: 0.84,
+    glassOpacityMid: 0.74,
+    glassOpacityBottom: 0.82,
+    outerEdge: '#000000',
+    outerEdgeOp: 0.45,
+    rimColor: '#FFFFFF',
+    rimTopOp: 0.26,
+    rimMidOp: 0.08,
+    rimBottomOp: 0.15,
+    capGlowOp: 0.1,
+    topBandOp: 0.12,
+    causticOp: 0.06,
+    activeTop: '#0B0D10',
+    activeBottom: '#14171C',
+    activeTopOp: 0.8,
+    activeBottomOp: 0.68,
+    activeOuter: '#000000',
+    activeOuterOp: 0.32,
+    activeRimColor: '#FFFFFF',
+    activeRimTopOp: 0.14,
+    activeRimBottomOp: 0.04,
+    activeSheenOp: 0.08,
+  },
+} as const;
 
 function isTabActive(activeNav: string, tabNav: FloatingNavKey): boolean {
   if (activeNav === tabNav) return true;
@@ -50,440 +139,322 @@ function isTabActive(activeNav: string, tabNav: FloatingNavKey): boolean {
   return false;
 }
 
-function NavTabSvgIcon({
-  tab,
-  active,
-  accentColor,
-  surfaceBg,
-}: {
-  tab: FloatingNavKey;
-  active: boolean;
-  accentColor: string;
-  surfaceBg: string;
-}) {
+function getActiveTabIndex(activeNav: string): number {
+  const idx = TABS.findIndex((tab) => isTabActive(activeNav, tab.nav));
+  return idx >= 0 ? idx : 0;
+}
+
+function SolidTabIcon({ tab, color, size = 22 }: { tab: FloatingNavKey; color: string; size?: number }) {
   if (tab === 'dashboard') {
-    if (active) {
-      return (
-        <Svg width={27} height={27} viewBox="0 0 28 28" fill="none">
-          <Path
-            d="M3.2 12.6L14 3.5L24.8 12.6C25.3 13 25.1 13.8 24.4 13.8H21.8V22.5C21.8 23.6 20.9 24.5 19.8 24.5H8.2C7.1 24.5 6.2 23.6 6.2 22.5V13.8H3.6C2.9 13.8 2.7 13 3.2 12.6Z"
-            fill={accentColor}
-          />
-          {/* Leaf cutout inside active Home icon */}
-          <Path
-            d="M14 20.8C11.1 19.9 10 17.5 10.6 15.1C11.3 12.5 14 10.9 17.5 10.6C17.8 14.3 16.9 17.4 14 20.8Z"
-            fill={surfaceBg}
-          />
-          <Path
-            d="M12.2 19.2C13.3 17.2 14.6 15.2 16.2 13.2"
-            stroke={accentColor}
-            strokeWidth={1.6}
-            strokeLinecap="round"
-          />
-        </Svg>
-      );
-    }
     return (
-      <Svg width={27} height={27} viewBox="0 0 28 28" fill="none">
+      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
         <Path
-          d="M3.5 12.6L14 3.8L24.5 12.6"
-          stroke={accentColor}
-          strokeWidth={2}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <Path
-          d="M6.8 10.2V22.3C6.8 23.3 7.6 24.1 8.6 24.1H19.4C20.4 24.1 21.2 23.3 21.2 22.3V10.2"
-          stroke={accentColor}
-          strokeWidth={2}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        {/* Leaf inside house */}
-        <Path
-          d="M13.6 20.4C11.2 19.6 10.4 17.5 10.9 15.4C11.5 13.1 13.9 11.7 17 11.4C17.2 14.6 16.4 17.3 13.6 20.4Z"
-          stroke={accentColor}
-          strokeWidth={1.7}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <Path
-          d="M11.6 19.8C12.9 17.8 14.2 15.8 15.6 13.8"
-          stroke={accentColor}
-          strokeWidth={1.5}
-          strokeLinecap="round"
+          d="M12 2.5a1.5 1.5 0 0 1 .96.35l8.1 6.75a1.5 1.5 0 0 1 .54 1.15V19a3 3 0 0 1-3 3h-3.6a1 1 0 0 1-1-1v-4.5a2 2 0 1 0-4 0V21a1 1 0 0 1-1 1H5.4a3 3 0 0 1-3-3v-8.25c0-.44.2-.86.54-1.15l8.1-6.75c.27-.23.61-.35.96-.35Z"
+          fill={color}
         />
       </Svg>
     );
   }
-
   if (tab === 'pharmacies') {
-    if (active) {
-      return (
-        <Svg width={27} height={27} viewBox="0 0 28 28" fill="none">
-          <Path
-            d="M5.4 4.2H22.6L24.2 8.4C24.2 9.9 23.1 11 21.7 11C20.6 11 19.7 10.3 19.4 9.3C19 10.3 18.1 11 17 11C15.9 11 15 10.3 14.7 9.3C14.3 10.3 13.4 11 12.3 11C11.2 11 10.3 10.3 10 9.3C9.6 10.3 8.7 11 7.6 11C6.2 11 5.1 9.9 5.1 8.4L5.4 4.2Z"
-            fill={accentColor}
-          />
-          <Path
-            d="M6.2 11.6H21.8V23.4H6.2V11.6Z"
-            fill={accentColor}
-          />
-          <Path d="M3.5 23.6H24.5" stroke={accentColor} strokeWidth={2.2} strokeLinecap="round" />
-          {/* Left Cross cutout */}
-          <Path
-            d="M9.6 13.8V18.8M7.1 16.3H12.1"
-            stroke={surfaceBg}
-            strokeWidth={2}
-            strokeLinecap="round"
-          />
-          {/* Right Mortar & Pestle cutout */}
-          <Path
-            d="M14.2 17.3H20.6C20.5 19.7 19.1 21.3 17.4 21.3C15.7 21.3 14.3 19.7 14.2 17.3Z"
-            fill={surfaceBg}
-          />
-          <Path
-            d="M18.3 16.8L20.1 13.6"
-            stroke={surfaceBg}
-            strokeWidth={1.8}
-            strokeLinecap="round"
-          />
-        </Svg>
-      );
-    }
     return (
-      <Svg width={27} height={27} viewBox="0 0 28 28" fill="none">
-        {/* Striped Storefront Awning */}
+      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
         <Path
-          d="M5.5 4.2H22.5L24.2 8.2C24.2 9.6 23.1 10.7 21.7 10.7C20.5 10.7 19.5 9.8 19.4 8.6C19.2 9.8 18.2 10.7 17 10.7C15.8 10.7 14.8 9.8 14.6 8.6C14.4 9.8 13.4 10.7 12.2 10.7C11 10.7 10 9.8 9.8 8.6C9.6 9.8 8.6 10.7 7.4 10.7C6 10.7 4.9 9.6 4.9 8.2L5.5 4.2Z"
-          stroke={accentColor}
-          strokeWidth={1.75}
-          strokeLinejoin="round"
+          d="M4.4 3h15.2a1.3 1.3 0 0 1 1.24.92l1.2 3.88a1.3 1.3 0 0 1-1.24 1.7H3.2a1.3 1.3 0 0 1-1.24-1.7l1.2-3.88A1.3 1.3 0 0 1 4.4 3Z"
+          fill={color}
         />
         <Path
-          d="M10.2 4.5V8.6M14.6 4.5V8.6M19 4.5V8.6"
-          stroke={accentColor}
-          strokeWidth={1.4}
-        />
-        {/* Store Walls & Ground */}
-        <Path
-          d="M6.4 10.8V23.4M21.6 10.8V23.4M3.8 23.4H24.2"
-          stroke={accentColor}
-          strokeWidth={1.8}
-          strokeLinecap="round"
-        />
-        {/* Medical Cross on left */}
-        <Path
-          d="M10.4 13.4V18M8.1 15.7H12.7"
-          stroke={accentColor}
-          strokeWidth={1.9}
-          strokeLinecap="round"
-        />
-        {/* Mortar & Pestle on right */}
-        <Path
-          d="M13.8 17.5H20.4C20.2 19.9 18.8 21.5 17.1 21.5C15.4 21.5 14 19.9 13.8 17.5Z"
-          stroke={accentColor}
-          strokeWidth={1.65}
-          strokeLinejoin="round"
-        />
-        <Path
-          d="M18.1 17.2L19.9 13.8"
-          stroke={accentColor}
-          strokeWidth={1.7}
-          strokeLinecap="round"
+          fillRule="evenodd"
+          clipRule="evenodd"
+          d="M4 11h16v8.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V11Zm6.85 2h2.3v2.05h2.05v2.3h-2.05v2.05h-2.3v-2.05H8.8v-2.3h2.05V13Z"
+          fill={color}
         />
       </Svg>
     );
   }
-
-  if (tab === 'upload-rx') {
-    if (active) {
-      return (
-        <Svg width={29} height={27} viewBox="0 0 30 28" fill="none">
-          <Path
-            d="M8.5 19.2H21.2C23.7 19.2 25.5 17.4 25.5 15.1C25.5 13 24 11.3 21.9 11C21.3 7.5 18.4 5 14.8 5C11.1 5 8.1 7.7 7.6 11.2C5.2 11.6 3.5 13.5 3.5 15.8C3.5 17.7 5.7 19.2 8.5 19.2Z"
-            fill={accentColor}
-          />
-          {/* Arrow stem & head */}
-          <Path
-            d="M12.2 22.8V11.2M9.2 14.2L12.2 11L15.2 14.2"
-            stroke={surfaceBg}
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <Path
-            d="M12.2 23.2V19.2"
-            stroke={accentColor}
-            strokeWidth={2.2}
-            strokeLinecap="round"
-          />
-          {/* Rx Sheet filled overlapping bottom-right */}
-          <Rect
-            x={16.2}
-            y={12.4}
-            width={10.2}
-            height={12.4}
-            rx={1.8}
-            fill={accentColor}
-            stroke={surfaceBg}
-            strokeWidth={1.6}
-          />
-          {/* Rx vector glyphs */}
-          <Path
-            d="M18.6 20.6V15.4H20.4C21.2 15.4 21.7 15.9 21.7 16.6C21.7 17.3 21.2 17.8 20.4 17.8H18.6M20.3 17.9L21.9 20.6M22.8 18.2L24.7 20.8M24.7 18.2L22.8 20.8"
-            stroke={surfaceBg}
-            strokeWidth={1.45}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </Svg>
-      );
-    }
-    return (
-      <Svg width={29} height={27} viewBox="0 0 30 28" fill="none">
-        {/* Cloud Outline */}
-        <Path
-          d="M9.6 19.2H7.8C5.4 19.2 3.6 17.4 3.6 15.1C3.6 12.9 5.3 11.2 7.5 11C8.1 7.6 11.1 5 14.7 5C18.3 5 21.3 7.5 21.9 10.9C23.5 11.2 24.8 12.2 25.3 13.7"
-          stroke={accentColor}
-          strokeWidth={1.9}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        {/* Upload Arrow rising into cloud */}
-        <Path
-          d="M12.2 23V11M9.1 14L12.2 10.8L15.3 14"
-          stroke={accentColor}
-          strokeWidth={1.95}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        {/* Rx Document Page on bottom-right */}
-        <Path
-          d="M16.8 12.6H23.2L26 15.4V23.8C26 24.3 25.6 24.7 25.1 24.7H16.8C16.3 24.7 15.9 24.3 15.9 23.8V13.5C15.9 13 16.3 12.6 16.8 12.6Z"
-          fill={surfaceBg}
-          stroke={accentColor}
-          strokeWidth={1.75}
-          strokeLinejoin="round"
-        />
-        {/* Rx vector glyphs */}
-        <Path
-          d="M18.2 21V15.8H19.9C20.7 15.8 21.2 16.3 21.2 17C21.2 17.7 20.7 18.2 19.9 18.2H18.2M19.8 18.3L21.4 21M22.3 18.5L24.2 21.2M24.2 18.5L22.3 21.2"
-          stroke={accentColor}
-          strokeWidth={1.45}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </Svg>
-    );
-  }
-
   if (tab === 'orders') {
-    if (active) {
-      return (
-        <Svg width={27} height={27} viewBox="0 0 28 28" fill="none">
-          {/* Clipboard rising from open box */}
-          <Rect x={9.2} y={4.4} width={9.6} height={11} rx={1.6} fill={accentColor} />
-          <Rect x={11.8} y={3.1} width={4.4} height={2.2} rx={1.1} fill={surfaceBg} stroke={accentColor} strokeWidth={1.4} />
-          <Path d="M11.6 8.4H16.4M11.6 10.9H15.4" stroke={surfaceBg} strokeWidth={1.5} strokeLinecap="round" />
-          {/* Filled Open Delivery Box */}
-          <Path
-            d="M5.6 12.2L14 15.8L22.4 12.2V20.6L14 24.6L5.6 20.6V12.2Z"
-            fill={accentColor}
-          />
-          <Path d="M14 15.8V24.6M5.6 12.2L14 15.8L22.4 12.2" stroke={surfaceBg} strokeWidth={1.6} strokeLinejoin="round" />
-          {/* Side open flaps */}
-          <Path
-            d="M5.6 12.2L3.2 14.3L10.6 17.6L14 15.8M22.4 12.2L24.8 14.3L17.4 17.6L14 15.8"
-            stroke={accentColor}
-            strokeWidth={1.65}
-            strokeLinejoin="round"
-          />
-        </Svg>
-      );
-    }
     return (
-      <Svg width={27} height={27} viewBox="0 0 28 28" fill="none">
-        {/* Clipboard sticking out of box top */}
+      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
         <Path
-          d="M9.6 12.4V5.6C9.6 4.9 10.1 4.4 10.8 4.4H17.2C17.9 4.4 18.4 4.9 18.4 5.6V12.4"
-          stroke={accentColor}
-          strokeWidth={1.75}
-          strokeLinecap="round"
-        />
-        <Rect x={12} y={3.2} width={4} height={2.3} rx={1.1} fill={surfaceBg} stroke={accentColor} strokeWidth={1.5} />
-        <Path
-          d="M11.8 8.3H16.2M11.8 10.7H15.2"
-          stroke={accentColor}
-          strokeWidth={1.5}
-          strokeLinecap="round"
-        />
-        {/* Open 3D Box Base & Flaps */}
-        <Path
-          d="M6.4 15.5V20.8L14 24.4L21.6 20.8V15.5M14 15.8V24.4"
-          stroke={accentColor}
-          strokeWidth={1.8}
-          strokeLinecap="round"
+          d="M12 2.7 19.6 6.85 12 11 4.4 6.85 12 2.7Z"
+          fill={color}
+          stroke={color}
+          strokeWidth={0.8}
           strokeLinejoin="round"
         />
         <Path
-          d="M14 15.8L6.4 12.4L3.8 14.5L11.2 17.9L14 15.8ZM14 15.8L21.6 12.4L24.2 14.5L16.8 17.9L14 15.8Z"
-          fill={surfaceBg}
-          stroke={accentColor}
-          strokeWidth={1.7}
+          d="M3.7 8.4 11 12.4v8.45l-7.3-4V8.4Z"
+          fill={color}
+          stroke={color}
+          strokeWidth={0.8}
+          strokeLinejoin="round"
+        />
+        <Path
+          d="M20.3 8.4 13 12.4v8.45l7.3-4V8.4Z"
+          fill={color}
+          stroke={color}
+          strokeWidth={0.8}
           strokeLinejoin="round"
         />
       </Svg>
     );
   }
-
-  // Profile (User avatar bust with sculpted hair crown, solid filled green when active)
-  if (active) {
+  if (tab === 'upload-rx') {
     return (
-      <Svg width={27} height={27} viewBox="0 0 28 28" fill="none">
-        {/* Head hair crown + outlined face matching reference */}
-        <Circle cx={14} cy={10.2} r={4.4} fill={surfaceBg} stroke={accentColor} strokeWidth={2} />
+      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
         <Path
-          d="M9.4 9.7C9.4 6.6 11.4 4.5 14 4.5C16.7 4.5 18.6 6.5 18.6 9.5C17.8 8.2 16.4 7.7 14 7.7C11.7 7.7 10.3 8.4 9.4 9.7Z"
-          fill={accentColor}
-        />
-        {/* Solid Filled Shoulders */}
-        <Path
-          d="M6.2 23.6C6.2 19 9.5 16.5 14 16.5C18.5 16.5 21.8 19 21.8 23.6C21.8 24.2 21.3 24.6 20.7 24.6H7.3C6.7 24.6 6.2 24.2 6.2 23.6Z"
-          fill={accentColor}
+          fillRule="evenodd"
+          clipRule="evenodd"
+          d="M6.2 2.2h6.8c.55 0 1.08.22 1.47.61l4.52 4.52c.39.39.61.92.61 1.47v10.7a2.3 2.3 0 0 1-2.3 2.3H6.2a2.3 2.3 0 0 1-2.3-2.3v-15a2.3 2.3 0 0 1 2.3-2.3ZM12 9.4l4.1 4.1a.95.95 0 0 1-.67 1.62h-2.1v2.9a1.05 1.05 0 0 1-1.05 1.05h-.56a1.05 1.05 0 0 1-1.05-1.05v-2.9h-2.1a.95.95 0 0 1-.67-1.62L12 9.4Z"
+          fill={color}
         />
       </Svg>
     );
   }
   return (
-    <Svg width={27} height={27} viewBox="0 0 28 28" fill="none">
-      <Circle cx={14} cy={9.6} r={4.2} stroke={accentColor} strokeWidth={1.9} />
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Circle cx="12" cy="7.6" r="4.3" fill={color} />
       <Path
-        d="M6.6 23.8C6.6 19.3 9.7 16.7 14 16.7C18.3 16.7 21.4 19.3 21.4 23.8"
-        stroke={accentColor}
-        strokeWidth={1.9}
-        strokeLinecap="round"
+        d="M4.2 19.8c0-3.7 3.5-6.2 7.8-6.2s7.8 2.5 7.8 6.2a2.2 2.2 0 0 1-2.2 2.2H6.4a2.2 2.2 0 0 1-2.2-2.2Z"
+        fill={color}
       />
     </Svg>
   );
 }
 
-function FloatingTabItem({
+function FrostedGlassSurface({ width, height, dark }: { width: number; height: number; dark: boolean }) {
+  if (width <= 0 || height <= 0) return null;
+  const r = height / 2;
+  const p = dark ? NAV_COLORS.dark : NAV_COLORS.light;
+
+  return (
+    <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Defs>
+        <ClipPath id="navBarClip">
+          <Rect x={0} y={0} width={width} height={height} rx={r} ry={r} />
+        </ClipPath>
+        <LinearGradient id="navBarTint" x1="0%" y1="0%" x2="100%" y2="100%">
+          <Stop offset="0%" stopColor={p.glassTop} stopOpacity={p.glassOpacityTop} />
+          <Stop offset="48%" stopColor={p.glassMid} stopOpacity={p.glassOpacityMid} />
+          <Stop offset="100%" stopColor={p.glassBottom} stopOpacity={p.glassOpacityBottom} />
+        </LinearGradient>
+        <LinearGradient id="navBarTopBand" x1="0%" y1="0%" x2="0%" y2="100%">
+          <Stop offset="0%" stopColor="#FFFFFF" stopOpacity={p.topBandOp} />
+          <Stop offset="45%" stopColor="#FFFFFF" stopOpacity={p.topBandOp * 0.18} />
+          <Stop offset="100%" stopColor="#FFFFFF" stopOpacity={0} />
+        </LinearGradient>
+        <RadialGradient id="navBarLeftArc" cx="50%" cy="25%" r="75%">
+          <Stop offset="0%" stopColor="#FFFFFF" stopOpacity={p.capGlowOp} />
+          <Stop offset="60%" stopColor="#FFFFFF" stopOpacity={p.capGlowOp * 0.22} />
+          <Stop offset="100%" stopColor="#FFFFFF" stopOpacity={0} />
+        </RadialGradient>
+        <RadialGradient id="navBarRightArc" cx="50%" cy="30%" r="70%">
+          <Stop offset="0%" stopColor="#FFFFFF" stopOpacity={p.capGlowOp * 0.7} />
+          <Stop offset="100%" stopColor="#FFFFFF" stopOpacity={0} />
+        </RadialGradient>
+        <LinearGradient id="navBarCaustic" x1="0%" y1="100%" x2="0%" y2="0%">
+          <Stop offset="0%" stopColor="#FFFFFF" stopOpacity={p.causticOp} />
+          <Stop offset="100%" stopColor="#FFFFFF" stopOpacity={0} />
+        </LinearGradient>
+        <LinearGradient id="navBarRim" x1="0%" y1="0%" x2="0%" y2="100%">
+          <Stop offset="0%" stopColor={p.rimColor} stopOpacity={p.rimTopOp} />
+          <Stop offset="48%" stopColor={p.rimColor} stopOpacity={p.rimMidOp} />
+          <Stop offset="100%" stopColor={p.rimColor} stopOpacity={p.rimBottomOp} />
+        </LinearGradient>
+      </Defs>
+
+      {/* Clipped translucent liquid-glass layers */}
+      <Rect x={0} y={0} width={width} height={height} rx={r} ry={r} fill="url(#navBarTint)" />
+      <Rect x={0} y={0} width={width} height={height * 0.54} clipPath="url(#navBarClip)" fill="url(#navBarTopBand)" />
+      <Ellipse cx={26} cy={14} rx={36} ry={20} clipPath="url(#navBarClip)" fill="url(#navBarLeftArc)" />
+      <Ellipse cx={width - 24} cy={16} rx={32} ry={18} clipPath="url(#navBarClip)" fill="url(#navBarRightArc)" />
+      <Rect x={0} y={height * 0.68} width={width} height={height * 0.32} clipPath="url(#navBarClip)" fill="url(#navBarCaustic)" />
+
+      {/* Outer subtle hairline + inner thin specular glass bevel */}
+      <Rect
+        x={0.5}
+        y={0.5}
+        width={width - 1}
+        height={height - 1}
+        rx={r - 0.5}
+        ry={r - 0.5}
+        fill="none"
+        stroke={p.outerEdge}
+        strokeOpacity={p.outerEdgeOp}
+        strokeWidth={1}
+      />
+      <Rect
+        x={1.25}
+        y={1.25}
+        width={width - 2.5}
+        height={height - 2.5}
+        rx={r - 1.25}
+        ry={r - 1.25}
+        fill="none"
+        stroke="url(#navBarRim)"
+        strokeWidth={1}
+      />
+    </Svg>
+  );
+}
+
+function ActiveGlassPill({ width, height, dark }: { width: number; height: number; dark: boolean }) {
+  if (width <= 0 || height <= 0) return null;
+  const r = height / 2;
+  const p = dark ? NAV_COLORS.dark : NAV_COLORS.light;
+
+  return (
+    <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Defs>
+        <ClipPath id="activePillClip">
+          <Rect x={0} y={0} width={width} height={height} rx={r} ry={r} />
+        </ClipPath>
+        <LinearGradient id="activePillFill" x1="0%" y1="0%" x2="0%" y2="100%">
+          <Stop offset="0%" stopColor={p.activeTop} stopOpacity={p.activeTopOp} />
+          <Stop offset="100%" stopColor={p.activeBottom} stopOpacity={p.activeBottomOp} />
+        </LinearGradient>
+        <LinearGradient id="activePillSheen" x1="0%" y1="0%" x2="0%" y2="100%">
+          <Stop offset="0%" stopColor="#FFFFFF" stopOpacity={p.activeSheenOp} />
+          <Stop offset="100%" stopColor="#FFFFFF" stopOpacity={0} />
+        </LinearGradient>
+        <LinearGradient id="activePillRim" x1="0%" y1="0%" x2="0%" y2="100%">
+          <Stop offset="0%" stopColor={p.activeRimColor} stopOpacity={p.activeRimTopOp} />
+          <Stop offset="100%" stopColor={p.activeRimColor} stopOpacity={p.activeRimBottomOp} />
+        </LinearGradient>
+      </Defs>
+      <Rect x={0} y={0} width={width} height={height} rx={r} ry={r} fill="url(#activePillFill)" />
+      <Ellipse cx={width / 2} cy={6} rx={width * 0.44} ry={12} clipPath="url(#activePillClip)" fill="url(#activePillSheen)" />
+      <Rect
+        x={0.5}
+        y={0.5}
+        width={width - 1}
+        height={height - 1}
+        rx={r - 0.5}
+        ry={r - 0.5}
+        fill="none"
+        stroke={p.activeOuter}
+        strokeOpacity={p.activeOuterOp}
+        strokeWidth={0.8}
+      />
+      <Rect
+        x={1.25}
+        y={1.25}
+        width={width - 2.5}
+        height={height - 2.5}
+        rx={r - 1.25}
+        ry={r - 1.25}
+        fill="none"
+        stroke="url(#activePillRim)"
+        strokeWidth={0.9}
+      />
+    </Svg>
+  );
+}
+
+function GlassTabItem({
   tab,
-  active,
-  dark,
+  index,
+  indicatorX,
+  slotWidth,
   isCompactScreen,
+  dark,
+  active,
   badgeCount,
-  surfaceBg,
   onPress,
 }: {
-  tab: { nav: FloatingNavKey; label: string };
-  active: boolean;
-  dark: boolean;
+  tab: (typeof TABS)[number];
+  index: number;
+  indicatorX: SharedValue<number>;
+  slotWidth: number;
   isCompactScreen: boolean;
+  dark: boolean;
+  active: boolean;
   badgeCount: number;
-  surfaceBg: string;
   onPress: () => void;
 }) {
-  const activeScale = useRef(new Animated.Value(active ? 1.06 : 1)).current;
-  const pressScale = useRef(new Animated.Value(1)).current;
-  const combinedScale = useMemo(
-    () => Animated.multiply(activeScale, pressScale),
-    [activeScale, pressScale],
-  );
+  const pressScale = useSharedValue(1);
+  const p = dark ? NAV_COLORS.dark : NAV_COLORS.light;
+  const tabCenterX = PILL_INSET + (index + 0.5) * slotWidth;
 
-  useEffect(() => {
-    Animated.spring(activeScale, {
-      toValue: active ? 1.06 : 1,
-      friction: 6.5,
-      tension: 120,
-      useNativeDriver: true,
-    }).start();
-  }, [active, activeScale]);
+  const activeLayerStyle = useAnimatedStyle(() => {
+    const dist = slotWidth > 0 ? Math.abs(indicatorX.value - tabCenterX) / slotWidth : active ? 0 : 1;
+    const proximity = interpolate(dist, [0, 0.5], [1, 0], 'clamp');
+    return {
+      opacity: proximity,
+      transform: [{ scale: pressScale.value }],
+    };
+  }, [slotWidth, tabCenterX, active]);
 
-  const handlePressIn = () => {
-    Animated.timing(pressScale, {
-      toValue: 0.92,
-      duration: 90,
-      easing: Easing.out(Easing.quad),
-      useNativeDriver: true,
-    }).start();
-  };
+  const inactiveLayerStyle = useAnimatedStyle(() => {
+    const dist = slotWidth > 0 ? Math.abs(indicatorX.value - tabCenterX) / slotWidth : active ? 0 : 1;
+    const proximity = interpolate(dist, [0, 0.5], [1, 0], 'clamp');
+    return {
+      opacity: 1 - proximity,
+      transform: [{ scale: pressScale.value }],
+    };
+  }, [slotWidth, tabCenterX, active]);
 
-  const handlePressOut = () => {
-    Animated.spring(pressScale, {
-      toValue: 1,
-      friction: 6,
-      tension: 120,
-      useNativeDriver: true,
-    }).start();
-  };
-
-  const accentGreen = dark ? ACCENT_GREEN_DARK : ACCENT_GREEN_LIGHT;
-  const labelColor = active ? accentGreen : dark ? '#E2E8F0' : '#252B33';
+  const labelFontSize = isCompactScreen ? 9.5 : 10.5;
 
   return (
     <Pressable
       style={styles.tabButton}
       onPress={onPress}
-      onPressIn={handlePressIn}
-      onPressOut={handlePressOut}
+      onPressIn={() => {
+        pressScale.value = withTiming(0.92, { duration: 75 });
+      }}
+      onPressOut={() => {
+        pressScale.value = withSpring(1, { damping: 14, stiffness: 240 });
+      }}
       accessibilityRole="button"
       accessibilityLabel={tab.label}
       accessibilityState={{ selected: active }}
     >
-      <Animated.View
-        style={[
-          styles.tabInner,
-          {
-            transform: [{ scale: combinedScale }],
-          },
-        ]}
-      >
-        <View style={styles.iconSlot}>
-          <NavTabSvgIcon
-            tab={tab.nav}
-            active={active}
-            accentColor={accentGreen}
-            surfaceBg={surfaceBg}
-          />
-          {badgeCount > 0 ? (
-            <View
-              style={[
-                styles.badge,
-                {
-                  backgroundColor: accentGreen,
-                  borderColor: surfaceBg,
-                },
-              ]}
-            >
-              <Text allowFontScaling={false} style={styles.badgeText}>
-                {badgeCount > 9 ? '9+' : badgeCount}
-              </Text>
+      <View style={styles.tabContent}>
+        <Reanimated.View style={[styles.itemLayer, inactiveLayerStyle]}>
+          <View style={styles.iconSlot}>
+            <SolidTabIcon tab={tab.nav} color={p.inactive} size={22} />
+          </View>
+          <Text
+            allowFontScaling={false}
+            numberOfLines={1}
+            style={[styles.tabLabel, { color: p.inactive, fontSize: labelFontSize }]}
+          >
+            {tab.shortLabel}
+          </Text>
+        </Reanimated.View>
+
+        <Reanimated.View style={[styles.itemLayer, activeLayerStyle]}>
+          <View style={styles.iconSlot}>
+            <SolidTabIcon tab={tab.nav} color={p.active} size={22} />
+          </View>
+          <Text
+            allowFontScaling={false}
+            numberOfLines={1}
+            style={[styles.tabLabel, styles.tabLabelActive, { color: p.active, fontSize: labelFontSize }]}
+          >
+            {tab.shortLabel}
+          </Text>
+        </Reanimated.View>
+
+        {badgeCount > 0 ? (
+          <View pointerEvents="none" style={styles.badgeAnchor}>
+            <View style={styles.iconSlot}>
+              <View style={[styles.badge, { borderColor: p.badgeBorder }]}>
+                <Text allowFontScaling={false} style={styles.badgeText}>
+                  {badgeCount > 9 ? '9+' : badgeCount}
+                </Text>
+              </View>
             </View>
-          ) : null}
-        </View>
-        <Text
-          numberOfLines={1}
-          maxFontSizeMultiplier={1.15}
-          style={[
-            styles.tabLabel,
-            isCompactScreen && styles.tabLabelCompact,
-            {
-              color: labelColor,
-              fontWeight: active ? '700' : '600',
-            },
-          ]}
-        >
-          {tab.label}
-        </Text>
-      </Animated.View>
+          </View>
+        ) : null}
+      </View>
     </Pressable>
   );
 }
 
 /**
- * Floating pill-shaped customer bottom navigation bar with light/dark surfaces and smooth tab transitions.
+ * Neutral frosted Liquid Glass floating bottom navigation bar with all 5 tabs
+ * (Rx centered) and an inset sliding active pill indicator.
  */
 export function FloatingBottomNav({
   activeNav,
@@ -494,8 +465,104 @@ export function FloatingBottomNav({
   quotationReadyCount = 0,
   onSelectTab,
 }: FloatingBottomNavProps) {
-  const surfaceBg = dark ? '#191D1B' : '#FFFFFF';
-  const borderColor = dark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(15, 23, 42, 0.06)';
+  const [barLayout, setBarLayout] = useState({ width: 0, height: FLOATING_NAV_HEIGHT });
+  const slotWidth = barLayout.width > 0 ? (barLayout.width - PILL_INSET * 2) / TABS.length : 0;
+
+  const activeIndex = getActiveTabIndex(activeNav);
+  const prevIndexRef = useRef(activeIndex);
+  const isDraggingRef = useRef(false);
+
+  const indicatorX = useSharedValue(0);
+  const stretchX = useSharedValue(1);
+
+  const slotWidthRef = useRef(slotWidth);
+  slotWidthRef.current = slotWidth;
+  const onSelectTabRef = useRef(onSelectTab);
+  onSelectTabRef.current = onSelectTab;
+
+  const centerForIndex = (idx: number, sw: number) => PILL_INSET + (idx + 0.5) * sw;
+
+  useEffect(() => {
+    if (slotWidth <= 0 || isDraggingRef.current) return;
+    const targetX = centerForIndex(activeIndex, slotWidth);
+
+    if (indicatorX.value === 0) {
+      prevIndexRef.current = activeIndex;
+      indicatorX.value = targetX;
+    } else if (prevIndexRef.current !== activeIndex) {
+      prevIndexRef.current = activeIndex;
+      indicatorX.value = withSpring(targetX, {
+        damping: 18,
+        stiffness: 220,
+        mass: 0.78,
+      });
+      stretchX.value = withSequence(
+        withTiming(1.12, { duration: 95, easing: ReanimatedEasing.out(ReanimatedEasing.quad) }),
+        withSpring(1, { damping: 14, stiffness: 200 }),
+      );
+    } else {
+      indicatorX.value = withSpring(targetX, { damping: 18, stiffness: 220 });
+    }
+  }, [activeIndex, slotWidth, indicatorX, stretchX]);
+
+  const dragStartXRef = useRef(0);
+
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, gs) => Math.abs(gs.dx) > 8 && Math.abs(gs.dx) > Math.abs(gs.dy),
+        onPanResponderGrant: () => {
+          isDraggingRef.current = true;
+          dragStartXRef.current = indicatorX.value || centerForIndex(prevIndexRef.current, slotWidthRef.current);
+        },
+        onPanResponderMove: (_, gs) => {
+          const sw = slotWidthRef.current;
+          if (sw <= 0) return;
+          const minX = centerForIndex(0, sw);
+          const maxX = centerForIndex(TABS.length - 1, sw);
+          indicatorX.value = Math.max(minX, Math.min(maxX, dragStartXRef.current + gs.dx));
+          stretchX.value = 1 + Math.min(0.16, Math.abs(gs.vx) * 0.08);
+        },
+        onPanResponderRelease: (_, gs) => {
+          isDraggingRef.current = false;
+          const sw = slotWidthRef.current;
+          if (sw <= 0) return;
+          const minX = centerForIndex(0, sw);
+          const maxX = centerForIndex(TABS.length - 1, sw);
+          const currentX = Math.max(minX, Math.min(maxX, dragStartXRef.current + gs.dx));
+          const rawIdx = Math.round((currentX - PILL_INSET) / sw - 0.5);
+          const nearestIdx = Math.max(0, Math.min(TABS.length - 1, rawIdx));
+          prevIndexRef.current = nearestIdx;
+          indicatorX.value = withSpring(centerForIndex(nearestIdx, sw), { damping: 17, stiffness: 220, mass: 0.78 });
+          stretchX.value = withSpring(1, { damping: 14, stiffness: 200 });
+          onSelectTabRef.current(TABS[nearestIdx].nav);
+        },
+        onPanResponderTerminate: () => {
+          isDraggingRef.current = false;
+          const sw = slotWidthRef.current;
+          if (sw <= 0) return;
+          indicatorX.value = withSpring(centerForIndex(prevIndexRef.current, sw), { damping: 17, stiffness: 220 });
+          stretchX.value = withSpring(1, { damping: 14, stiffness: 200 });
+        },
+      }),
+    [indicatorX, stretchX],
+  );
+
+  const activePillStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: indicatorX.value - slotWidth / 2 },
+      { scaleX: stretchX.value },
+    ],
+  }), [slotWidth]);
+
+  const handleLayout = (e: LayoutChangeEvent) => {
+    const { width, height } = e.nativeEvent.layout;
+    if (width > 0 && (width !== barLayout.width || height !== barLayout.height)) {
+      setBarLayout({ width, height });
+    }
+  };
+
+  const p = dark ? NAV_COLORS.dark : NAV_COLORS.light;
 
   return (
     <Animated.View
@@ -503,35 +570,50 @@ export function FloatingBottomNav({
       style={[
         styles.floatWrap,
         {
-          bottom: Math.max(16, bottomSafeInset + 6),
+          bottom: getFloatingNavBottom(bottomSafeInset),
           transform: [{ translateY }],
         },
       ]}
     >
       <View
+        onLayout={handleLayout}
+        {...panResponder.panHandlers}
         style={[
           styles.pillBar,
-          isCompactScreen && styles.pillBarCompact,
-          {
-            backgroundColor: surfaceBg,
-            borderColor,
-            shadowColor: dark ? '#000000' : '#0F172A',
-            shadowOpacity: dark ? 0.48 : 0.13,
-          },
+          { boxShadow: p.boxShadow },
         ]}
       >
-        {TABS.map((tab) => {
+        <View style={styles.glassClip} pointerEvents="none">
+          <FrostedGlassSurface width={barLayout.width} height={barLayout.height} dark={dark} />
+        </View>
+
+        {slotWidth > 0 ? (
+          <Reanimated.View
+            pointerEvents="none"
+            style={[
+              styles.activePill,
+              { width: slotWidth },
+              activePillStyle,
+            ]}
+          >
+            <ActiveGlassPill width={slotWidth} height={ACTIVE_PILL_HEIGHT} dark={dark} />
+          </Reanimated.View>
+        ) : null}
+
+        {TABS.map((tab, index) => {
           const active = isTabActive(activeNav, tab.nav);
           const badgeCount = tab.nav === 'orders' ? quotationReadyCount : 0;
           return (
-            <FloatingTabItem
+            <GlassTabItem
               key={tab.nav}
               tab={tab}
-              active={active}
-              dark={dark}
+              index={index}
+              indicatorX={indicatorX}
+              slotWidth={slotWidth}
               isCompactScreen={isCompactScreen}
+              dark={dark}
+              active={active}
               badgeCount={badgeCount}
-              surfaceBg={surfaceBg}
               onPress={() => onSelectTab(tab.nav)}
             />
           );
@@ -544,35 +626,38 @@ export function FloatingBottomNav({
 const styles = StyleSheet.create({
   floatWrap: {
     position: 'absolute',
-    left: 14,
-    right: 14,
+    left: 16,
+    right: 16,
     alignItems: 'center',
     zIndex: 50,
   },
   pillBar: {
     width: '100%',
     maxWidth: 540,
-    height: 70,
-    borderRadius: 35,
-    borderWidth: 1,
+    height: FLOATING_NAV_HEIGHT,
+    borderRadius: FLOATING_NAV_HEIGHT / 2,
+    backgroundColor: 'transparent',
+    paddingHorizontal: PILL_INSET,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 10,
-    ...Platform.select({
-      ios: {
-        shadowOffset: { width: 0, height: 8 },
-        shadowRadius: 20,
-      },
-      android: {
-        elevation: 14,
-      },
-    }),
+    overflow: 'hidden',
   },
-  pillBarCompact: {
-    height: 66,
-    borderRadius: 33,
-    paddingHorizontal: 6,
+  glassClip: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: FLOATING_NAV_HEIGHT / 2,
+    overflow: 'hidden',
+  },
+  activePill: {
+    position: 'absolute',
+    left: 0,
+    top: PILL_INSET,
+    height: ACTIVE_PILL_HEIGHT,
+    borderRadius: ACTIVE_PILL_HEIGHT / 2,
+    overflow: 'hidden',
   },
   tabButton: {
     flex: 1,
@@ -581,36 +666,54 @@ const styles = StyleSheet.create({
     height: '100%',
     alignItems: 'center',
     justifyContent: 'center',
+    zIndex: 2,
   },
-  tabInner: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: mobileDesignTokens.layout.tabItemGap,
+  tabContent: {
     width: '100%',
-  },
-  iconSlot: {
-    height: 28,
+    height: '100%',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
   },
-  tabLabel: {
-    fontSize: 11.2,
-    lineHeight: 14,
-    letterSpacing: -0.1,
-    textAlign: 'center',
+  itemLayer: {
+    position: 'absolute',
+    left: 2,
+    right: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
   },
-  tabLabelCompact: {
-    fontSize: 10.2,
-    lineHeight: 13,
+  iconSlot: {
+    width: 24,
+    height: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabLabel: {
+    lineHeight: 12,
+    fontWeight: '600',
+    textAlign: 'center',
+    includeFontPadding: false,
+  },
+  tabLabelActive: {
+    fontWeight: '700',
+  },
+  badgeAnchor: {
+    position: 'absolute',
+    left: 2,
+    right: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingBottom: 14,
   },
   badge: {
     position: 'absolute',
-    top: -3,
-    right: -10,
+    top: -4,
+    right: -9,
     minWidth: 16,
     height: 16,
     borderRadius: 8,
+    backgroundColor: '#F59E0B',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 3.5,

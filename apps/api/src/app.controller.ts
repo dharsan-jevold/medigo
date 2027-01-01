@@ -97,7 +97,10 @@ class EmailOtpDto {
 class VerifyEmailOtpDto extends EmailOtpDto {
  @IsString() @Matches(/^\d{6}$/) otp:string;
 }
-class ResetAdminPasswordDto extends EmailOtpDto {
+class VerifyAdminResetDto {
+ @IsString() @Matches(/^\d{6}$/) otp:string;
+}
+class ResetAdminPasswordDto {
  @IsString() @MinLength(20) @MaxLength(2048) verificationToken:string;
  @IsString() @MinLength(8) @MaxLength(72) password:string;
 }
@@ -339,7 +342,12 @@ class ResolveDisputeDto {
  @IsString() @MinLength(3) @MaxLength(2000) resolutionNotes:string;
 }
 class RegisterPushTokenDto {
- @IsString() @MinLength(5) @MaxLength(200) token:string;
+ @IsString() @MinLength(5) @MaxLength(512) token:string;
+ @IsOptional() @IsString() platform?:string;
+ @IsOptional() @IsString() appRole?:string;
+}
+class UnregisterPushTokenDto {
+ @IsString() @MinLength(5) @MaxLength(512) token:string;
  @IsOptional() @IsString() platform?:string;
 }
 class CreateOrderDto { @IsString() @Matches(/^\+?[0-9 ()-]{7,20}$/) phone:string; @IsString() name:string; @IsString() area:string; @IsOptional() @IsString() idempotencyKey?:string }
@@ -935,6 +943,7 @@ export class AppController {
   }
  }
  @Public() @Get('health') health(){return {status:'ok',service:'medigo-api',time:new Date().toISOString()}}
+ @Public() @Get('auth/google/config') googleAuthConfig(){return {clientId:process.env.GOOGLE_WEB_CLIENT_ID?.trim()||null}}
  @Public() @Throttle({default:{limit:3,ttl:300000}}) @Post('auth/email-verification/send') async sendRegistrationOtp(@Body() dto:EmailOtpDto){
   this.assertEmailCanReceiveMessages(dto.email);
   const email=dto.email.trim().toLowerCase();
@@ -1227,28 +1236,32 @@ export class AppController {
   const resolvedAvatarUrl=user.avatarUrl||user.customer?.avatarUrl||null;
   return {accessToken,user:{id:user.id,email:user.email,role:user.role,customerId:user.customerId,avatarUrl:resolvedAvatarUrl,...(registrationSetup?{registrationRequired:true,registration:{name:user.registration!.name,phone:user.registration!.phone}}:{})}};
  }
- @Public() @Throttle({default:{limit:3,ttl:300000}}) @Post('auth/admin-password-reset/send') async sendAdminPasswordReset(@Body() dto:EmailOtpDto){
-  const email=dto.email.trim().toLowerCase();
-  const admin=await this.db.user.findFirst({where:{email,role:Role.ADMIN,active:true},select:{id:true}});
+ private async recoveryAdmin(db:PrismaService|Prisma.TransactionClient=this.db){
+  const admins=await db.user.findMany({where:{role:Role.ADMIN,active:true},select:{id:true,email:true},take:2});
+  return admins.length===1?admins[0]:null;
+ }
+ @Public() @Throttle({default:{limit:3,ttl:300000}}) @Post('auth/admin-password-reset/send') async sendAdminPasswordReset(){
+  const admin=await this.recoveryAdmin();
   if(admin){
    try {
-    await this.partnerMessaging.sendEmailOtp(email,'ADMIN_PASSWORD_RESET');
+    await this.partnerMessaging.sendEmailOtp(admin.email,'ADMIN_PASSWORD_RESET');
    } catch (cause) {
     this.logger.error('Could not send an admin password recovery email',cause instanceof Error?cause.stack:undefined);
    }
   }
-  return {accepted:true,message:'If an active admin account matches that email and email delivery is available, a verification code will be sent.'};
+  return {accepted:true,message:'Recovery request accepted.'};
  }
- @Public() @Throttle({default:{limit:5,ttl:300000}}) @Post('auth/admin-password-reset/verify') async verifyAdminPasswordReset(@Body() dto:VerifyEmailOtpDto){
-  return {verificationToken:await this.partnerMessaging.verifyEmailOtp(dto.email,dto.otp,'ADMIN_PASSWORD_RESET')};
+ @Public() @Throttle({default:{limit:5,ttl:300000}}) @Post('auth/admin-password-reset/verify') async verifyAdminPasswordReset(@Body() dto:VerifyAdminResetDto){
+  const admin=await this.recoveryAdmin();
+  if(!admin)throw new UnauthorizedException('The admin account could not be verified');
+  return {verificationToken:await this.partnerMessaging.verifyEmailOtp(admin.email,dto.otp,'ADMIN_PASSWORD_RESET')};
  }
  @Public() @Throttle({default:{limit:5,ttl:300000}}) @Post('auth/admin-password-reset/complete') async completeAdminPasswordReset(@Body() dto:ResetAdminPasswordDto){
-  const email=dto.email.trim().toLowerCase();
   const passwordHash=await bcrypt.hash(dto.password,12);
   return this.db.$transaction(async tx=>{
-   const user=await tx.user.findFirst({where:{email,role:Role.ADMIN,active:true},select:{id:true}});
+   const user=await this.recoveryAdmin(tx);
    if(!user)throw new UnauthorizedException('The admin account could not be verified');
-   await this.partnerMessaging.consumeEmailVerification(dto.verificationToken,email,'ADMIN_PASSWORD_RESET',tx);
+   await this.partnerMessaging.consumeEmailVerification(dto.verificationToken,user.email,'ADMIN_PASSWORD_RESET',tx);
    await tx.user.update({where:{id:user.id},data:{passwordHash}});
    await tx.authSession.updateMany({where:{userId:user.id,revokedAt:null},data:{revokedAt:new Date()}});
    await tx.auditLog.create({data:{actorId:user.id,action:'ADMIN_PASSWORD_RESET',resourceType:'User',resourceId:user.id}});
@@ -1956,6 +1969,17 @@ export class AppController {
      message:`The delivery assignment for order ${order.publicId} was cancelled by the store.`,
      resourceType:'Order',resourceId:id,
     }))});
+    if(this.pushNotification?.sendToPartner){
+     for(const {partnerId} of order.deliveryAssignments){
+      void this.pushNotification.sendToPartner(
+       partnerId,
+       'Delivery assignment cancelled',
+       `The delivery assignment for order ${order.publicId} was cancelled.`,
+       {orderId:id,publicId:order.publicId,eventType:'ASSIGNMENT_CANCELLED',tab:'deliveries'},
+       {channelId:'delivery-offers',dedupeKey:`ASSIGNMENT_CANCELLED:${id}`}
+      ).catch(()=>{});
+     }
+    }
    }
    return updated;
   });
@@ -2375,14 +2399,19 @@ export class AppController {
  }
  @Post('notifications/push-token') @Roles('ADMIN','PHARMACY','DELIVERY','CUSTOMER') async registerPushToken(@Body() dto:RegisterPushTokenDto,@Req() req:any){
   const p=principal(req);
+  const role=dto.appRole?.toUpperCase()||p.role;
   await this.pushNotification.registerToken({
    userId:p.sub,
-   partnerId:p.deliveryPartnerId||undefined,
-   customerId:p.customerId||undefined,
+   partnerId:role==='DELIVERY'?(p.deliveryPartnerId||undefined):undefined,
+   customerId:role==='CUSTOMER'?(p.customerId||undefined):undefined,
    token:dto.token,
-   platform:dto.platform||'expo'
+   platform:dto.platform||'android'
   });
   return {registered:true};
+ }
+ @Delete('notifications/push-token') @Roles('ADMIN','PHARMACY','DELIVERY','CUSTOMER') async unregisterPushToken(@Body() dto:UnregisterPushTokenDto,@Req() req:any){
+  const p=principal(req);
+  return this.pushNotification.unregisterToken({userId:p.sub,token:dto.token});
  }
  @Patch('orders/:id/handling') @Roles('ADMIN','PHARMACY') async updateOrderHandling(@Param('id') id:string,@Body() dto:OrderHandlingDto,@Req() req:any){
   const p=principal(req);
@@ -2596,7 +2625,25 @@ export class AppController {
     for(const otherOffer of order.deliveryAssignments.filter(a=>a.partnerId!==partnerId&&a.status==='ASSIGNED')){
      await tx.deliveryAssignment.updateMany({where:{id:otherOffer.id,active:true,status:'ASSIGNED'},data:{active:false,status:'TAKEN'}});
      await tx.deliveryPartnerNotification.create({data:{partnerId:otherOffer.partnerId,type:'ASSIGNMENT_TAKEN',title:'Delivery accepted by another partner',message:`Order ${order.publicId} has been accepted by another delivery partner.`,resourceType:'Order',resourceId:order.id}});
+     if(this.pushNotification?.sendToPartner){
+      void this.pushNotification.sendToPartner(
+       otherOffer.partnerId,
+       'Delivery accepted by another partner',
+       `Order ${order.publicId} has been accepted by another delivery partner.`,
+       {orderId:order.id,publicId:order.publicId,eventType:'ASSIGNMENT_TAKEN',tab:'deliveries'},
+       {channelId:'delivery-updates',dedupeKey:`ASSIGNMENT_TAKEN:${order.id}`}
+      ).catch(()=>{});
+     }
     }
+   }
+   if(this.pushNotification?.sendToPartner){
+    void this.pushNotification.sendToPartner(
+     partnerId,
+     'Pickup details ready',
+     `You accepted order ${order.publicId}. Head to the pharmacy for pickup.`,
+     {orderId:order.id,publicId:order.publicId,eventType:'PICKUP_DETAILS',tab:'deliveries'},
+     {channelId:'delivery-updates',dedupeKey:`PICKUP_DETAILS:${order.id}`}
+    ).catch(()=>{});
    }
    const nextStatus: OrderStatus = (transitions[order.status]||[]).includes('DELIVERY_ACCEPTED') ? 'DELIVERY_ACCEPTED' : order.status;
    if(nextStatus !== order.status && isOpenDelivery){
@@ -5284,7 +5331,7 @@ export class AppController {
    });
    if(existing)return;
   }
-  await client.create({
+  const created=await client.create({
    data:{
     customerId:notification.customerId,
     orderId:notification.orderId||null,
@@ -5293,6 +5340,33 @@ export class AppController {
     message:notification.message
    }
   });
+  if(this.pushNotification?.sendToCustomer){
+   const targetNav=
+    notification.type==='QUOTATION_RECEIVED'||notification.type==='ESTIMATE_READY'||notification.type==='ORDER_APPROVED'||notification.type==='ORDER_CUSTOMER_APPROVED'||notification.type==='ORDER_AWAITING_CUSTOMER_APPROVAL'
+     ? 'estimate-review'
+     : notification.type==='ORDER_PAYMENT_PENDING'||notification.type==='ORDER_PAYMENT_FAILED'
+      ? 'checkout'
+      : 'order-tracking';
+   const channelId=
+    notification.type==='ORDER_OUT_FOR_DELIVERY'||notification.type==='ORDER_IN_DELIVERY'||notification.type==='ORDER_DELIVERED'||notification.type==='ORDER_CANCELLED'
+     ? 'ziviplus-urgent'
+     : 'ziviplus-updates';
+   void this.pushNotification.sendToCustomer(
+    notification.customerId,
+    notification.title,
+    notification.message,
+    {
+     notificationId:created?.id,
+     orderId:notification.orderId||undefined,
+     eventType:notification.type,
+     targetNav
+    },
+    {
+     channelId,
+     dedupeKey:notification.orderId?`${notification.orderId}:${notification.type}`:undefined
+    }
+   ).catch(()=>{});
+  }
  }
  private async notifyAdminsOnce(
   db:Prisma.TransactionClient|PrismaService,
@@ -5379,6 +5453,17 @@ export class AppController {
   }else if(typeof notifClient.create==='function'){
    for(const row of rows){
     await notifClient.create({data:row});
+   }
+  }
+  if(this.pushNotification?.sendToPartner){
+   for(const partner of targetPartners){
+    void this.pushNotification.sendToPartner(
+     partner.id,
+     'Confirmed Order Being Prepared Nearby',
+     `Payment confirmed for order ${order.publicId} (${order.paymentMethod}). Pickup offers will be sent once the pharmacy marks it ready.`,
+     {orderId:order.id,publicId:order.publicId,eventType:'ORDER_PAYMENT_CONFIRMED',tab:'deliveries'},
+     {channelId:'delivery-updates',dedupeKey:`ORDER_PAYMENT_CONFIRMED:${order.id}`}
+    ).catch(()=>{});
    }
   }
  }

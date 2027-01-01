@@ -1,4 +1,5 @@
 import React, { useContext } from 'react';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { DarkMode, useIconColor } from './Appearance';
 import { View, Text, StyleSheet } from 'react-native';
 
@@ -566,30 +567,14 @@ export function Check({ size = 18, color: baseColor = '#146C43' }: IconProps) {
 
 export function Truck({ size = 18, color: baseColor = '#146C43' }: IconProps) {
   const color = useIconColor(baseColor);
-  const s = size;
   return (
-    <View style={{ width: s, height: s, justifyContent: 'center', alignItems: 'center' }}>
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
-        {/* Cargo */}
-        <View style={{ width: s * 0.55, height: s * 0.45, borderWidth: 1.6, borderColor: color, borderRadius: 2 }} />
-        {/* Cabin */}
-        <View
-          style={{
-            width: s * 0.3,
-            height: s * 0.35,
-            borderWidth: 1.6,
-            borderColor: color,
-            borderLeftWidth: 0,
-            borderTopRightRadius: 4,
-          }}
-        />
-      </View>
-      {/* Wheels */}
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', width: s * 0.7, marginTop: 1 }}>
-        <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: color }} />
-        <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: color }} />
-      </View>
-    </View>
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M15 18H9" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <Circle cx="17" cy="18" r="2" stroke={color} strokeWidth={2} />
+      <Circle cx="7" cy="18" r="2" stroke={color} strokeWidth={2} />
+    </Svg>
   );
 }
 

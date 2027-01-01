@@ -9,33 +9,94 @@ import {
   Animated,
   AppState,
   BackHandler,
-  Dimensions,
   Easing,
   Image,
   KeyboardAvoidingView,
   Linking,
   Modal,
+  NativeModules,
   Platform,
   Pressable as RNPressable,
   Switch,
   StatusBar as NativeStatusBar,
   StyleSheet,
   Text as RNText,
+  TurboModuleRegistry,
   View as RNView,
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaProvider, initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnimatedView, CUSTOMER_GREEN, DarkMode, View, Text, TextInput, ScrollView, Pressable, StatusBar } from './components/Appearance';
+import { useFonts } from 'expo-font';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
+import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
-import { GoogleSignin } from '@react-native-google-signin/google-signin';
+import {
+  extractCustomerPushTarget,
+  installCustomerForegroundNotificationHandler,
+  isCustomerRemotePushSupported,
+  presentForegroundRemotePushIfNeeded,
+  registerCustomerPushDeviceToken,
+  sendCustomerFcmTokenToBackend,
+  unregisterCustomerPushDeviceToken,
+} from './pushNotifications';
 import Constants from 'expo-constants';
+
+function getGoogleSignin(): typeof import('@react-native-google-signin/google-signin').GoogleSignin | null {
+  if (Platform.OS === 'web') return null;
+  try {
+    if (Constants.executionEnvironment === 'storeClient') return null;
+    if (!NativeModules?.RNGoogleSignin && !TurboModuleRegistry.get('RNGoogleSignin')) return null;
+    if (!TurboModuleRegistry.get('RNGoogleSignin')) return null;
+    return require('@react-native-google-signin/google-signin').GoogleSignin ?? null;
+  } catch {
+    return null;
+  }
+}
 import { CustomerTrackingMap } from './components/CustomerTrackingMap';
 import { OrderConfirmationAnimation } from './components/OrderConfirmationAnimation';
-import { FloatingBottomNav } from './components/FloatingBottomNav';
+import { FloatingBottomNav, FLOATING_NAV_HEIGHT, getFloatingNavBottom } from './components/FloatingBottomNav';
+import { CustomerMenuSheet } from './components/CustomerMenuSheet';
+import {
+  CUSTOMER_HEADER_HEIGHT,
+  CustomerText,
+  useCustomerColors,
+  CustomerFontLoaded,
+  CustomerHeader,
+  HomeBanner,
+  HomeDelivery,
+  HomeEstimate,
+  HomeRecentOrders,
+  HomeSearch,
+  customerCard,
+  customerColors,
+  type HomeRecentOrder,
+} from './components/CustomerHome';
+import {
+  AnyPharmacyCard,
+  ContextStrip,
+  FlowButton,
+  FlowCard,
+  FlowFilters,
+  FlowInput,
+  FlowScreen,
+  FlowSearch,
+  OrderHistoryCard,
+  PharmacyChoiceCard,
+  PrescriptionDropzone,
+  PrescriptionOptions,
+  flowLayout,
+} from './components/CustomerFlow';
 import { MedigoAnimatedMascot } from './components/MedigoAnimatedMascot';
+import {
+  CustomerProfileView,
+  ProfileIconCamera,
+  ProfileIconCard,
+  ProfileIconHeadset,
+  ProfileIconPin,
+} from './components/CustomerProfile';
 import { SplashScreen, preloadSplashAssets } from './components/SplashScreen';
 import {
   House,
@@ -97,11 +158,6 @@ const navIconUpload = require('../assets/icons/nav-upload.png');
 const navIconOrders = require('../assets/icons/nav-orders.png');
 const navIconProfile = require('../assets/icons/nav-profile.png');
 const pharmacyShopIcon = require('../assets/icons/pharmacy-shop.png');
-const homeBanner1 = require('../assets/banner/banner-1.jpg');
-const homeBanner2 = require('../assets/banner/banner-2.jpg');
-const homeBanner3 = require('../assets/banner/banner-3.jpg');
-const homeBanner4 = require('../assets/banner/banner-4.jpg');
-const BANNER_PHOTOS = [homeBanner1, homeBanner2, homeBanner3, homeBanner4];
 const homePills3D = require('../assets/home-pills-3d.png');
 const recentOrderTabletsImg = require('../assets/recent-order-tablets.png');
 const howStepUploadIcon = require('../assets/icons/how-upload.png');
@@ -591,15 +647,27 @@ function getOrderPayableTotal(order?: Order | null): number {
 }
 
 function QuotationFees({ order }: { order: Order }) {
+  const colors = useCustomerColors();
   const platform = Number(order.platformMargin ?? 0);
   const delivery = Number(order.deliveryCharge ?? 0);
   const medicines = getOrderPayableTotal(order) - platform - delivery;
   if (!platform && !delivery) return null;
-  return <View style={{ gap: 6, marginVertical: 10 }}>
-    <View style={styles.requestItemLine}><Text>Medicines</Text><Text>₹{medicines.toFixed(2)}</Text></View>
-    <View style={styles.requestItemLine}><Text>Platform fee</Text><Text>₹{platform.toFixed(2)}</Text></View>
-    <View style={styles.requestItemLine}><Text>Delivery fee</Text><Text>₹{delivery.toFixed(2)}</Text></View>
-  </View>;
+  return (
+    <RNView style={{ gap: 9 }}>
+      <RNView style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+        <CustomerText style={{ fontSize: 13.5, color: colors.muted }}>Medicines</CustomerText>
+        <CustomerText style={{ fontSize: 13.5, fontWeight: '600', color: colors.ink }}>{'\u20b9'}{medicines.toFixed(2)}</CustomerText>
+      </RNView>
+      <RNView style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+        <CustomerText style={{ fontSize: 13.5, color: colors.muted }}>Platform fee</CustomerText>
+        <CustomerText style={{ fontSize: 13.5, fontWeight: '600', color: colors.ink }}>{'\u20b9'}{platform.toFixed(2)}</CustomerText>
+      </RNView>
+      <RNView style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+        <CustomerText style={{ fontSize: 13.5, color: colors.muted }}>Delivery fee</CustomerText>
+        <CustomerText style={{ fontSize: 13.5, fontWeight: '600', color: colors.ink }}>{'\u20b9'}{delivery.toFixed(2)}</CustomerText>
+      </RNView>
+    </RNView>
+  );
 }
 
 export function calculatePrescriptionExpiry(issueDateStr: string): string {
@@ -1117,7 +1185,7 @@ export const SAMPLE_NOTIFICATIONS: CustomerNotification[] = [
     message: 'Upload a clearer prescription photo.',
     createdAt: new Date(Date.now() - 10800000).toISOString(),
     orderId: 'sample-req-clarif',
-    targetNav: 'requests',
+    targetNav: 'orders',
   },
   {
     id: 'n-3',
@@ -1493,15 +1561,32 @@ function ScreenGradientHeader({
 // API REQUEST HELPER
 // =========================================================================
 
-const CANDIDATE_API_BASES = Platform.OS === 'android'
-  ? ['http://127.0.0.1:3000/api', 'http://10.85.52.184:3000/api', 'http://10.0.2.2:3000/api', 'http://localhost:3000/api']
-  : ['http://localhost:3000/api', 'http://127.0.0.1:3000/api'];
+const CONFIGURED_API_URL = (() => {
+  const raw = ((Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl || process.env.EXPO_PUBLIC_API_URL || '').trim().replace(/\/$/, '');
+  if (!raw || raw.includes('your-backend.onrender.com')) return '';
+  return raw;
+})();
+
+const CANDIDATE_API_BASES = Array.from(new Set([
+  ...(CONFIGURED_API_URL && !__DEV__ ? [CONFIGURED_API_URL] : []),
+  ...(Platform.OS === 'android'
+    ? ['http://127.0.0.1:3000/api', 'http://10.25.50.184:3000/api', 'http://10.0.2.2:3000/api', 'http://localhost:3000/api']
+    : ['http://localhost:3000/api', 'http://127.0.0.1:3000/api']),
+  ...(CONFIGURED_API_URL ? [CONFIGURED_API_URL] : []),
+]));
 
 let currentApiBase = (() => {
-  const hostUri = Constants.expoConfig?.hostUri || (Constants as any).manifest2?.extra?.expoClient?.hostUri;
-  const hostIp = hostUri ? hostUri.split(':')[0] : null;
+  if (!__DEV__ && CONFIGURED_API_URL) {
+    return CONFIGURED_API_URL;
+  }
+  const hostUri =
+    Constants.expoConfig?.hostUri ||
+    (Constants as any).expoGoConfig?.debuggerHost ||
+    (Constants as any).manifest2?.extra?.expoClient?.hostUri ||
+    (Constants as any).manifest2?.extra?.expoGo?.debuggerHost;
+  const hostIp = typeof hostUri === 'string' ? hostUri.split(':')[0] : null;
 
-  if (hostIp && !hostIp.includes('localhost') && !hostIp.includes('127.0.0.1')) {
+  if (hostIp && /^\d{1,3}(\.\d{1,3}){3}$/.test(hostIp) && hostIp !== '127.0.0.1') {
     return `http://${hostIp}:3000/api`;
   }
 
@@ -1623,241 +1708,22 @@ const safeStorage = {
 // MAIN APP COMPONENT
 // =========================================================================
 
-interface HomeBannerCarouselProps {
-  onPress: () => void;
-  isCompactScreen: boolean;
-}
+const orderHistoryOptions = [
+  { value: 'ALL', label: 'All Orders' },
+  { value: 'ACTIVE', label: 'Active' },
+  { value: 'DELIVERED', label: 'Delivered' },
+  { value: 'CANCELLED', label: 'Cancelled' },
+] as const;
 
-function HomeBannerCarousel({ onPress, isCompactScreen }: HomeBannerCarouselProps) {
-  const [activeIdx, setActiveIdx] = useState(0);
-  const activeIdxRef = useRef(0);
-  activeIdxRef.current = activeIdx;
-
-  const [cardWidth, setCardWidth] = useState(
-    Dimensions.get('window').width - 32
-  );
-  const cardWidthRef = useRef(cardWidth);
-  cardWidthRef.current = cardWidth;
-
-  const TOTAL_SLIDES = 1 + BANNER_PHOTOS.length;
-
-  const opacities = useRef(
-    Array.from({ length: TOTAL_SLIDES }, (_, i) => new Animated.Value(i === 0 ? 1 : 0))
-  ).current;
-
-  const translateXs = useRef(
-    Array.from({ length: TOTAL_SLIDES }, (_, i) => new Animated.Value(i === 0 ? 0 : 500))
-  ).current;
-
-  const goToSlide = useCallback((nextIdx: number, direction: 'forward' | 'backward' = 'forward') => {
-    const currentIdx = activeIdxRef.current;
-    if (currentIdx === nextIdx) return;
-    activeIdxRef.current = nextIdx;
-
-    const w = cardWidthRef.current || 360;
-    const enterX = direction === 'forward' ? w : -w;
-    const exitX = direction === 'forward' ? -w : w;
-
-    // Position the next slide at entering edge (right for forward, left for backward)
-    translateXs[nextIdx].setValue(enterX);
-
-    Animated.parallel([
-      Animated.timing(opacities[currentIdx], {
-        toValue: 0,
-        duration: 500,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.timing(opacities[nextIdx], {
-        toValue: 1,
-        duration: 500,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.timing(translateXs[currentIdx], {
-        toValue: exitX,
-        duration: 500,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.timing(translateXs[nextIdx], {
-        toValue: 0,
-        duration: 500,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-    ]).start();
-
-    setActiveIdx(nextIdx);
-  }, [opacities, translateXs]);
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      // Horizontal slide right to left: next slide enters from right, current exits to left
-      goToSlide((activeIdxRef.current + 1) % TOTAL_SLIDES, 'forward');
-    }, 4500);
-
-    return () => clearInterval(timer);
-  }, [activeIdx, goToSlide, TOTAL_SLIDES]);
-
-  const touchStartX = useRef(0);
-  const touchStartY = useRef(0);
-  const isSwiping = useRef(false);
-
-  const handleTouchStart = (e: any) => {
-    touchStartX.current = e.nativeEvent.pageX;
-    touchStartY.current = e.nativeEvent.pageY;
-    isSwiping.current = false;
-  };
-
-  const handleTouchMove = (e: any) => {
-    const dx = e.nativeEvent.pageX - touchStartX.current;
-    if (Math.abs(dx) > 12) {
-      isSwiping.current = true;
-    }
-  };
-
-  const handleTouchEnd = (e: any) => {
-    const dx = e.nativeEvent.pageX - touchStartX.current;
-    const dy = e.nativeEvent.pageY - touchStartY.current;
-    if (Math.abs(dx) > 30 && Math.abs(dx) > Math.abs(dy)) {
-      isSwiping.current = true;
-      setTimeout(() => {
-        isSwiping.current = false;
-      }, 350);
-      if (dx < 0) {
-        // Swiping left -> next slide enters from right
-        goToSlide((activeIdxRef.current + 1) % TOTAL_SLIDES, 'forward');
-      } else {
-        // Swiping right -> prev slide enters from left
-        goToSlide((activeIdxRef.current - 1 + TOTAL_SLIDES) % TOTAL_SLIDES, 'backward');
-      }
-    } else {
-      setTimeout(() => {
-        isSwiping.current = false;
-      }, 100);
-    }
-  };
-
-  const handlePress = () => {
-    if (!isSwiping.current) {
-      onPress();
-    }
-  };
-
-  const dark = useContext(DarkMode);
-  return (
-    <View style={{ gap: 10 }}>
-      <Pressable
-        style={[styles.homeBlueCard, { paddingVertical: 0, paddingHorizontal: 0 }]}
-        onLayout={(e) => {
-          const w = e.nativeEvent.layout.width;
-          if (w > 0) {
-            setCardWidth(w);
-            cardWidthRef.current = w;
-          }
-        }}
-        onPress={handlePress}
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={handleTouchEnd}
-        accessibilityRole="button"
-        accessibilityLabel="Browse Partner Pharmacies Carousel"
-      >
-      {/* Slide 0: Original Blue Hero Banner with 3D Pills + Headline */}
-      <AnimatedView
-        style={[
-          StyleSheet.absoluteFill,
-          {
-            backgroundColor: '#0284C7',
-            opacity: opacities[0],
-            transform: [{ translateX: translateXs[0] }],
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            paddingHorizontal: 20,
-          },
-        ]}
-        pointerEvents="none"
-      >
-        <View style={styles.homeBlueCardAccent} pointerEvents="none" />
-        <View style={styles.homeBlueCardAccent2} pointerEvents="none" />
-        <View style={styles.homeCardLeftCol}>
-          <Text style={[styles.homeBlueCardTitle, isCompactScreen && { fontSize: 22, lineHeight: 28 }]}>
-            Medicine{'\n'}at your home
-          </Text>
-        </View>
-        <Image
-          source={homePills3D}
-          style={[styles.homeBlueCardImg, isCompactScreen && { width: 104, height: 104 }]}
-          resizeMode="contain"
-        />
-      </AnimatedView>
-
-      {/* Slides 1..4: Pharmacy Illustrations (Wide 2:1 Responsive, No Distortion, No Text) */}
-      {BANNER_PHOTOS.map((imgSrc, i) => {
-        const slideIdx = i + 1;
-        return (
-          <AnimatedView
-            key={i}
-            style={[
-              StyleSheet.absoluteFill,
-              {
-                opacity: opacities[slideIdx],
-                transform: [{ translateX: translateXs[slideIdx] }],
-                overflow: 'hidden',
-              },
-            ]}
-            pointerEvents="none"
-          >
-            <Image
-              source={imgSrc}
-              style={{
-                width: '100%',
-                height: '100%',
-              }}
-              resizeMode="cover"
-            />
-          </AnimatedView>
-        );
-      })}
-
-      </Pressable>
-
-      {/* Indicator Dots cleanly below carousel */}
-      <View style={styles.bannerDotsContainer} pointerEvents="box-none">
-        {Array.from({ length: TOTAL_SLIDES }).map((_, dotIdx) => {
-          const isActive = activeIdx === dotIdx;
-          return (
-            <Pressable
-              key={dotIdx}
-              hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
-              style={[
-                styles.bannerDot,
-                isActive
-                  ? styles.bannerDotActive
-                  : [styles.bannerDotInactive, dark && styles.bannerDotInactiveDark],
-              ]}
-              onPress={(e) => {
-                e?.stopPropagation?.();
-                isSwiping.current = true;
-                setTimeout(() => {
-                  isSwiping.current = false;
-                }, 350);
-                const dir = dotIdx >= activeIdx ? 'forward' : 'backward';
-                goToSlide(dotIdx, dir);
-              }}
-            />
-          );
-        })}
-      </View>
-    </View>
-  );
-}
-
-const TOP_BAR_MIN_HEIGHT = 60;
+const TOP_BAR_MIN_HEIGHT = CUSTOMER_HEADER_HEIGHT;
+installCustomerForegroundNotificationHandler();
 
 export default function App() {
+  const [fontLoaded] = useFonts({
+    CustomerInter: require('../assets/fonts/Inter_400Regular.ttf'),
+    CustomerInterSemibold: require('../assets/fonts/Inter_600SemiBold.ttf'),
+    CustomerInterBold: require('../assets/fonts/Inter_700Bold.ttf'),
+  });
   const [dark, setDark] = useState(false);
   const [initialToken, setInitialToken] = useState('');
   const [storageReady, setStorageReady] = useState(false);
@@ -1913,12 +1779,14 @@ export default function App() {
         <RNView style={{ flex: 1, zIndex: 1, elevation: 0 }}>
           {storageReady ? (
             <DarkMode.Provider value={dark}>
-              <CustomerApp
-                dark={dark}
-                initialToken={initialToken}
-                splashVisible={splashVisible}
-                onDarkChange={handleDarkChange}
-              />
+              <CustomerFontLoaded.Provider value={fontLoaded}>
+                <CustomerApp
+                  dark={dark}
+                  initialToken={initialToken}
+                  splashVisible={splashVisible}
+                  onDarkChange={handleDarkChange}
+                />
+              </CustomerFontLoaded.Provider>
             </DarkMode.Provider>
           ) : null}
         </RNView>
@@ -1962,7 +1830,7 @@ function CustomerApp({
   const bottomSafeInset = insets.bottom;
   const isCompactScreen = windowWidth < 365;
   const isWideScreen = windowWidth >= 640;
-  const horizontalPad = isWideScreen ? 24 : isCompactScreen ? 14 : 18;
+  const horizontalPad = isWideScreen ? 24 : 20;
   const maxContentWidth = isWideScreen ? 720 : undefined;
   const [topBarHeight, setTopBarHeight] = useState(topSafeInset + TOP_BAR_MIN_HEIGHT);
 
@@ -2001,6 +1869,15 @@ function CustomerApp({
     phone: '',
   });
   const [activeNav, setActiveNav] = useState<NavItem>('dashboard');
+  const flowColors = useCustomerColors();
+  const hasFloatingNav = activeNav !== 'checkout' && activeNav !== 'estimate-review';
+  const floatingNavSpace = FLOATING_NAV_HEIGHT + getFloatingNavBottom(bottomSafeInset);
+  const scrollPaddingBottom = hasFloatingNav
+    ? floatingNavSpace + 12
+    : Math.max(24, bottomSafeInset + 16);
+  const reserveNavSpace = ['pharmacies', 'upload-rx', 'orders'].includes(activeNav);
+  const usesReferenceLayout = ['dashboard', 'estimate-review', 'checkout', 'order-tracking', 'addresses', 'payments', 'notifications', 'support', 'profile'].includes(activeNav) || reserveNavSpace;
+
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [editProfileModal, setEditProfileModal] = useState(false);
   const [dismissedMenuBanner, setDismissedMenuBanner] = useState(false);
@@ -2170,6 +2047,10 @@ function CustomerApp({
         ? Math.max(0, contentHeight - layoutHeight)
         : Number.POSITIVE_INFINITY;
 
+    if (activeNav === 'orders' && Number.isFinite(maxScrollY) && maxScrollY > 0 && rawY >= maxScrollY - 320) {
+      setVisibleOrderCount((prev) => (prev < orderHistoryLengthRef.current ? prev + 10 : prev));
+    }
+
     // Clamp to scrollable bounds so top/bottom overscroll bounce never flickers header elements
     const currentY = Math.max(0, Math.min(rawY, maxScrollY));
 
@@ -2186,6 +2067,15 @@ function CustomerApp({
     // Keep MEDIGO logo and tagline hidden whenever scrolled away from the top to avoid content overlap
     if (currentY > 12) {
       animateBrandVisibility(false);
+    }
+
+    // At the bottom of the scroll view, bring back the floating nav bar into its reserved bottom slot so there is no blank gap
+    if (maxScrollY > 12 && maxScrollY !== Number.POSITIVE_INFINITY && currentY >= maxScrollY - 12) {
+      lastScrollY.current = currentY;
+      scrollDirection.current = null;
+      directionAnchorY.current = currentY;
+      animateNavVisibility(false);
+      return;
     }
 
     const delta = currentY - lastScrollY.current;
@@ -2221,6 +2111,8 @@ function CustomerApp({
   // Orders are customer data. Never seed the signed-in experience with demo orders.
   const [orders, setOrders] = useState<Order[]>([]);
   const [ordersLoaded, setOrdersLoaded] = useState(false);
+  const [ordersLoadError, setOrdersLoadError] = useState('');
+  const [ordersLoadUnauthorized, setOrdersLoadUnauthorized] = useState(false);
   const [profileLoaded, setProfileLoaded] = useState(false);
   const postSetupNavRef = useRef<NavItem | null>(null);
   const [medicines, setMedicines] = useState<Medicine[]>(SAMPLE_MEDICINES);
@@ -2232,7 +2124,9 @@ function CustomerApp({
   const [pharmacySearchQuery, setPharmacySearchQuery] = useState('');
   const [pharmacyAreaFilter, setPharmacyAreaFilter] = useState('All');
   const [requestFilter, setRequestFilter] = useState<'ALL' | 'ACTION' | 'REVIEWING' | 'ESTIMATED' | 'COMPLETED' | 'CANCELLED'>('ALL');
-  const [orderHistoryFilter, setOrderHistoryFilter] = useState<'ALL' | 'ACTIVE' | 'DELIVERED' | 'CANCELLED'>('ALL');
+  const [orderHistoryFilter, setOrderHistoryFilter] = useState<(typeof orderHistoryOptions)[number]['value']>('ALL');
+  const [visibleOrderCount, setVisibleOrderCount] = useState(10);
+  const orderHistoryLengthRef = useRef(0);
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [medicineSearchQuery, setMedicineSearchQuery] = useState('');
 
@@ -2290,19 +2184,6 @@ function CustomerApp({
     setRequestedShopId(id);
     setStrictPharmacy(false);
   };
-  const routingFields = (
-    <PrescriptionPreferences
-      shops={activeShopList}
-      selectedId={requestedShopId}
-      selectedName={preferredMedicalShop}
-      strict={strictPharmacy}
-      alternatives={acceptsAlternatives}
-      onSelect={selectShop}
-      onStrict={setStrictPharmacy}
-      onAlternatives={setAcceptsAlternatives}
-      onChangePharmacy={() => setActiveNav('pharmacies')}
-    />
-  );
   const reviewRoutingFields = (
     <PrescriptionPreferences
       shops={activeShopList}
@@ -2404,6 +2285,13 @@ function CustomerApp({
     if (activeNav === 'medicines') {
       setActiveNav('dashboard');
       return;
+    }
+    if (activeNav === 'requests') {
+      setActiveNav('orders');
+      return;
+    }
+    if (activeNav === 'orders') {
+      setVisibleOrderCount(10);
     }
     if (
       profileLoaded &&
@@ -2612,12 +2500,12 @@ function CustomerApp({
         setActiveTrackingOrder(ord);
         setActiveNav('order-tracking');
       } else {
-        setActiveNav('requests');
+        setActiveNav('orders');
       }
       return;
     }
     if (formatMobileNotification(notif, ordersPool).isQuotation) {
-      setActiveNav('requests');
+      setActiveNav('orders');
     } else {
       setActiveNav('notifications');
     }
@@ -2689,6 +2577,93 @@ function CustomerApp({
     }
   }, []);
 
+  const ordersRef = useRef<Order[]>(orders);
+  ordersRef.current = orders;
+  const handledPushIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!token || token === 'guest-demo-token') return;
+    let active = true;
+
+    void registerCustomerPushDeviceToken(token, getApiBase());
+
+    const handleNotificationResponse = async (response: Notifications.NotificationResponse | null) => {
+      if (!active || !response) return;
+      const responseId = response.notification.request.identifier;
+      if (handledPushIdRef.current === responseId) return;
+      handledPushIdRef.current = responseId;
+
+      const target = extractCustomerPushTarget(response);
+      let pool = ordersRef.current;
+      if (target.orderId && !pool.some((o) => o.id === target.orderId)) {
+        try {
+          const latest = await api<{ data: Order[] }>('/orders?page=1&limit=50', token);
+          if (active && Array.isArray(latest?.data)) {
+            pool = sortOrdersByNewest(latest.data);
+            setOrders(pool);
+            setOrdersLoaded(true);
+            setOrdersLoadError('');
+            setOrdersLoadUnauthorized(false);
+          }
+        } catch {
+          // fallback to current pool
+        }
+      }
+      if (!active) return;
+
+      const validNavs: NavItem[] = [
+        'dashboard', 'pharmacies', 'upload-rx', 'orders',
+        'addresses', 'payments', 'notifications', 'support', 'profile',
+        'estimate-review', 'request-review', 'checkout', 'order-tracking',
+      ];
+      const targetNav = target.targetNav && (validNavs as string[]).includes(target.targetNav)
+        ? (target.targetNav as NavItem)
+        : undefined;
+
+      openNotificationTarget(
+        {
+          id: target.notificationId || `push-${responseId}`,
+          type: target.eventType || 'ORDER_UPDATE',
+          title: response.notification.request.content.title || 'Order Update',
+          message: response.notification.request.content.body || '',
+          createdAt: new Date().toISOString(),
+          orderId: target.orderId,
+          targetNav,
+        },
+        pool,
+      );
+    };
+
+    void Notifications.getLastNotificationResponseAsync()
+      .then((resp) => handleNotificationResponse(resp))
+      .catch(() => undefined);
+
+    const receivedSub = Notifications.addNotificationReceivedListener((notification) => {
+      void presentForegroundRemotePushIfNeeded(notification);
+      void loadData(token);
+    });
+
+    const responseSub = Notifications.addNotificationResponseReceivedListener((resp) => {
+      void handleNotificationResponse(resp);
+    });
+
+    const tokenSub = isCustomerRemotePushSupported()
+      ? Notifications.addPushTokenListener((pushToken) => {
+          const fcmToken = typeof pushToken?.data === 'string' ? pushToken.data.trim() : '';
+          if (fcmToken) {
+            void sendCustomerFcmTokenToBackend(token, fcmToken, getApiBase());
+          }
+        })
+      : null;
+
+    return () => {
+      active = false;
+      receivedSub.remove();
+      responseSub.remove();
+      tokenSub?.remove();
+    };
+  }, [token]);
+
   // Partner acceptance is performed in a separate app. Keep customer order
   // state fresh without refreshing the rest of the profile/catalogue payload.
   useEffect(() => {
@@ -2703,17 +2678,45 @@ function CustomerApp({
           api<{ data: Order[] }>('/orders?page=1&limit=50', token).catch(() => null),
           api<{ data: CustomerNotification[]; unreadCount: number }>('/customer/notifications', token).catch(() => null),
         ]);
-        let latestOrders = orders;
+        let latestOrders = ordersRef.current;
         if (current && orderRes?.data) {
           latestOrders = sortOrdersByNewest(orderRes.data);
-          setOrders(latestOrders);
+          const getOrdersSig = (list: Order[]) => list
+            .map((o) => [
+              o.id,
+              o.status,
+              o.paymentStatus ?? '',
+              o.prescriptionVerificationStatus ?? '',
+              o.assignedPharmacyId ?? '',
+              o.pharmacyAssignments?.[0]?.pharmacy?.id ?? '',
+              o.estimates?.[0]?.id ?? '',
+              o.estimates?.[0]?.status ?? '',
+              o.estimates?.[0]?.total ?? '',
+              o.finalTotal ?? '',
+              o.customerPayable ?? '',
+              o.statusHistory?.length ?? 0,
+              o.deliveryAssignments?.[0]?.status ?? '',
+              o.deliveryAssignments?.[0]?.partner?.id ?? '',
+              o.deliveryAssignments?.[0]?.locations?.[0]?.recordedAt ?? '',
+              o.clarificationRequired ? '1' : '0',
+            ].join(':'))
+            .join('|');
+          if (getOrdersSig(latestOrders) !== getOrdersSig(ordersRef.current)) {
+            setOrders(latestOrders);
+            setActiveTrackingOrder((active) => active ? latestOrders.find((order) => order.id === active.id) || active : active);
+            setActiveEstimateOrder((active) => active ? latestOrders.find((order) => order.id === active.id) || active : active);
+            setActiveCheckoutOrder((active) => active ? latestOrders.find((order) => order.id === active.id) || active : active);
+          }
           setOrdersLoaded(true);
-          setActiveTrackingOrder((active) => active ? latestOrders.find((order) => order.id === active.id) || active : active);
-          setActiveEstimateOrder((active) => active ? latestOrders.find((order) => order.id === active.id) || active : active);
-          setActiveCheckoutOrder((active) => active ? latestOrders.find((order) => order.id === active.id) || active : active);
+          setOrdersLoadError('');
+          setOrdersLoadUnauthorized(false);
         }
         if (current && notifRes?.data) {
-          setNotifications(notifRes.data);
+          const nextNotifSig = notifRes.data.map((n) => `${n.id}:${n.readAt ?? ''}:${n.title}`).join('|');
+          setNotifications((prev) => {
+            const prevNotifSig = prev.map((n) => `${n.id}:${n.readAt ?? ''}:${n.title}`).join('|');
+            return prevNotifSig === nextNotifSig ? prev : notifRes.data;
+          });
           processIncomingNotifications(notifRes.data, latestOrders, false);
         } else if (current && orderRes?.data) {
           processIncomingNotifications([], latestOrders, false);
@@ -2738,17 +2741,44 @@ function CustomerApp({
     };
   }, [token]);
 
-  async function loadData(authToken = token) {
+  async function loadData(authToken = token, allowRefresh = true) {
     if (!authToken) return;
     setBusy(true);
+    setOrdersLoadError('');
+    setOrdersLoadUnauthorized(false);
     try {
-      const [orderRes, medRes, addrRes, notifRes, profileRes] = await Promise.all([
-        api<{ data: Order[] }>('/orders?page=1&limit=50', authToken).catch(() => null),
+      const [orderResult, medRes, addrRes, notifRes, profileRes] = await Promise.all([
+        api<{ data: Order[] }>('/orders?page=1&limit=50', authToken)
+          .then((res) => ({ res, error: null as (Error & { status?: number }) | null }))
+          .catch((err) => ({ res: null as { data: Order[] } | null, error: err as Error & { status?: number } })),
         api<Medicine[]>('/medicines', authToken).catch(() => []),
         api<Address[]>('/customer/addresses', authToken).catch(() => null),
         api<{ data: CustomerNotification[]; unreadCount: number }>('/customer/notifications', authToken).catch(() => ({ data: [], unreadCount: 0 })),
         api<{ customer: { id: string; name: string; phone: string; email?: string; avatarUrl?: string | null }; id?: string; userId?: string; email?: string; avatarUrl?: string | null }>('/customer/profile', authToken).catch(() => null),
       ]);
+      const orderRes = orderResult.res;
+      const ordersFetchError = orderResult.error;
+
+      if (!orderRes && ordersFetchError?.status === 401 && allowRefresh) {
+        const refreshToken = await safeStorage.getItem('medigo-google-refresh');
+        if (refreshToken) {
+          try {
+            const session = await api<{ accessToken: string; refreshToken: string }>('/auth/google/refresh', '', {
+              method: 'POST',
+              body: JSON.stringify({ refreshToken }),
+            });
+            await safeStorage.setItem('medigo-token', session.accessToken);
+            await safeStorage.setItem('medigo-google-refresh', session.refreshToken);
+            setToken(session.accessToken);
+            await loadData(session.accessToken, false);
+            return;
+          } catch (refreshErr) {
+            if ((refreshErr as { status?: number }).status === 401) {
+              await safeStorage.deleteItem('medigo-google-refresh');
+            }
+          }
+        }
+      }
 
       if (profileRes) {
         const currentUid = profileRes.userId || profileRes.id || profileRes.customer?.id || user.id;
@@ -2777,9 +2807,19 @@ function CustomerApp({
         loadedOrdersList = sortOrdersByNewest(orderRes.data || []);
         setOrders(loadedOrdersList);
         setOrdersLoaded(true);
+        setOrdersLoadError('');
+        setOrdersLoadUnauthorized(false);
         setActiveTrackingOrder((active) => active ? loadedOrdersList.find((order) => order.id === active.id) || active : active);
         setActiveEstimateOrder((active) => active ? loadedOrdersList.find((order) => order.id === active.id) || active : active);
         setActiveCheckoutOrder((active) => active ? loadedOrdersList.find((order) => order.id === active.id) || active : active);
+      } else if (ordersFetchError) {
+        const isUnauthorized = ordersFetchError.status === 401;
+        setOrdersLoadUnauthorized(isUnauthorized);
+        setOrdersLoadError(
+          isUnauthorized
+            ? 'Your session has expired. Please sign in again.'
+            : ordersFetchError.message || "Couldn't load your orders. Check your connection and try again.",
+        );
       }
 
       if (medRes.length > 0) {
@@ -2906,6 +2946,8 @@ function CustomerApp({
       setSelectedAddress(null);
       setOrders([]);
       setOrdersLoaded(true);
+      setOrdersLoadError('');
+      setOrdersLoadUnauthorized(false);
       setProfileLoaded(true);
       setNotifications([]);
       setActiveEstimateOrder(null);
@@ -2925,6 +2967,9 @@ function CustomerApp({
   }
 
   async function handleSignOut() {
+    if (token && token !== 'guest-demo-token') {
+      void unregisterCustomerPushDeviceToken(token, getApiBase());
+    }
     if (token) void api('/auth/logout',token,{method:'POST',body:'{}'}).catch(() => {});
     setLogoutConfirmModal(false);
     setMobileDrawerOpen(false);
@@ -2943,6 +2988,8 @@ function CustomerApp({
     setAvatarUrl('');
     setOrders([]);
     setOrdersLoaded(false);
+    setOrdersLoadError('');
+    setOrdersLoadUnauthorized(false);
     setProfileLoaded(false);
     postSetupNavRef.current = null;
     setNotifications([]);
@@ -3032,7 +3079,6 @@ function CustomerApp({
     if (!prescriptionIssueDate) {
       setPrescriptionIssueDate(new Date().toISOString().split('T')[0]);
     }
-    setSuccessNotice(`Attached prescription: "${fileName}"`);
   }
 
   // Prescription Pick (PDF / Document)
@@ -3236,8 +3282,8 @@ function CustomerApp({
       selectShop('');
       setAcceptsAlternatives(false);
       requestKey.current = '';
-      setSuccessNotice(`Prescription ${createdOrder.publicId} sent for pharmacy review.`);
-      setActiveNav('requests');
+      setOrderHistoryFilter('ALL');
+      setActiveNav('orders');
     } catch (cause: any) {
       const msg = cause instanceof Error ? cause.message : 'Could not submit medicine request';
       setErrorNotice(msg);
@@ -3319,8 +3365,7 @@ function CustomerApp({
         setActiveNav('checkout');
       } else {
         setActiveCheckoutOrder(null);
-        setSuccessNotice('Pharmacy quotation declined.');
-        setActiveNav('requests');
+        setActiveNav('orders');
       }
     } catch (cause: any) {
       const msg = cause instanceof Error ? cause.message : 'Could not submit your decision.';
@@ -3877,6 +3922,27 @@ function CustomerApp({
   }, [pharmacies, pharmacyAreaFilter, pharmacySearchQuery]);
 
   const sortedOrders = useMemo(() => sortOrdersByNewest(orders), [orders]);
+  const deliveryAddress = selectedAddress || savedAddresses[0];
+  const orderHistory = useMemo(() => sortedOrders.filter((order) => {
+    const status = (order.status || '').toUpperCase().trim();
+    if (orderHistoryFilter === 'DELIVERED') return getOrderMilestoneProgress(order) === 7;
+    if (orderHistoryFilter === 'CANCELLED') {
+      return ['CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'UNAVAILABLE', 'PHARMACY_UNAVAILABLE'].includes(status);
+    }
+    if (orderHistoryFilter === 'ACTIVE') {
+      return [
+        'NEW', 'PRESCRIPTION_SUBMITTED', 'ADMIN_REVIEW', 'NEEDS_DETAILS',
+        'ASSIGNED', 'PHARMACY_ASSIGNED', 'AWAITING_PHARMACY_QUOTATION',
+        'REVIEWING', 'QUOTATION_RECEIVED',
+        'CONFIRMED', 'PAYMENT_SUCCESSFUL', 'PREPARING', 'READY',
+        'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER',
+        'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY',
+      ].includes(status) || isQuotationReady(order) || needsCustomerPayment(order);
+    }
+    return true;
+  }), [sortedOrders, orderHistoryFilter]);
+  orderHistoryLengthRef.current = orderHistory.length;
+
   const unreadNotifCount = notifications.filter((n) => !n.readAt).length;
   const quotationReadyCount = sortedOrders.filter((o) => isQuotationReady(o)).length;
   const pendingActionCount = sortedOrders.filter((o) => isQuotationReady(o) || needsCustomerPayment(o) || o.clarificationRequired).length;
@@ -3981,6 +4047,47 @@ function CustomerApp({
   const estimateReadyOrder = sortedOrders.find((o) => isQuotationReady(o));
   const clarificationOrder = sortedOrders.find((o) => o.clarificationRequired);
   const deliveryProgressStep = useMemo(() => getDeliveryPhaseStep(targetTrackingOrder), [targetTrackingOrder]);
+  function openRecentOrder(order: Order) {
+    if (isQuotationReady(order)) {
+      setActiveEstimateOrder(order);
+      setActiveNav('estimate-review');
+    } else if (needsCustomerPayment(order)) {
+      setActiveCheckoutOrder(order);
+      setActiveNav('checkout');
+    } else if (isOrderTrackable(order) || getOrderMilestoneProgress(order) === 7) {
+      setActiveTrackingOrder(order);
+      setActiveNav('order-tracking');
+    } else {
+      setActiveReceiptOrder(order);
+      setActiveNav('orders');
+    }
+  }
+
+  function toHomeRecentOrder(order: Order): HomeRecentOrder {
+    const status = (order.status || '').toUpperCase();
+    const isDelivered = getOrderMilestoneProgress(order) === 7;
+    const isCancelled = ['CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'UNAVAILABLE', 'PHARMACY_UNAVAILABLE'].includes(status);
+    const isEstimate = isQuotationReady(order);
+    const needsPayment = needsCustomerPayment(order);
+    const label = isDelivered ? 'Delivered'
+      : isCancelled ? 'Cancelled'
+      : isEstimate ? 'Quotation Ready'
+      : needsPayment ? 'Payment Due'
+      : status === 'PREPARING' ? 'Preparing'
+      : ['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes(status) ? 'In Delivery'
+      : (order.status || 'Active').replace(/_/g, ' ');
+    const pharmacy = order.pharmacyAssignments?.[0]?.pharmacy?.name || order.preferredPharmacy || 'Partner pharmacy';
+    return {
+      id: order.publicId,
+      subtitle: order.items?.[0]?.description || `${pharmacy} · ${formatOrderedDate(order.createdAt)}`,
+      status: label,
+      tone: isCancelled ? 'red' : isEstimate || needsPayment ? 'amber' : 'green',
+      delivered: isDelivered,
+      onOpen: () => openRecentOrder(order),
+    };
+  }
+
+
 
   const renderMainContent = () => {
   if (!token) {
@@ -4224,7 +4331,7 @@ function CustomerApp({
   return (
     <View style={[styles.appRoot, dark && { backgroundColor: '#000000' }]}>
       <View style={styles.appShell}>
-        {!splashVisible && <StatusBar barStyle="dark-content" />}
+        {!splashVisible && <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />}
 
         {/* Solid safe-area scrim prevents scrolled cards from colliding with system status icons */}
         {topSafeInset > 0 ? (
@@ -4236,8 +4343,8 @@ function CustomerApp({
               left: 0,
               right: 0,
               height: topSafeInset,
-              backgroundColor: dark ? '#000000' : '#F6F8FA',
-              zIndex: 9998,
+              backgroundColor: dark ? '#181818' : customerColors.background,
+              zIndex: 10001,
             }}
           />
         ) : null}
@@ -4330,8 +4437,8 @@ function CustomerApp({
           );
         })() : null}
 
-        {/* Global floating status notices sit below the top navigation. */}
-        {(successNotice || errorNotice) ? (
+        {/* Global floating error notice sits below the top navigation. */}
+        {errorNotice ? (
           <View
             pointerEvents="box-none"
             style={[
@@ -4343,226 +4450,67 @@ function CustomerApp({
               },
             ]}
           >
-            {successNotice ? (
-              <View style={styles.successNotice}>
-                <Text style={styles.successNoticeText}>{successNotice}</Text>
-                <Pressable onPress={() => setSuccessNotice('')}>
-                  <X size={14} color="#166534" />
-                </Pressable>
-              </View>
-            ) : null}
-
-            {errorNotice ? (
-              <View style={styles.errorNotice}>
-                <Text style={styles.errorNoticeText}>{errorNotice}</Text>
-                <Pressable onPress={() => setErrorNotice('')}>
-                  <X size={14} color="#C53030" />
-                </Pressable>
-              </View>
-            ) : null}
+            <View style={styles.errorNotice}>
+              <Text style={styles.errorNoticeText}>{errorNotice}</Text>
+              <Pressable onPress={() => setErrorNotice('')}>
+                <X size={14} color="#C53030" />
+              </Pressable>
+            </View>
           </View>
         ) : null}
 
         {/* =========================================================================
-          2. TOP-LEFT MENU SHEET (Clean Rounded Sheet matching Reference Image 4)
+          2. TOP-LEFT MENU SHEET
           ========================================================================= */}
-        <Modal
+        <CustomerMenuSheet
           visible={mobileDrawerOpen}
-          animationType="slide"
-          transparent
-          onRequestClose={() => setMobileDrawerOpen(false)}
-        >
-          <View style={styles.menuSheetOverlay}>
-            <Pressable
-              style={styles.menuSheetBackdropTop}
-              onPress={() => setMobileDrawerOpen(false)}
-              accessibilityLabel="Close Menu"
-            />
-            <View style={styles.menuSheetContainer}>
-              {/* Top Row: Close (×) & Help (?) */}
-              <View style={styles.menuSheetTopBar}>
-                <Pressable
-                  style={styles.menuSheetIconCircle}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                  onPress={() => setMobileDrawerOpen(false)}
-                  accessibilityLabel="Close menu"
-                >
-                  <X size={20} color="#475569" />
-                </Pressable>
-                <Pressable
-                  style={styles.menuSheetHelpBtn}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                  onPress={() => {
-                    setMobileDrawerOpen(false);
-                    setActiveNav('support');
-                  }}
-                  accessibilityLabel="Help and Support"
-                >
-                  <Text style={styles.menuSheetHelpText}>?</Text>
-                </Pressable>
-              </View>
-
-              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, paddingBottom: 8 }}>
-                {/* Bold Heading */}
-                <Text style={styles.menuSheetHeading}>Menu</Text>
-
-                {/* User Greeting Row -> Opens Profile */}
-                <Pressable
-                  style={styles.menuSheetUserRow}
-                  onPress={() => {
-                    setMobileDrawerOpen(false);
-                    setActiveNav('profile');
-                  }}
-                >
-                  <View style={styles.menuSheetAvatarWrap}>
-                    {avatarUrl ? (
-                      <Image source={{ uri: resolveAvatarUrl(avatarUrl) }} style={styles.menuSheetAvatarImg} />
-                    ) : (
-                      <Text style={styles.menuSheetAvatarInitial}>
-                        {name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'U')}
-                      </Text>
-                    )}
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text numberOfLines={1} style={styles.menuSheetUserHi}>
-                      Hi, {(name || (email ? email.split('@')[0] : 'User')).split(' ')[0]}
-                    </Text>
-                    <Text style={styles.menuSheetUserSub}>View your profile</Text>
-                  </View>
-                  <ChevronRight size={18} color="#64748B" />
-                </Pressable>
-
-                {/* Featured Dark-Green Medigo Card */}
-                {!dismissedMenuBanner ? (
-                  <View style={styles.menuSheetPromoCard}>
-                    <View style={styles.menuSheetPromoArc1} pointerEvents="none" />
-                    <View style={styles.menuSheetPromoArc2} pointerEvents="none" />
-                    <Image
-                      source={mascotLogo}
-                      style={styles.menuSheetPromoWatermark}
-                      resizeMode="contain"
-                    />
-                    <Pressable
-                      style={styles.menuSheetPromoDismiss}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      onPress={() => setDismissedMenuBanner(true)}
-                    >
-                      <X size={15} color="rgba(255,255,255,0.75)" />
-                    </Pressable>
-                    <Text style={styles.menuSheetPromoTitle}>ZIVIPLUS Care</Text>
-                    <Text style={styles.menuSheetPromoSub}>Verified pharmacists &amp; doorstep delivery!</Text>
-                    <Pressable
-                      style={styles.menuSheetPromoBtn}
-                      onPress={() => {
-                        setMobileDrawerOpen(false);
-                        setActiveNav('pharmacies');
-                      }}
-                    >
-                      <Text style={styles.menuSheetPromoBtnText}>Upload Rx</Text>
-                    </Pressable>
-                  </View>
-                ) : null}
-
-                {/* Medigo Navigation Rows */}
-                <View style={styles.menuSheetList}>
-                  {[
-                    {
-                      key: 'addresses',
-                      label: 'Delivery addresses',
-                      icon: <MapPin size={19} color="#1E293B" />,
-                      onPress: () => {
-                        setMobileDrawerOpen(false);
-                        setActiveNav('addresses');
-                      },
-                    },
-                    {
-                      key: 'orders',
-                      label: 'My orders',
-                      icon: <Package size={19} color="#1E293B" />,
-                      onPress: () => {
-                        setMobileDrawerOpen(false);
-                        setActiveNav('orders');
-                      },
-                    },
-                    {
-                      key: 'requests',
-                      label: 'Prescription requests',
-                      icon: <ClipboardList size={19} color="#1E293B" />,
-                      badge: pendingActionCount,
-                      onPress: () => {
-                        setMobileDrawerOpen(false);
-                        setActiveNav('requests');
-                      },
-                    },
-                    {
-                      key: 'pharmacies',
-                      label: 'Partner pharmacies',
-                      icon: (
-                        <Image
-                          source={pharmacyShopIcon}
-                          style={{ width: 22, height: 22 }}
-                          resizeMode="contain"
-                        />
-                      ),
-                      onPress: () => {
-                        setMobileDrawerOpen(false);
-                        setActiveNav('pharmacies');
-                      },
-                    },
-                    {
-                      key: 'payments',
-                      label: 'Payments & receipts',
-                      icon: <Receipt size={19} color="#1E293B" />,
-                      onPress: () => {
-                        setMobileDrawerOpen(false);
-                        setActiveNav('payments');
-                      },
-                    },
-                    {
-                      key: 'support',
-                      label: 'Help & support',
-                      icon: <MessageCircle size={19} color="#1E293B" />,
-                      onPress: () => {
-                        setMobileDrawerOpen(false);
-                        setActiveNav('support');
-                      },
-                    },
-                    {
-                      key: 'signout',
-                      label: 'Sign out',
-                      icon: <LogOut size={19} color="#DC2626" />,
-                      danger: true,
-                      onPress: () => {
-                        setMobileDrawerOpen(false);
-                        confirmSignOut();
-                      },
-                    },
-                  ].map((item, idx, arr) => (
-                    <Pressable
-                      key={item.key}
-                      style={[
-                        styles.menuSheetRow,
-                        idx < arr.length - 1 && styles.menuSheetRowBorder,
-                      ]}
-                      onPress={item.onPress}
-                    >
-                      <View style={styles.menuSheetRowIcon}>{item.icon}</View>
-                      <Text style={[styles.menuSheetRowLabel, item.danger && { color: '#DC2626' }]}>
-                        {item.label}
-                      </Text>
-                      {item.badge ? (
-                        <View style={styles.drawerItemBadge}>
-                          <Text style={styles.drawerItemBadgeText}>{item.badge}</Text>
-                        </View>
-                      ) : null}
-                      <ChevronRight size={17} color="#94A3B8" />
-                    </Pressable>
-                  ))}
-                </View>
-              </ScrollView>
-            </View>
-          </View>
-        </Modal>
+          name={name}
+          email={email}
+          avatarUrl={avatarUrl}
+          resolveAvatarUrl={resolveAvatarUrl}
+          pendingActionCount={pendingActionCount}
+          showPromoCard={!dismissedMenuBanner}
+          topSafeInset={topSafeInset}
+          bottomSafeInset={bottomSafeInset}
+          onClose={() => setMobileDrawerOpen(false)}
+          onDismissPromo={() => setDismissedMenuBanner(true)}
+          onProfile={() => {
+            setMobileDrawerOpen(false);
+            setActiveNav('profile');
+          }}
+          onUploadRx={() => {
+            setMobileDrawerOpen(false);
+            setActiveNav('upload-rx');
+          }}
+          onAddresses={() => {
+            setMobileDrawerOpen(false);
+            setActiveNav('addresses');
+          }}
+          onOrders={() => {
+            setMobileDrawerOpen(false);
+            setActiveNav('orders');
+          }}
+          onRequests={() => {
+            setMobileDrawerOpen(false);
+            setActiveNav('orders');
+          }}
+          onPharmacies={() => {
+            setMobileDrawerOpen(false);
+            setActiveNav('pharmacies');
+          }}
+          onPayments={() => {
+            setMobileDrawerOpen(false);
+            setActiveNav('payments');
+          }}
+          onSupport={() => {
+            setMobileDrawerOpen(false);
+            setActiveNav('support');
+          }}
+          onSignOut={() => {
+            setMobileDrawerOpen(false);
+            confirmSignOut();
+          }}
+        />
 
         {/* =========================================================================
           3. MAIN SCROLLABLE CONTENT BODY (15 Views Matching Web)
@@ -4571,7 +4519,8 @@ function CustomerApp({
           {...({ ref: mainScrollRef } as any)}
           contentContainerStyle={[
             styles.contentBody,
-            { paddingTop: topBarHeight, paddingBottom: 156 + bottomSafeInset },
+            usesReferenceLayout && { backgroundColor: flowColors.background },
+            { paddingTop: topBarHeight, paddingBottom: scrollPaddingBottom },
           ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
@@ -4589,373 +4538,161 @@ function CustomerApp({
             VIEW 1: DASHBOARD (Smooth Green Gradient Header fading cleanly to White)
             ========================================================================= */}
           {activeNav === 'dashboard' && (
-            <View>
-              <View style={styles.dashboardHeroGradientWrap}>
-                <View
-                  style={[
-                    { paddingHorizontal: horizontalPad, width: '100%', alignSelf: 'center', gap: 16 },
-                    maxContentWidth ? { maxWidth: maxContentWidth } : null,
-                  ]}
-                >
-                  <View style={styles.dashboardGreetingRow}>
-                    <Text style={styles.dashboardGreeting}>Hello, {name.trim().split(/\s+/)[0] || 'there'}</Text>
-                    <View style={styles.dashboardVerifiedBadge}>
-                      <ShieldCheck size={14} color="#146C43" />
-                      <Text style={styles.dashboardVerifiedText}>Verified</Text>
+            <View style={[styles.homeContent, { paddingHorizontal: horizontalPad, maxWidth: maxContentWidth }]}>
+              <HomeSearch
+                onSearch={(query) => {
+                  const order = query && sortedOrders.find(({ publicId }) => publicId?.toLowerCase() === query.replace(/^#/, '').toLowerCase());
+                  if (order) {
+                    openRecentOrder(order);
+                    return;
+                  }
+                  setPharmacyAreaFilter('All');
+                  setPharmacySearchQuery(query);
+                  setActiveNav('pharmacies');
+                }}
+                onOrders={() => setActiveNav('orders')}
+              />
+              <HomeBanner
+                onUpload={() => setActiveNav('upload-rx')}
+                onPharmacies={() => setActiveNav('pharmacies')}
+                onOrders={() => setActiveNav('orders')}
+              />
+
+              {estimateReadyOrder && !isPaymentConfirmed(estimateReadyOrder) && (
+                <HomeEstimate
+                  orderId={estimateReadyOrder.publicId}
+                  pharmacy={estimateReadyOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Your pharmacy'}
+                  formattedTotal={getOrderPayableTotal(estimateReadyOrder) > 0 ? `₹${getOrderPayableTotal(estimateReadyOrder).toFixed(2)}` : ''}
+                  onReview={() => openRecentOrder(estimateReadyOrder)}
+                />
+              )}
+
+              {targetTrackingOrder && (
+                <HomeDelivery
+                  orderId={targetTrackingOrder.publicId}
+                  step={deliveryProgressStep}
+                  onTrack={() => {
+                    setActiveTrackingOrder(targetTrackingOrder);
+                    setActiveNav('order-tracking');
+                  }}
+                />
+              )}
+
+              {!ordersLoaded && orders.length === 0 ? (
+                <FlowCard style={{ alignItems: 'center', gap: 10, paddingVertical: 24 }}>
+                  {ordersLoadError ? (
+                    <>
+                      <CustomerText style={{ color: flowColors.ink, fontSize: 15, fontWeight: '700', textAlign: 'center' }}>
+                        {ordersLoadUnauthorized ? 'Session expired' : "Couldn't load your home screen"}
+                      </CustomerText>
+                      <CustomerText style={{ color: flowColors.muted, fontSize: 13, lineHeight: 19, textAlign: 'center' }}>
+                        {ordersLoadError}
+                      </CustomerText>
+                      <FlowButton
+                        label={ordersLoadUnauthorized ? 'Sign in again' : 'Retry'}
+                        onPress={() => {
+                          if (ordersLoadUnauthorized) {
+                            void handleSignOut();
+                          } else {
+                            void loadData(token);
+                          }
+                        }}
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <ActivityIndicator size="small" color={customerColors.green} />
+                      <CustomerText style={{ color: flowColors.muted, fontSize: 13, fontWeight: '600' }}>
+                        Loading your orders…
+                      </CustomerText>
+                    </>
+                  )}
+                </FlowCard>
+              ) : null}
+
+              {ordersLoaded && orders.length === 0 ? (
+                <View style={styles.howItWorksCard}>
+                  <View style={styles.howItWorksHeader}>
+                    <View style={styles.howItWorksHeaderIcon}>
+                      <ClipboardList size={17} color="#FFFFFF" />
+                    </View>
+                    <View style={styles.howItWorksHeaderCopy}>
+                      <Text style={styles.howItWorksTitle}>How ZIVIPLUS Works</Text>
+                      <Text style={styles.howItWorksSubtitle}>Get your medicines in 5 simple steps</Text>
                     </View>
                   </View>
 
-                  {/* Card 1: Automatic Photo Carousel in Large Banner Box */}
-                  <HomeBannerCarousel
-                    onPress={() => setActiveNav('pharmacies')}
-                    isCompactScreen={isCompactScreen}
-                  />
-
-                  {/* Card 2: Medigo Care prescription upload banner */}
-                  <UploadRxBanner onPress={() => setActiveNav('pharmacies')} />
-
-                  {ordersLoaded && orders.length === 0 ? (
-                    <View style={styles.howItWorksCard}>
-                      <View style={styles.howItWorksHeader}>
-                        <View style={styles.howItWorksHeaderIcon}>
-                          <ClipboardList size={17} color="#FFFFFF" />
-                        </View>
-                        <View style={styles.howItWorksHeaderCopy}>
-                          <Text style={styles.howItWorksTitle}>How ZIVIPLUS Works</Text>
-                          <Text style={styles.howItWorksSubtitle}>Get your medicines in 5 simple steps</Text>
-                        </View>
-                      </View>
-
-                      <View style={styles.howItWorksSteps}>
-                        {[
-                          { label: 'Upload\nRx', icon: howStepUploadIcon },
-                          { label: 'Pharmacy\nReview', icon: howStepPharmacyIcon },
-                          { label: 'Approve\nEstimate', icon: howStepEstimateIcon },
-                          { label: 'Make\nPayment', icon: howStepPaymentIcon },
-                          { label: 'Medicine\nDelivery', icon: howStepDeliveryIcon },
-                        ].map(({ label, icon }, index) => (
-                          <React.Fragment key={label}>
-                            <View style={styles.howItWorksStep}>
-                              <View
-                                style={[
-                                  styles.howItWorksStepIcon,
-                                  dark && styles.howItWorksStepIconDark,
-                                ]}
-                              >
-                                <Image
-                                  source={icon}
-                                  style={styles.howItWorksStepImg}
-                                  resizeMode="contain"
-                                />
-                              </View>
-                              <Text style={styles.howItWorksStepLabel}>{label}</Text>
-                            </View>
-                            {index < 4 ? (
-                              <RNView style={styles.howItWorksArrowWrap}>
-                                <ArrowRight size={11} color={CUSTOMER_GREEN} />
-                              </RNView>
-                            ) : null}
-                          </React.Fragment>
-                        ))}
-                      </View>
-                    </View>
-                  ) : null}
-
-                  {/* Card 3: Track Your Delivery Card (4-Step Timeline + Rider Mascot) */}
-                  {targetTrackingOrder ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`Track your delivery ${targetTrackingOrder.publicId}`}
-                      style={styles.deliveryTrackCard}
-                      onPress={() => {
-                        setActiveTrackingOrder(targetTrackingOrder);
-                        setActiveNav('order-tracking');
-                      }}
-                    >
-                      <View style={styles.deliveryTrackTopRow}>
-                        <Image
-                          source={trackingScooter}
-                          style={styles.deliveryTrackMascot}
-                          resizeMode="contain"
-                        />
-                        <View style={styles.deliveryTrackHeaderText}>
-                          <Text numberOfLines={1} style={styles.deliveryTrackTitle}>
-                            Track Your Delivery
-                          </Text>
-                          <Text numberOfLines={1} style={styles.deliveryTrackSub}>
-                            Order #{targetTrackingOrder.publicId}
-                          </Text>
-                        </View>
-                        <View style={[styles.deliveryTrackActionBtn, dark && styles.deliveryTrackActionBtnDark]}>
-                          <ChevronRight size={19} color={CUSTOMER_GREEN} />
-                        </View>
-                      </View>
-
-                      {/* 4-Step Horizontal Delivery Stepper: Confirmed -> Packed -> Out for Delivery -> Delivered */}
-                      <View style={styles.deliveryStepperWrap}>
-                        <View style={styles.deliveryStepperTrackRow}>
-                          {/* Step 1: Confirmed */}
-                          <View style={[styles.deliveryStepCircleDone, dark && { backgroundColor: CUSTOMER_GREEN }]}>
-                            <Check size={12} color="#FFFFFF" />
-                          </View>
-
-                          <View style={[styles.deliveryStepBar, deliveryProgressStep >= 2 ? styles.deliveryStepBarDone : (dark ? styles.deliveryStepBarPendingDark : styles.deliveryStepBarPending)]} />
-
-                          {/* Step 2: Packed */}
-                          {deliveryProgressStep >= 2 ? (
-                            <View style={[styles.deliveryStepCircleDone, dark && { backgroundColor: CUSTOMER_GREEN }]}>
-                              <Check size={12} color="#FFFFFF" />
-                            </View>
-                          ) : (
-                            <View style={[styles.deliveryStepCirclePending, dark && styles.deliveryStepCirclePendingDark]} />
-                          )}
-
-                          <View style={[styles.deliveryStepBar, deliveryProgressStep >= 3 ? styles.deliveryStepBarDone : (dark ? styles.deliveryStepBarPendingDark : styles.deliveryStepBarPending)]} />
-
-                          {/* Step 3: Out for Delivery */}
-                          {deliveryProgressStep >= 4 ? (
-                            <View style={[styles.deliveryStepCircleDone, dark && { backgroundColor: CUSTOMER_GREEN }]}>
-                              <Check size={12} color="#FFFFFF" />
-                            </View>
-                          ) : deliveryProgressStep >= 3 ? (
-                            <View style={[styles.deliveryStepCircleActiveOuter, dark && { borderColor: CUSTOMER_GREEN, backgroundColor: '#1B1B1B' }]}>
-                              <View style={[styles.deliveryStepCircleActiveInner, dark && { backgroundColor: CUSTOMER_GREEN }]} />
-                            </View>
-                          ) : (
-                            <View style={[styles.deliveryStepCirclePending, dark && styles.deliveryStepCirclePendingDark]} />
-                          )}
-
-                          <View style={[styles.deliveryStepBar, deliveryProgressStep >= 4 ? styles.deliveryStepBarDone : (dark ? styles.deliveryStepBarPendingDark : styles.deliveryStepBarPending)]} />
-
-                          {/* Step 4: Delivered */}
-                          {deliveryProgressStep >= 4 ? (
-                            <View style={[styles.deliveryStepCircleDone, dark && { backgroundColor: CUSTOMER_GREEN }]}>
-                              <Check size={12} color="#FFFFFF" />
-                            </View>
-                          ) : (
-                            <View style={[styles.deliveryStepCirclePending, dark && styles.deliveryStepCirclePendingDark]} />
-                          )}
-                        </View>
-
-                        <View style={styles.deliveryStepperLabelsRow}>
-                          <Text style={[styles.deliveryStepLabel, dark && { color: '#D1D5DB' }]}>Confirmed</Text>
-                          <Text style={[styles.deliveryStepLabel, dark && { color: '#D1D5DB' }]}>Packed</Text>
-                          <Text
+                  <View style={styles.howItWorksSteps}>
+                    {[
+                      { label: 'Upload\nRx', icon: howStepUploadIcon },
+                      { label: 'Pharmacy\nReview', icon: howStepPharmacyIcon },
+                      { label: 'Approve\nEstimate', icon: howStepEstimateIcon },
+                      { label: 'Make\nPayment', icon: howStepPaymentIcon },
+                      { label: 'Medicine\nDelivery', icon: howStepDeliveryIcon },
+                    ].map(({ label, icon }, index) => (
+                      <React.Fragment key={label}>
+                        <View style={styles.howItWorksStep}>
+                          <View
                             style={[
-                              styles.deliveryStepLabel,
-                              deliveryProgressStep >= 3 && deliveryProgressStep < 4 && styles.deliveryStepLabelActive,
+                              styles.howItWorksStepIcon,
+                              dark && styles.howItWorksStepIconDark,
                             ]}
                           >
-                            Out for{'\n'}Delivery
-                          </Text>
-                          <Text style={[styles.deliveryStepLabel, deliveryProgressStep >= 4 && styles.deliveryStepLabelActive, dark && deliveryProgressStep < 4 && { color: '#9CA3AF' }]}>Delivered</Text>
-                        </View>
-                      </View>
-                    </Pressable>
-                  ) : null}
-                </View>
-              </View>
-
-              <View
-                style={[
-                  styles.screenBodyContainer,
-                  { paddingHorizontal: horizontalPad },
-                  maxContentWidth ? { maxWidth: maxContentWidth } : null,
-                ]}
-              >
-
-                {estimateReadyOrder && !isPaymentConfirmed(estimateReadyOrder) ? <View style={[styles.actionAlertWarning, dark && styles.actionAlertWarningDark]}>
-                  <View style={styles.alertCardTopRow}>
-                    <View style={[styles.alertIconBoxWarning, dark && styles.alertIconBoxWarningDark]}>
-                      <AlertTriangle size={20} color="#EAB308" />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.alertTitle}>Estimate ready for approval</Text>
-                      <Text style={styles.alertTitleOrderId}>{estimateReadyOrder.publicId}</Text>
-                      <Text style={styles.alertDesc}>
-                        {estimateReadyOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Your pharmacy'} has sent a quotation
-                        {getOrderPayableTotal(estimateReadyOrder) > 0 ? ` of ₹${getOrderPayableTotal(estimateReadyOrder).toFixed(2)}` : ''}.
-                      </Text>
-                    </View>
-                  </View>
-                  <Pressable
-                    style={styles.btnAlertActionAmber}
-                    onPress={() => {
-                      setActiveEstimateOrder(estimateReadyOrder);
-                      setActiveNav('estimate-review');
-                    }}
-                  >
-                    <Text style={styles.btnAlertActionAmberText}>Review Estimate</Text>
-                    <ArrowRight size={16} color="#FFFFFF" />
-                  </Pressable>
-                </View> : null}
-
-                {clarificationOrder ? <View style={styles.actionAlertDanger}>
-                  <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-                    <View style={styles.alertIconBoxDanger}>
-                      <AlertTriangle size={20} color="#dc2626" />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <View style={styles.alertHeaderRow}>
-                        <Text style={styles.alertTitleDanger}>
-                          Prescription clarification needed · {clarificationOrder.publicId}
-                        </Text>
-                        <View style={styles.redBadge}>
-                          <Text style={styles.redBadgeText}>CLARIFICATION REQUIRED</Text>
-                        </View>
-                      </View>
-                      <Text style={styles.alertDesc}>
-                        {clarificationOrder.clarificationReason || 'Your pharmacy needs more information to continue this request.'}
-                      </Text>
-                    </View>
-                  </View>
-                  <Pressable
-                    style={styles.btnAlertActionRed}
-                    onPress={() => setActiveNav('requests')}
-                  >
-                    <Text style={styles.btnAlertActionRedText}>View request</Text>
-                    <ArrowRight size={14} color="#FFFFFF" />
-                  </Pressable>
-                </View>
-                  : null}
-
-
-
-                {/* Recent Orders Section for customers with existing order history */}
-                {sortedOrders.length > 0 ? <View style={styles.recentOrdersSection}>
-                  <View style={styles.recentOrdersHeaderRow}>
-                    <View style={styles.recentOrdersTitleGroup}>
-                      <RotateCcw size={18} color="#0F172A" />
-                      <Text style={styles.recentOrdersHeading}>Recent Orders</Text>
-                    </View>
-                    <Pressable onPress={() => setActiveNav('orders')} hitSlop={10}>
-                      <Text style={styles.recentOrdersViewAll}>View All →</Text>
-                    </Pressable>
-                  </View>
-
-                  <View style={{ gap: 10 }}>
-                    {sortedOrders.slice(0, 2).map((ord) => {
-                      const isQuoteReady = isQuotationReady(ord);
-                      const needsPay = needsCustomerPayment(ord);
-                      const isDelivered = getOrderMilestoneProgress(ord) === 7;
-                      const statusLabel = isDelivered
-                        ? 'Delivered'
-                        : isQuoteReady
-                        ? 'Quotation Ready'
-                        : needsPay
-                        ? 'Payment Due'
-                        : ['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes((ord.status || '').toUpperCase())
-                        ? 'In Delivery'
-                        : (ord.status || 'Active').replace(/_/g, ' ');
-
-                      return (
-                        <Pressable
-                          key={ord.id}
-                          style={styles.recentOrderCard}
-                          onPress={() => {
-                            if (isQuoteReady) {
-                              setActiveEstimateOrder(ord);
-                              setActiveNav('estimate-review');
-                            } else if (needsPay) {
-                              setActiveCheckoutOrder(ord);
-                              setActiveNav('checkout');
-                            } else if (isOrderTrackable(ord) || isDelivered) {
-                              setActiveTrackingOrder(ord);
-                              setActiveNav('order-tracking');
-                            } else {
-                              setActiveReceiptOrder(ord);
-                              setActiveNav('orders');
-                            }
-                          }}
-                        >
-                          {/* Left: 3D Medicine Pills/Bottle Image */}
-                          <RecentOrderMedicineImage />
-
-                          {/* Center: Order ID & Date */}
-                          <View style={styles.recentOrderDetails}>
-                            <Text numberOfLines={1} style={styles.recentOrderItemPublicId}>
-                              #{ord.publicId}
-                            </Text>
-                            <View style={styles.recentOrderDateRow}>
-                              <Calendar size={13} color="#64748B" />
-                              <Text numberOfLines={1} style={styles.recentOrderDateText}>
-                                {formatOrderedDate(ord.createdAt)}
-                              </Text>
-                            </View>
+                            <Image
+                              source={icon}
+                              style={styles.howItWorksStepImg}
+                              resizeMode="contain"
+                            />
                           </View>
-
-                          {/* Right: Status Pill Badge */}
-                          <View style={styles.recentOrderStatusBadge}>
-                            <View style={styles.recentOrderStatusCheckCircle}>
-                              <Check size={11} color="#FFFFFF" />
-                            </View>
-                            <Text numberOfLines={1} ellipsizeMode="tail" style={styles.recentOrderStatusText}>
-                              {statusLabel}
-                            </Text>
-                          </View>
-                        </Pressable>
-                      );
-                    })}
-
-                  </View>
-                </View> : null}
-
-                <View style={[styles.homeFeatureLinks, windowWidth >= 720 && styles.homeFeatureLinksWide]}>
-                  <Pressable
-                    style={styles.homeFeatureLinkCard}
-                    onPress={() => setActiveNav('pharmacies')}
-                    accessibilityRole="button"
-                    accessibilityLabel="Verified Pharmacies. Safe and genuine medicines."
-                  >
-                    <View style={styles.homeFeatureIconWrap}>
-                      <Image source={require('../assets/icons/home-verified-shield.png')} style={styles.homeFeatureIconImage} resizeMode="contain" />
-                    </View>
-                    <View style={styles.homeFeatureDivider} />
-                    <View style={styles.homeFeatureCopy}>
-                      <Text style={styles.homeFeatureTitle}>Verified Pharmacies</Text>
-                      <Text style={styles.homeFeatureSubtitle}>Safe &amp; genuine medicines</Text>
-                    </View>
-                    <View style={styles.homeFeatureChevron} />
-                    <Image pointerEvents="none" source={require('../assets/icons/home-feature-sweep.png')} style={styles.homeFeatureAccent} resizeMode="stretch" />
-                  </Pressable>
-
-                  <Pressable
-                    style={styles.homeFeatureLinkCard}
-                    onPress={() => setActiveNav('support')}
-                    accessibilityRole="button"
-                    accessibilityLabel="Help and Support. Get assistance easily."
-                  >
-                    <View style={styles.homeFeatureIconWrap}>
-                      <Image source={require('../assets/icons/home-support-headset.png')} style={styles.homeFeatureIconImage} resizeMode="contain" />
-                    </View>
-                    <View style={styles.homeFeatureDivider} />
-                    <View style={styles.homeFeatureCopy}>
-                      <Text style={styles.homeFeatureTitle}>Help &amp; Support</Text>
-                      <Text style={styles.homeFeatureSubtitle}>Get assistance easily</Text>
-                    </View>
-                    <View style={styles.homeFeatureChevron} />
-                    <Image pointerEvents="none" source={require('../assets/icons/home-feature-sweep.png')} style={styles.homeFeatureAccent} resizeMode="stretch" />
-                  </Pressable>
-                </View>
-
-                {/* User Support Helpline Card */}
-                <View style={[styles.whiteCard, { backgroundColor: '#F4FAF6', borderColor: '#CDE6D6' }]}>
-                  <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-                    <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#EBF5EE', alignItems: 'center', justifyContent: 'center' }}>
-                      <Phone size={18} color="#146C43" />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ fontSize: 11, fontWeight: '800', color: '#146C43', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-                        USER SUPPORT HELPLINE
-                      </Text>
-                      <Text style={{ fontSize: 15, fontWeight: '900', color: '#104D35' }}>1800-ZIVIPLUS</Text>
-                      <Text style={{ fontSize: 11.5, color: '#66716B', marginTop: 2 }}>
-                        Free pharmacist helpline for dosage and order help.
-                      </Text>
-                    </View>
+                          <Text style={styles.howItWorksStepLabel}>{label}</Text>
+                        </View>
+                        {index < 4 ? (
+                          <RNView style={styles.howItWorksArrowWrap}>
+                            <ArrowRight size={11} color={CUSTOMER_GREEN} />
+                          </RNView>
+                        ) : null}
+                      </React.Fragment>
+                    ))}
                   </View>
                 </View>
+              ) : null}
+
+              {clarificationOrder ? <View style={styles.actionAlertDanger}>
+                <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+                  <View style={styles.alertIconBoxDanger}>
+                    <AlertTriangle size={20} color="#dc2626" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <View style={styles.alertHeaderRow}>
+                      <Text style={styles.alertTitleDanger}>
+                        Prescription clarification needed · {clarificationOrder.publicId}
+                      </Text>
+                      <View style={styles.redBadge}>
+                        <Text style={styles.redBadgeText}>CLARIFICATION REQUIRED</Text>
+                      </View>
+                    </View>
+                    <Text style={styles.alertDesc}>
+                      {clarificationOrder.clarificationReason || 'Your pharmacy needs more information to continue this request.'}
+                    </Text>
+                  </View>
+                </View>
+                <Pressable
+                  style={styles.btnAlertActionRed}
+                  onPress={() => setActiveNav('orders')}
+                >
+                  <Text style={styles.btnAlertActionRedText}>View order</Text>
+                  <ArrowRight size={14} color="#FFFFFF" />
+                </Pressable>
               </View>
+                : null}
+
+              <HomeRecentOrders
+                orders={sortedOrders
+                  .filter((order) => order.id !== estimateReadyOrder?.id)
+                  .slice(0, 2)
+                  .map(toHomeRecentOrder)}
+                onViewAll={() => setActiveNav('orders')}
+              />
             </View>
           )}
 
@@ -4963,382 +4700,127 @@ function CustomerApp({
             VIEW 2: OUR PARTNER MEDICAL SHOPS (INFORMATIONAL ONLY)
             ========================================================================= */}
           {activeNav === 'pharmacies' && (
-            <View>
-              <ScreenGradientHeader
-                title="Partner Pharmacies"
-                subtitle=""
-                horizontalPad={horizontalPad}
-                compact={isCompactScreen}
-                maxContentWidth={maxContentWidth}
-              />
-              <View
-                style={[
-                  styles.screenBodyContainer,
-                  { paddingHorizontal: horizontalPad, gap: 10 },
-                  maxContentWidth ? { maxWidth: maxContentWidth } : null,
-                ]}
-              >
+            <FlowScreen
+              title="Partner Pharmacies"
+              padding={horizontalPad}
+              maxWidth={maxContentWidth}
+            >
+              <RNView style={flowLayout.compact}>
+                <ContextStrip
+                  title={deliveryAddress ? [deliveryAddress.label, [deliveryAddress.area, deliveryAddress.city].filter(Boolean).join(', ')].filter(Boolean).join(' · ') : 'Select a delivery address'}
+                  icon="address"
+                  action="Change"
+                  onPress={() => setAddressManagerModal(true)}
+                  outlined
+                  filledAction
+                />
+                <FlowSearch value={pharmacySearchQuery} onChange={setPharmacySearchQuery} />
+                <FlowFilters
+                  options={uniqueAreas.map((area) => ({ value: area, label: area === 'All' ? 'All Areas' : area }))}
+                  selected={pharmacyAreaFilter}
+                  onChange={setPharmacyAreaFilter}
+                />
+              </RNView>
 
-                {/* Compact Location Strip */}
-                <View style={[styles.locationContextCard, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8, paddingHorizontal: 11 }]}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
-                    <View style={[styles.locationIconBox, dark && { backgroundColor: '#1B1B1B', borderWidth: 1, borderColor: CUSTOMER_GREEN }, { width: 30, height: 30, alignItems: 'center', justifyContent: 'center', padding: 0 }]}>
-                      <MapPin size={15} color="#166534" />
-                    </View>
-                    <Text numberOfLines={1} style={[styles.deliveringToTitle, { flex: 1, fontSize: 13 }]}>
-                      {selectedAddress ? `${selectedAddress.label} · ${selectedAddress.area}, ${selectedAddress.city}` : 'Home · Adyar, Chennai'}
-                    </Text>
-                  </View>
-                  <Pressable
-                    style={[styles.btnChangeLocation, { marginTop: 0, paddingVertical: 5, paddingHorizontal: 10 }]}
-                    onPress={() => setAddressManagerModal(true)}
-                  >
-                    <Text style={styles.btnChangeLocationText}>Change</Text>
-                  </Pressable>
-                </View>
+              <AnyPharmacyCard onPress={() => { selectShop(''); setActiveNav('upload-rx'); }} />
 
-                {/* Search Input */}
-                <View style={styles.searchBar}>
-                  <Search size={15} color="#66716B" />
-                  <TextInput
-                    style={[styles.searchInput, { paddingVertical: 0 }]}
-                    placeholder="Search pharmacies…"
-                    placeholderTextColor="#8F9A94"
-                    value={pharmacySearchQuery}
-                    onChangeText={setPharmacySearchQuery}
-                  />
-                </View>
-
-                {/* Area Filter Pills */}
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7, paddingVertical: 1 }}>
-                  {uniqueAreas.map((area) => {
-                    const isActive = pharmacyAreaFilter === area;
-                    return (
-                      <Pressable
-                        key={area}
-                        style={[styles.areaFilterPill, { paddingVertical: 6, paddingHorizontal: 12 }, isActive && styles.areaFilterPillActive]}
-                        onPress={() => setPharmacyAreaFilter(area)}
-                      >
-                        <Text style={[styles.areaFilterPillText, { fontSize: 12 }, isActive && styles.areaFilterPillTextActive]}>
-                          {area === 'All' ? 'All Areas' : area}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </ScrollView>
-
-                <Pressable
-                  style={[styles.whiteCard, { borderColor: '#86EFAC', backgroundColor: '#F0FDF4' }]}
-                  accessibilityRole="button"
-                  onPress={() => { selectShop(''); setActiveNav('upload-rx'); }}
-                >
-                  <Text style={[styles.fieldLabel, { color: '#166534' }]}>Use Any Available Pharmacy</Text>
-                  <Text style={styles.metaLineText}>First available pharmacy handles your Rx.</Text>
-                </Pressable>
-                {!filteredPharmacies.length && (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingVertical: 6 }}>
-                    <Text style={[styles.metaLineText, { flex: 1 }]}>
-                      {pharmacyLoadFailed ? 'Could not refresh pharmacies right now.' : 'No matching pharmacies for this address.'}
-                    </Text>
-                    {pharmacyLoadFailed && token && token !== 'guest-demo-token' && deliveryPin ? (
-                      <Pressable
-                        onPress={() => {
-                          setPharmacyLoadFailed(false);
-                          api<Pharmacy[]>(`/pharmacies?postalCode=${encodeURIComponent(deliveryPin)}`, token)
-                            .then((shops) => setEligibleShops(shops))
-                            .catch(() => setPharmacyLoadFailed(true));
-                        }}
-                        style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#3FC026' }}
-                      >
-                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#166534' }}>Retry</Text>
-                      </Pressable>
-                    ) : null}
-                  </View>
-                )}
-                {/* Compact Partner Pharmacy Cards */}
-                <View style={{ gap: 10 }}>
-                  {filteredPharmacies.map((pharm) => {
-                    const isExpress = selectedAddress && selectedAddress.area.toLowerCase() === pharm.area.toLowerCase();
-                    const fullAddr = [pharm.addressLine1, pharm.area, pharm.city || 'Chennai', pharm.postalCode].filter(Boolean).join(', ');
-
-                    return (
-                      <View key={pharm.id} style={[styles.pharmacyCardModern, { padding: 13, gap: 8 }]}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                          <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: '#E8F5EE', borderWidth: 1, borderColor: '#D1FAE5', alignItems: 'center', justifyContent: 'center' }}>
-                            <Image source={pharmacyShopIcon} style={{ width: 20, height: 20 }} resizeMode="contain" />
-                          </View>
-                          <View style={{ flex: 1 }}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                              <Text numberOfLines={1} style={[styles.pharmacyCardName, { fontSize: 15, flex: 1 }]}>{pharm.name}</Text>
-                              <Text style={[styles.pharmacyDistanceText, { fontSize: 11.5 }]}>{pharm.distance || ''}</Text>
-                            </View>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 }}>
-                              <View style={[styles.verifiedLicenseBadge, { paddingVertical: 2, paddingHorizontal: 6 }]}>
-                                <ShieldCheck size={11} color="#047857" />
-                                <Text style={[styles.verifiedLicenseBadgeText, { fontSize: 10.5 }]}>Verified</Text>
-                              </View>
-                              <Text numberOfLines={2} style={{ fontSize: 11.5, color: '#66716B', flex: 1 }}>
-                                {fullAddr}
-                              </Text>
-                            </View>
-                          </View>
-                        </View>
-
-                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 7, borderTopWidth: 1, borderTopColor: '#F1F5F9' }}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                            <Clock size={12} color="#66716B" />
-                            <Text style={{ fontSize: 11.5, color: '#526059', fontWeight: '500' }}>
-                              {pharm.operatingHours || '8:00 AM – 10:00 PM'}
-                            </Text>
-                          </View>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                            <Image source={deliveryTruckExact} style={{ width: 16, height: 10 }} resizeMode="contain" />
-                            <Text style={{ fontSize: 11.5, color: isExpress ? '#15803d' : '#526059', fontWeight: isExpress ? '700' : '600' }}>
-                              {pharm.coverage || (token && deliveryPin ? `Serves PIN ${deliveryPin}` : 'Available')}
-                            </Text>
-                          </View>
-                        </View>
-                        {(!token || token === 'guest-demo-token' || eligibleShops.some(shop => shop.id === pharm.id)) && (
-                          <Pressable
-                            accessibilityRole="button"
-                            onPress={() => { selectShop(pharm.id); setActiveNav('upload-rx'); }}
-                            style={{
-                              backgroundColor: '#3FC026',
-                              borderRadius: 10,
-                              minHeight: 42,
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              paddingVertical: 10,
-                              paddingHorizontal: 14,
-                            }}
-                          >
-                            <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 14 }}>Choose Pharmacy</Text>
-                          </Pressable>
-                        )}
-                      </View>
-                    );
-                  })}
-                </View>
-              </View>
-            </View>
+              {filteredPharmacies.length ? filteredPharmacies.map((pharmacy) => (
+                <PharmacyChoiceCard
+                  key={pharmacy.id}
+                  name={pharmacy.name}
+                  location={[pharmacy.area, pharmacy.city].filter(Boolean).join(', ')}
+                  hours={pharmacy.operatingHours || 'Hours unavailable'}
+                  coverage={pharmacy.coverage || (deliveryPin ? `Serves PIN ${deliveryPin}` : 'Available')}
+                  onChoose={(!token || token === 'guest-demo-token' || eligibleShops.some((shop) => shop.id === pharmacy.id))
+                    ? () => { selectShop(pharmacy.id); setActiveNav('upload-rx'); }
+                    : undefined}
+                />
+              )) : (
+                <FlowCard style={flowLayout.compact}>
+                  <CustomerText style={[styles.flowMutedText, { color: flowColors.muted }]}>
+                    {pharmacyLoadFailed ? 'Could not refresh pharmacies right now.' : 'No matching pharmacies for this address.'}
+                  </CustomerText>
+                  {pharmacyLoadFailed && token && token !== 'guest-demo-token' && deliveryPin && (
+                    <FlowButton label="Retry" kind="outline" onPress={() => {
+                      setPharmacyLoadFailed(false);
+                      api<Pharmacy[]>(`/pharmacies?postalCode=${encodeURIComponent(deliveryPin)}`, token)
+                        .then(setEligibleShops)
+                        .catch(() => setPharmacyLoadFailed(true));
+                    }} />
+                  )}
+                </FlowCard>
+              )}
+            </FlowScreen>
           )}
 
-
-
-          {/* =========================================================================
-            VIEW 4: UPLOAD PRESCRIPTION (Compact & Streamlined)
-            ========================================================================= */}
           {activeNav === 'upload-rx' && (
-            <View>
-              <ScreenGradientHeader
-                title="Upload Prescription"
-                subtitle=""
-                horizontalPad={horizontalPad}
-                compact={isCompactScreen}
-                maxContentWidth={maxContentWidth}
+            <FlowScreen
+              title="Upload Prescription"
+              padding={horizontalPad}
+              maxWidth={maxContentWidth}
+            >
+              <RNView style={flowLayout.compact}>
+                <ContextStrip
+                  title={selectedShopObj?.name || 'Any Available Pharmacy'}
+                  subtitle={selectedShopObj
+                    ? [selectedShopObj.area, selectedShopObj.operatingHours].filter(Boolean).join(' · ')
+                    : `First eligible for ${deliveryPin ? `PIN ${deliveryPin}` : 'your address'}`}
+                  icon="pharmacy"
+                  action="Change Pharmacy"
+                  onPress={() => setActiveNav('pharmacies')}
+                  outlined
+                />
+                <ContextStrip
+                  title={deliveryAddress ? [deliveryAddress.label, deliveryAddress.receiverName || name].filter(Boolean).join(' · ') : 'Select a delivery address'}
+                  subtitle={[deliveryAddress?.line1, deliveryAddress?.area, deliveryAddress?.city].filter(Boolean).join(', ')}
+                  icon="address"
+                  action="Change"
+                  onPress={() => setAddressManagerModal(true)}
+                />
+              </RNView>
+              <PrescriptionDropzone onCamera={handlePrescriptionCamera} onGallery={handlePrescriptionGallery} onPdf={handlePrescriptionPick} />
+
+              {!!prescriptionError && (
+                <View style={styles.errorNotice}><Text style={styles.errorNoticeText}>{prescriptionError}</Text></View>
+              )}
+
+              {prescriptionFile && (
+                <FlowCard style={flowLayout.compact}>
+                  <RNView style={styles.flowAttachment}>
+                    <FileText size={22} color={flowColors.darkGreen} />
+                    <RNView style={{ flex: 1 }}>
+                      <CustomerText numberOfLines={1} style={[styles.flowFieldLabel, { color: flowColors.ink }]}>{prescriptionFile.name}</CustomerText>
+                      <CustomerText style={[styles.flowMutedText, { color: flowColors.muted }]}>
+                        {((prescriptionFile.size || 0) / 1024).toFixed(1)} KB · Ready for review
+                      </CustomerText>
+                    </RNView>
+                  </RNView>
+                  <RNView style={flowLayout.row}>
+                    <FlowButton label="Preview" kind="outline" onPress={() => setPrescriptionPreviewModal(true)} style={styles.flowEqual} />
+                    <FlowButton label="Replace" kind="outline" onPress={handlePrescriptionPick} style={styles.flowEqual} />
+                    <FlowButton label="Remove" kind="secondary" onPress={removePrescription} style={styles.flowEqual} />
+                  </RNView>
+                </FlowCard>
+              )}
+
+              <PrescriptionOptions
+                pharmacy={requestedShopId}
+                unavailable={!!requestedShopId && !selectedShopObj}
+                strict={strictPharmacy}
+                alternatives={acceptsAlternatives}
+                onStrict={setStrictPharmacy}
+                onAlternatives={setAcceptsAlternatives}
               />
-              <View
-                style={[
-                  styles.screenBodyContainer,
-                  { paddingHorizontal: horizontalPad, gap: 11 },
-                  maxContentWidth ? { maxWidth: maxContentWidth } : null,
-                ]}
-              >
 
-                {/* Selected Pharmacy Top Header Card */}
-                <View style={[styles.whiteCard, { paddingVertical: 11, paddingHorizontal: 13, backgroundColor: '#F0FDF4', borderColor: '#86EFAC' }]}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                    <View style={[styles.pharmacyIconBoxSelected, { width: 34, height: 34, backgroundColor: '#DCFCE7', alignItems: 'center', justifyContent: 'center', padding: 0 }]}>
-                      <Building2 size={17} color="#166534" />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text numberOfLines={1} style={[styles.addressLineName, { color: '#14532D' }]}>
-                        {selectedShopObj ? selectedShopObj.name : 'Any Available Partner Pharmacy'}
-                      </Text>
-                      <Text numberOfLines={1} style={[styles.metaLineText, { color: '#166534' }]}>
-                        {selectedShopObj
-                          ? `${selectedShopObj.area} · ${selectedShopObj.operatingHours || '8:00 AM – 10:00 PM'}`
-                          : `First eligible pharmacy for ${deliveryPin ? `PIN ${deliveryPin}` : 'your address'}`}
-                      </Text>
-                    </View>
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() => setActiveNav('pharmacies')}
-                      style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#3FC026' }}
-                    >
-                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#166534' }}>Change Pharmacy</Text>
-                    </Pressable>
-                  </View>
-                </View>
-
-                {/* Compact Delivery Address Strip */}
-                <View style={[styles.whiteCard, { paddingVertical: 11, paddingHorizontal: 13 }]}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                    <View style={[styles.pharmacyIconBoxSelected, { width: 34, height: 34, backgroundColor: '#EBF5EE', alignItems: 'center', justifyContent: 'center', padding: 0 }]}>
-                      <MapPin size={17} color="#146C43" />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text numberOfLines={1} style={styles.addressLineName}>
-                        {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.label || 'Home'} · {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.receiverName || name || 'User'}
-                      </Text>
-                      <Text numberOfLines={1} style={styles.metaLineText}>
-                        {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.line1}, {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.area}, {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.city}
-                      </Text>
-                    </View>
-                    <Pressable onPress={() => setAddressManagerModal(true)}>
-                      <Text style={styles.linkText}>Change</Text>
-                    </Pressable>
-                  </View>
-                </View>
-
-                {/* Compact Upload Dropzone (Camera, Gallery & PDF) */}
-                <View style={[styles.prescriptionDropzone, { paddingVertical: 16, paddingHorizontal: 14, gap: 10 }]}>
-                  <FileUp size={28} color="#146C43" />
-                  <Text style={[styles.dropzoneTitle, { fontSize: 14.5 }]}>Upload Prescription</Text>
-                  <Text style={styles.dropzoneSubtitle}>Photo, gallery, or PDF (max 10 MB)</Text>
-                  <View style={{ flexDirection: 'row', gap: 8, width: '100%', alignItems: 'center' }}>
-                    <Pressable
-                      accessibilityRole="button"
-                      style={[
-                        styles.btnSelectFileFileUp,
-                        {
-                          flex: 1,
-                          minHeight: 42,
-                          marginTop: 0,
-                          justifyContent: 'center',
-                          borderRadius: 11,
-                          paddingVertical: 10,
-                          paddingHorizontal: 8,
-                        },
-                      ]}
-                      onPress={handlePrescriptionCamera}
-                    >
-                      <Camera size={14} color="#FFFFFF" />
-                      <Text numberOfLines={1} style={styles.btnSelectFileFileUpText}>Camera</Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      style={{
-                        flex: 1,
-                        minHeight: 42,
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 6,
-                        borderRadius: 11,
-                        borderWidth: 1.5,
-                        borderColor: '#3FC026',
-                        backgroundColor: '#FFFFFF',
-                        paddingVertical: 10,
-                        paddingHorizontal: 8,
-                      }}
-                      onPress={handlePrescriptionGallery}
-                    >
-                      <Eye size={14} color="#166534" />
-                      <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: '700', color: '#166534' }}>Gallery</Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      style={{
-                        flex: 1,
-                        minHeight: 42,
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 6,
-                        borderRadius: 11,
-                        borderWidth: 1.5,
-                        borderColor: '#3FC026',
-                        backgroundColor: '#F0FDF4',
-                        paddingVertical: 10,
-                        paddingHorizontal: 8,
-                      }}
-                      onPress={handlePrescriptionPick}
-                    >
-                      <FileText size={14} color="#166534" />
-                      <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: '700', color: '#166534' }}>PDF</Text>
-                    </Pressable>
-                  </View>
-                </View>
-
-                {prescriptionError ? (
-                  <View style={styles.errorNotice}>
-                    <Text style={styles.errorNoticeText}>{prescriptionError}</Text>
-                  </View>
-                ) : null}
-
-                {/* Attachment Preview Card */}
-                {prescriptionFile && (
-                  <View style={styles.attachmentPreviewCard}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-                      <View style={styles.attachmentIconBox}>
-                        <FileText size={20} color="#146C43" />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.attachmentFileName} numberOfLines={1}>{prescriptionFile.name}</Text>
-                        <Text style={styles.attachmentFileSize}>
-                          {((prescriptionFile.size || 0) / 1024).toFixed(1)} KB · Ready for review
-                        </Text>
-                      </View>
-                    </View>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                      <Pressable onPress={() => setPrescriptionPreviewModal(true)}>
-                        <Text style={{ color: '#000000', fontWeight: '800', fontSize: 12.5 }}>Preview</Text>
-                      </Pressable>
-                      <Pressable onPress={handlePrescriptionPick}>
-                        <Text style={{ color: '#000000', fontWeight: '800', fontSize: 12.5 }}>Replace</Text>
-                      </Pressable>
-                      <Pressable onPress={removePrescription}>
-                        <Text style={styles.removeFileLink}>Remove</Text>
-                      </Pressable>
-                    </View>
-                  </View>
-                )}
-
-                {/* Medicine Preferences & Notes Card */}
-                <View style={[styles.whiteCard, { paddingVertical: 12, paddingHorizontal: 14, gap: 10 }]}>
-                  <View style={{ gap: 4 }}>
-                    {routingFields}
-                  </View>
-
-                  <View style={{ gap: 4 }}>
-                    <Text style={styles.fieldLabel}>Notes (Optional)</Text>
-                    <TextInput
-                      style={[styles.textInputArea, { minHeight: 56 }]}
-                      multiline
-                      numberOfLines={2}
-                      placeholder="Any notes for the pharmacy..."
-                      placeholderTextColor="#8F9A94"
-                      value={prescriptionNotes}
-                      onChangeText={setPrescriptionNotes}
-                    />
-                  </View>
-                </View>
-
-                <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
-                  <Pressable style={[styles.btnSecondary, { flex: 1 }]} onPress={() => setActiveNav('pharmacies')}>
-                    <Text numberOfLines={1} style={styles.btnSecondaryText}>Back</Text>
-                  </Pressable>
-                  <Pressable
-                    style={[
-                      styles.btnPrimarySolid,
-                      { flex: 2 },
-                      (!prescriptionFile || busy) && { opacity: 0.5 },
-                    ]}
-                    disabled={!prescriptionFile || busy}
-                    onPress={() => {
-                      void submitMedicineRequest();
-                    }}
-                  >
-                    {busy ? (
-                      <ActivityIndicator color="#FFFFFF" size="small" />
-                    ) : (
-                      <Text numberOfLines={1} style={styles.btnPrimarySolidText}>Submit Request</Text>
-                    )}
-                  </Pressable>
-                </View>
-              </View>
-            </View>
+              <FlowButton
+                label={busy ? 'Submitting…' : 'Submit Prescription'}
+                disabled={!prescriptionFile || busy}
+                busy={busy}
+                onPress={() => void submitMedicineRequest()}
+                style={styles.flowSubmit}
+                labelStyle={styles.flowSubmitLabel}
+              />
+            </FlowScreen>
           )}
 
           {/* =========================================================================
@@ -5808,165 +5290,285 @@ function CustomerApp({
           {/* =========================================================================
             VIEW 7: PHARMACY ESTIMATE REVIEW
             ========================================================================= */}
-          {activeNav === 'estimate-review' && activeEstimateOrder && (
-            <View>
-              <ScreenGradientHeader
-                title="Review Estimate"
-                subtitle={`Order ${activeEstimateOrder.publicId}`}
-                horizontalPad={horizontalPad}
-                compact={isCompactScreen}
-                maxContentWidth={maxContentWidth}
-                badgeSlot={
-                  <View style={styles.amberBadge}>
-                    <Text style={styles.amberBadgeText}>Awaiting Approval</Text>
-                  </View>
-                }
-              />
-              <View
-                style={[
-                  styles.screenBodyContainer,
-                  { paddingHorizontal: horizontalPad, paddingBottom: 72 },
-                  maxContentWidth ? { maxWidth: maxContentWidth } : null,
-                ]}
-              >
+          {activeNav === 'estimate-review' && activeEstimateOrder && (() => {
+            const finalPayable = getOrderPayableTotal(activeEstimateOrder);
+            const hasFeeBreakdown = Boolean(Number(activeEstimateOrder.platformMargin ?? 0) || Number(activeEstimateOrder.deliveryCharge ?? 0));
+            const estimateItems: EstimateItem[] =
+              activeEstimateOrder.estimates?.[0]?.items && activeEstimateOrder.estimates[0].items.length > 0
+                ? activeEstimateOrder.estimates[0].items
+                : (activeEstimateOrder.items || []).map((it, i) => ({
+                  id: it.id || `ord-item-${i}`,
+                  description: it.description,
+                  quantity: it.quantity,
+                  unitPrice: String(finalPayable / Math.max(1, it.quantity || 1)),
+                  lineTotal: String(finalPayable),
+                  supplyStatus: 'Available to Supply' as const,
+                }));
+            const pharmacyName = activeEstimateOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Partner Pharmacy';
+            const pharmacyArea = activeEstimateOrder.pharmacyAssignments?.[0]?.pharmacy?.area || 'Verified store';
+            const itemTint = dark ? '#2B2B2B' : '#EEF8EA';
+            const chipBg = flowColors.surface;
+            const badgeBg = dark ? '#433319' : '#FDF0CC';
+            const badgeInk = dark ? '#F7CC8A' : '#9A5106';
+            const rejectBorder = dark ? '#7F3A3D' : '#F3C7C9';
+            const rejectInk = dark ? '#FCA5A5' : '#C62828';
 
-                {/* Compact pharmacy information */}
-                <View style={styles.estimateMetaCardsContainer}>
-                  <View style={[styles.estimateMetaCardItem, { flexBasis: '100%' }]}>
-                    <Text style={styles.estimateMetaCardLabel}>Fulfilling Pharmacy</Text>
-                    <Text style={styles.estimateMetaCardVal}>{activeEstimateOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Partner Pharmacy'}</Text>
-                    <Text style={styles.estimateMetaCardSub}>{activeEstimateOrder.pharmacyAssignments?.[0]?.pharmacy?.area || 'Verified pharmacy'}</Text>
-                  </View>
-                </View>
+            return (
+              <RNView
+                style={{
+                  width: '100%',
+                  alignSelf: 'center',
+                  maxWidth: maxContentWidth,
+                  paddingHorizontal: horizontalPad,
+                  paddingTop: 6,
+                  gap: 16,
+                }}
+              >
+                {/* Header */}
+                <RNView style={{ gap: 2 }}>
+                  <RNView style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                    <CustomerText
+                      accessibilityRole="header"
+                      style={{
+                        fontSize: isCompactScreen ? 22 : 24,
+                        lineHeight: 30,
+                        fontWeight: '800',
+                        letterSpacing: -0.6,
+                        color: flowColors.ink,
+                      }}
+                    >
+                      Review Estimate
+                    </CustomerText>
+                    <RNView
+                      style={{
+                        backgroundColor: badgeBg,
+                        borderRadius: 999,
+                        paddingHorizontal: 13,
+                        paddingVertical: 6,
+                      }}
+                    >
+                      <CustomerText style={{ fontSize: 12, fontWeight: '700', color: badgeInk }}>
+                        Awaiting Approval
+                      </CustomerText>
+                    </RNView>
+                  </RNView>
+                </RNView>
+
+                {/* Summary cards */}
+                <RNView style={{ flexDirection: 'row', gap: 12 }}>
+                  <FlowCard style={{ flex: 1, padding: 16, gap: 4 }}>
+                    <CustomerText style={{ fontSize: 12.5, color: flowColors.muted }}>
+                      Fulfilling Pharmacy
+                    </CustomerText>
+                    <CustomerText style={{ fontSize: 16.5, fontWeight: '800', color: flowColors.ink }} numberOfLines={1}>
+                      {pharmacyName}
+                    </CustomerText>
+                    <CustomerText style={{ fontSize: 13, color: flowColors.muted }} numberOfLines={1}>
+                      {pharmacyArea}
+                    </CustomerText>
+                  </FlowCard>
+                  <FlowCard style={{ flex: 1, padding: 16, gap: 4 }}>
+                    <CustomerText style={{ fontSize: 12.5, color: flowColors.muted }}>
+                      Estimate Total
+                    </CustomerText>
+                    <CustomerText style={{ fontSize: 22, fontWeight: '800', letterSpacing: -0.5, color: flowColors.ink }}>
+                      {'\u20b9'}{finalPayable.toFixed(2)}
+                    </CustomerText>
+                    <CustomerText style={{ fontSize: 12.5, fontWeight: '600', color: dark ? flowColors.darkGreen : customerColors.green }}>
+                      Fees included
+                    </CustomerText>
+                  </FlowCard>
+                </RNView>
 
                 {/* Pharmacist Dispensing Notes */}
-                {activeEstimateOrder.estimates?.[0]?.note && (
-                  <View style={styles.pharmacistAdviceBox}>
-                    <MessageCircle size={18} color="#854d0e" />
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ fontSize: 13, fontWeight: '800', color: '#854d0e' }}>Pharmacist note</Text>
-                      <Text style={{ fontSize: 12.5, color: '#854d0e', marginTop: 2 }}>{activeEstimateOrder.estimates?.[0]?.note}</Text>
-                    </View>
-                  </View>
-                )}
+                {activeEstimateOrder.estimates?.[0]?.note ? (
+                  <RNView
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'flex-start',
+                      gap: 10,
+                      backgroundColor: dark ? 'rgba(245, 158, 11, 0.14)' : '#FEF9E7',
+                      borderWidth: 1,
+                      borderColor: dark ? 'rgba(245, 158, 11, 0.35)' : '#F5E1A4',
+                      borderRadius: 18,
+                      padding: 14,
+                    }}
+                  >
+                    <MessageCircle size={18} color={dark ? '#FBBF24' : '#9A5106'} />
+                    <RNView style={{ flex: 1 }}>
+                      <CustomerText style={{ fontSize: 13, fontWeight: '700', color: dark ? '#FBBF24' : '#9A5106' }}>
+                        Pharmacist note
+                      </CustomerText>
+                      <CustomerText style={{ fontSize: 12.5, color: dark ? '#FDE68A' : '#854D0E', marginTop: 2 }}>
+                        {activeEstimateOrder.estimates[0].note}
+                      </CustomerText>
+                    </RNView>
+                  </RNView>
+                ) : null}
 
-                {/* Itemized Medicine Breakdown */}
-                <View style={styles.whiteCard}>
-                  <Text style={{ fontSize: 15, fontWeight: '800', color: '#111827', marginBottom: 12 }}>
-                    Medicines and alternatives
-                  </Text>
+                {/* Medicines card */}
+                <FlowCard style={{ padding: 20, gap: 12 }}>
+                  <CustomerText style={{ fontSize: 17, fontWeight: '800', color: flowColors.ink, letterSpacing: -0.2 }}>
+                    Medicines
+                  </CustomerText>
 
-                  <View style={{ gap: 10 }}>
-                    {(activeEstimateOrder.estimates?.[0]?.items && activeEstimateOrder.estimates[0].items.length > 0
-                      ? activeEstimateOrder.estimates[0].items
-                      : (activeEstimateOrder.items || []).map((it, i) => ({
-                        id: it.id || `ord-item-${i}`,
-                        description: it.description,
-                        quantity: it.quantity,
-                        unitPrice: String(getOrderPayableTotal(activeEstimateOrder) / Math.max(1, it.quantity || 1)),
-                        lineTotal: String(getOrderPayableTotal(activeEstimateOrder)),
-                        supplyStatus: 'Available to Supply' as const,
-                      }))
-                    ).map((item: EstimateItem, idx: number) => {
-                      const isAlternative = item.availability === 'ALTERNATIVE' || item.description.startsWith('Alternative: ') || item.isAlternative || item.supplyStatus === 'Alternative Proposed';
+                  <RNView style={{ gap: 10 }}>
+                    {estimateItems.map((item: EstimateItem, idx: number) => {
+                      const isAlternative =
+                        item.availability === 'ALTERNATIVE' ||
+                        item.description.startsWith('Alternative: ') ||
+                        item.isAlternative ||
+                        item.supplyStatus === 'Alternative Proposed';
                       const isUnavailable = item.supplyStatus === 'Unavailable';
                       const unitNum = Number(item.unitPrice || 0);
                       const qtyNum = Number(item.quantity || 1);
                       const lineTotalNum = Number(item.lineTotal ?? unitNum * qtyNum);
+                      const boxBg = isUnavailable
+                        ? dark ? '#432527' : '#FEF2F2'
+                        : isAlternative
+                          ? dark ? '#3B2F18' : '#FFFBEB'
+                          : itemTint;
+                      const boxBorder = isUnavailable
+                        ? dark ? '#7F3A3D' : '#FECACA'
+                        : isAlternative
+                          ? dark ? '#6B5322' : '#FDE68A'
+                          : 'transparent';
 
                       return (
-                        <View
+                        <RNView
                           key={item.id || idx}
-                          style={[
-                            styles.estimateItemCard,
-                            isUnavailable && { backgroundColor: '#fef2f2', borderColor: '#fecaca' },
-                            isAlternative && { backgroundColor: '#fffbeb', borderColor: '#fef08a' },
-                          ]}
+                          style={{
+                            backgroundColor: boxBg,
+                            borderWidth: isUnavailable || isAlternative ? 1 : 0,
+                            borderColor: boxBorder,
+                            borderRadius: 16,
+                            padding: 14,
+                            gap: 10,
+                          }}
                         >
-                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                            <View style={{ flex: 1, minWidth: 0 }}>
-                              <Text style={styles.estimateItemTitle}>{item.description.replace(/^Alternative: /, '')}</Text>
-                              {isAlternative && (
-                                <View style={styles.alternativeBadge}>
+                          <RNView style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+                            <RNView style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                              <CustomerText style={{ fontSize: 14.5, fontWeight: '700', color: flowColors.ink, lineHeight: 20 }}>
+                                {item.description.replace(/^Alternative: /, '')}
+                              </CustomerText>
+                              {isAlternative ? (
+                                <RNView style={[styles.alternativeBadge, { alignSelf: 'flex-start', marginTop: 0 }]}>
                                   <RotateCcw size={10} color="#92400e" />
-                                  <Text style={styles.alternativeBadgeText}>Proposed Alternative</Text>
-                                </View>
-                              )}
-                              {isUnavailable && (
-                                <View style={styles.unavailableBadge}>
-                                  <Text style={styles.unavailableBadgeText}>Out of Stock</Text>
-                                </View>
-                              )}
-                              {item.genericDetail && (
-                                <Text style={styles.estimateItemGeneric}>{item.genericDetail}</Text>
-                              )}
-                            </View>
-                            <Text style={styles.estimateItemTotalAmount}>₹{Number.isFinite(lineTotalNum) ? lineTotalNum.toFixed(2) : '0.00'}</Text>
-                          </View>
+                                  <CustomerText style={styles.alternativeBadgeText}>Alternative</CustomerText>
+                                </RNView>
+                              ) : null}
+                              {isUnavailable ? (
+                                <RNView style={[styles.unavailableBadge, { alignSelf: 'flex-start', marginTop: 0 }]}>
+                                  <CustomerText style={styles.unavailableBadgeText}>Out of Stock</CustomerText>
+                                </RNView>
+                              ) : null}
+                              {item.genericDetail ? (
+                                <CustomerText style={{ fontSize: 12, color: flowColors.muted }}>
+                                  {item.genericDetail}
+                                </CustomerText>
+                              ) : null}
+                            </RNView>
+                            <CustomerText style={{ fontSize: 15, fontWeight: '800', color: flowColors.ink }}>
+                              {'\u20b9'}{Number.isFinite(lineTotalNum) ? lineTotalNum.toFixed(2) : '0.00'}
+                            </CustomerText>
+                          </RNView>
 
-                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 6, paddingTop: 6, borderTopWidth: 1, borderTopColor: '#f1f5f9' }}>
-                            <Text style={{ fontSize: 12, color: '#66716B' }}>
-                              Qty: <Text style={{ fontWeight: '700' }}>{qtyNum}</Text> · Unit: ₹{Number.isFinite(unitNum) ? unitNum.toFixed(2) : '0.00'}
-                            </Text>
-
-                            {isUnavailable && <Text style={styles.metaLineText}>Excluded</Text>}
-                          </View>
-                        </View>
+                          <RNView style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                            <RNView style={{ flexDirection: 'row', gap: 8 }}>
+                              <RNView style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: chipBg }}>
+                                <CustomerText style={{ fontSize: 12, fontWeight: '700', color: flowColors.ink }}>
+                                  Qty {qtyNum}
+                                </CustomerText>
+                              </RNView>
+                              <RNView style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: chipBg }}>
+                                <CustomerText style={{ fontSize: 12, fontWeight: '600', color: flowColors.muted }}>
+                                  Unit {'\u20b9'}{Number.isFinite(unitNum) ? unitNum.toFixed(2) : '0.00'}
+                                </CustomerText>
+                              </RNView>
+                            </RNView>
+                            {isUnavailable ? (
+                              <CustomerText style={{ fontSize: 12, fontWeight: '600', color: rejectInk }}>Excluded</CustomerText>
+                            ) : null}
+                          </RNView>
+                        </RNView>
                       );
                     })}
-                  </View>
-                </View>
+                  </RNView>
+                </FlowCard>
 
-                {/* Final payable amount */}
-                {(() => {
-                  const finalPayable = getOrderPayableTotal(activeEstimateOrder);
-                  return (
-                    <View style={styles.whiteCard}>
-                      <QuotationFees order={activeEstimateOrder} />
-                      <Text style={{ fontSize: 14, fontWeight: '700', color: '#66716B', marginBottom: 4 }}>Final payable amount</Text>
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                        <Text style={{ fontSize: 22, fontWeight: '900', color: '#146C43' }}>{'\u20b9'}{finalPayable.toFixed(2)}</Text>
-                        <Text style={{ fontSize: 12, color: '#66716B', flexShrink: 1, textAlign: 'right' }}>Fees included</Text>
-                      </View>
-                    </View>
-                  );
-                })()}
-
-                {/* Actions: Accept & Pay / Reject Quotation */}
-                <View style={{ gap: 10 }}>
-                  <Pressable
-                    style={styles.btnPrimarySolid}
-                    onPress={() => decideEstimate(activeEstimateOrder.id, (activeEstimateOrder.estimates?.[0]?.id || 'est-v1'), 'APPROVED')}
+                {/* Breakdown & Total card */}
+                <FlowCard style={{ padding: 20, gap: 12 }}>
+                  <QuotationFees order={activeEstimateOrder} />
+                  <RNView
+                    style={{
+                      flexDirection: 'row',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      borderTopWidth: hasFeeBreakdown ? 1 : 0,
+                      borderTopColor: flowColors.border,
+                      paddingTop: hasFeeBreakdown ? 12 : 0,
+                      gap: 12,
+                    }}
                   >
-                    <Text numberOfLines={1} style={styles.btnPrimarySolidText}>
-                      Accept &amp; Pay
-                    </Text>
-                    <ArrowRight size={14} color="#FFFFFF" />
-                  </Pressable>
+                    <CustomerText style={{ fontSize: 15.5, fontWeight: '700', color: flowColors.ink }}>
+                      Final payable amount
+                    </CustomerText>
+                    <CustomerText style={{ fontSize: 19, fontWeight: '800', color: flowColors.ink, letterSpacing: -0.3 }}>
+                      {'\u20b9'}{finalPayable.toFixed(2)}
+                    </CustomerText>
+                  </RNView>
+                </FlowCard>
 
-                  <View style={{ flexDirection: 'row', gap: 10 }}>
-                    <Pressable
-                      style={[styles.btnSecondary, { flex: 1 }]}
+                {/* Actions */}
+                <RNView style={{ gap: 12 }}>
+                  <FlowButton
+                    label="Accept & Pay"
+                    arrow
+                    onPress={() => decideEstimate(activeEstimateOrder.id, activeEstimateOrder.estimates?.[0]?.id || 'est-v1', 'APPROVED')}
+                    style={{ minHeight: 50, borderRadius: 999 }}
+                    labelStyle={{ fontSize: 16, fontWeight: '700' }}
+                  />
+
+                  <RNView style={{ flexDirection: 'row', gap: 12 }}>
+                    <FlowButton
+                      label="Ask Pharmacist"
+                      kind="secondary"
                       onPress={() => {
                         setSupportCategory('Estimate Clarification');
                         setSupportOrderId(activeEstimateOrder.id);
                         setSupportMessage(`Hello, regarding quotation for request ${activeEstimateOrder.publicId}: `);
                         setActiveNav('support');
                       }}
+                      style={{ flex: 1, minHeight: 46, borderRadius: 999 }}
+                      labelStyle={{ fontSize: 14.5, fontWeight: '700' }}
+                    />
+                    <RNPressable
+                      accessibilityRole="button"
+                      onPress={() => decideEstimate(activeEstimateOrder.id, activeEstimateOrder.estimates?.[0]?.id || 'est-v1', 'CANCELLED')}
+                      style={({ pressed }) => [
+                        customerCard,
+                        {
+                          flex: 1,
+                          minHeight: 46,
+                          borderRadius: 999,
+                          backgroundColor: flowColors.surface,
+                          borderWidth: 1,
+                          borderColor: rejectBorder,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        },
+                        pressed && { opacity: 0.9 },
+                      ]}
                     >
-                      <Text numberOfLines={1} style={styles.btnSecondaryText}>Ask Pharmacist</Text>
-                    </Pressable>
-                    <Pressable
-                      style={[styles.btnDangerOutline, { flex: 1 }]}
-                      onPress={() => decideEstimate(activeEstimateOrder.id, (activeEstimateOrder.estimates?.[0]?.id || 'est-v1'), 'CANCELLED')}
-                    >
-                      <Text numberOfLines={1} style={styles.btnDangerOutlineText}>Reject</Text>
-                    </Pressable>
-                  </View>
-                </View>
-              </View>
-            </View>
-          )}
+                      <CustomerText numberOfLines={1} style={{ fontSize: 14.5, fontWeight: '700', color: rejectInk }}>
+                        Reject
+                      </CustomerText>
+                    </RNPressable>
+                  </RNView>
+                </RNView>
+              </RNView>
+            );
+          })()}
 
           {/* =========================================================================
             VIEW 8: CHECKOUT & PAYMENT
@@ -5976,149 +5578,246 @@ function CustomerApp({
             if (!orderToCheck) return null;
             const isRejectedOrder = orderToCheck?.prescriptionVerificationStatus === 'REJECTED' || orderToCheck?.status === 'REJECTED';
             const isVerificationRequiredOrder = orderToCheck?.prescriptionVerificationStatus === 'VERIFICATION_REQUIRED' || orderToCheck?.status === 'NEEDS_DETAILS';
+            const pharmacyLabel = orderToCheck.pharmacyAssignments?.[0]?.pharmacy?.name || orderToCheck.preferredPharmacy || 'your pharmacy';
+            const orderAddress = selectedAddress || orderToCheck.address;
+            const recipientName = orderAddress?.receiverName || name;
+            const recipientPhone = orderAddress?.receiverPhone || phone;
+            const cityPostal = [orderAddress?.city, orderAddress?.postalCode].filter(Boolean).join(' ');
+            const fullAddressLine = [orderAddress?.line1, orderAddress?.area, cityPostal].filter(Boolean).join(', ');
+            const totalPayable = getOrderPayableTotal(orderToCheck);
+            const buttonAmt = Number.isInteger(totalPayable) ? String(totalPayable) : totalPayable.toFixed(2);
+            const summaryItems = orderToCheck.estimates?.[0]?.items?.length
+              ? orderToCheck.estimates[0].items
+              : (orderToCheck.items || []).map((item) => ({ description: item.description, quantity: item.quantity, lineTotal: undefined }));
+            const summaryTint = dark ? '#2B2B2B' : '#F4F8F5';
+            const selectedOptionBg = dark ? '#2B2B2B' : '#F3FBF0';
 
             return (
-              <View>
-                <ScreenGradientHeader
-                  title="Checkout & Payment"
-                  subtitle=""
-                  horizontalPad={horizontalPad}
-                  compact={isCompactScreen}
-                  maxContentWidth={maxContentWidth}
-                />
-                <View
-                  style={[
-                    styles.screenBodyContainer,
-                    { paddingHorizontal: horizontalPad },
-                    maxContentWidth ? { maxWidth: maxContentWidth } : null,
-                  ]}
-                >
-
+              <FlowScreen
+                title="Checkout & Payment"
+                subtitle={`Complete your order from ${pharmacyLabel}.`}
+                padding={horizontalPad}
+                maxWidth={maxContentWidth}
+              >
+                <RNView style={{ gap: 16 }}>
                   {/* Rejection Payment Guard Banner */}
                   {isRejectedOrder && (
-                    <View style={[styles.clarificationAlertBox, { backgroundColor: '#FEF2F2', borderColor: '#FCA5A5' }]}>
-                      <AlertTriangle size={18} color="#DC2626" />
-                      <View style={{ flex: 1 }}>
-                        <Text style={{ fontSize: 13, fontWeight: '800', color: '#B91C1C' }}>Payment Blocked — Prescription Rejected</Text>
-                        <Text style={{ fontSize: 12, color: '#7F1D1D', marginTop: 2 }}>
+                    <RNView
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'flex-start',
+                        gap: 10,
+                        backgroundColor: dark ? '#4C292A' : '#FEF2F2',
+                        borderWidth: 1,
+                        borderColor: dark ? '#8C3F42' : '#FCA5A5',
+                        borderRadius: 18,
+                        padding: 14,
+                      }}
+                    >
+                      <AlertTriangle size={18} color={dark ? '#FCA5A5' : '#DC2626'} />
+                      <RNView style={{ flex: 1 }}>
+                        <CustomerText style={{ fontSize: 13.5, fontWeight: '700', color: dark ? '#FECACA' : '#B91C1C' }}>
+                          Payment Blocked — Prescription Rejected
+                        </CustomerText>
+                        <CustomerText style={{ fontSize: 12.5, color: dark ? '#FCA5A5' : '#7F1D1D', marginTop: 2 }}>
                           Reason: {orderToCheck?.rejectionReason || 'Invalid or unclear prescription file.'}
-                        </Text>
-                      </View>
-                    </View>
+                        </CustomerText>
+                      </RNView>
+                    </RNView>
                   )}
 
                   {/* Verification Required Payment Guard Banner */}
                   {isVerificationRequiredOrder && (
-                    <View style={[styles.clarificationAlertBox, { backgroundColor: '#FEF3C7', borderColor: '#FCD34D' }]}>
-                      <AlertTriangle size={18} color="#D97706" />
-                      <View style={{ flex: 1 }}>
-                        <Text style={{ fontSize: 13, fontWeight: '800', color: '#92400E' }}>Payment Blocked — Verification Required</Text>
-                        <Text style={{ fontSize: 12, color: '#78350F', marginTop: 2 }}>
+                    <RNView
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'flex-start',
+                        gap: 10,
+                        backgroundColor: dark ? '#49391C' : '#FEF3C7',
+                        borderWidth: 1,
+                        borderColor: dark ? '#7E6129' : '#FCD34D',
+                        borderRadius: 18,
+                        padding: 14,
+                      }}
+                    >
+                      <AlertTriangle size={18} color={dark ? '#FCD34D' : '#D97706'} />
+                      <RNView style={{ flex: 1 }}>
+                        <CustomerText style={{ fontSize: 13.5, fontWeight: '700', color: dark ? '#FDE68A' : '#92400E' }}>
+                          Payment Blocked — Verification Required
+                        </CustomerText>
+                        <CustomerText style={{ fontSize: 12.5, color: dark ? '#FCD34D' : '#78350F', marginTop: 2 }}>
                           Pharmacist verification required before payment.
-                        </Text>
-                      </View>
-                    </View>
+                        </CustomerText>
+                      </RNView>
+                    </RNView>
                   )}
 
-                  {/* Approved Items Summary */}
-                  <View style={styles.whiteCard}>
-                    <Text style={{ fontSize: 15, fontWeight: '800', color: '#111827', marginBottom: 10 }}>Order summary</Text>
-                    <View style={styles.requestItemsBox}>
-                      {(orderToCheck.estimates?.[0]?.items?.length
-                        ? orderToCheck.estimates[0].items
-                        : (orderToCheck.items || []).map((item) => ({ description: item.description, quantity: item.quantity, lineTotal: undefined })))
-                        .map((item, index) => (
-                          <View key={'id' in item ? item.id || index : index} style={styles.requestItemLine}>
-                            <Text style={styles.requestItemLineDesc}>{item.description} {'\u00b7'} Qty: {item.quantity || 1}</Text>
-                            {'lineTotal' in item && item.lineTotal != null ? (
-                              <Text style={styles.requestItemLineQty}>{'\u20b9'}{Number(item.lineTotal).toFixed(2)}</Text>
-                            ) : null}
-                          </View>
-                        ))}
+                  {/* Card 1: Order summary */}
+                  <FlowCard style={{ padding: 20, gap: 12 }}>
+                    <CustomerText style={{ fontSize: 17, fontWeight: '700', color: flowColors.ink, letterSpacing: -0.2 }}>
+                      Order summary
+                    </CustomerText>
+                    <RNView style={{ backgroundColor: summaryTint, borderRadius: 16, padding: 14, gap: 9 }}>
+                      {summaryItems.map((item, index) => (
+                        <RNView
+                          key={'id' in item ? item.id || index : index}
+                          style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}
+                        >
+                          <CustomerText style={{ flex: 1, fontSize: 13.5, fontWeight: '600', color: flowColors.ink, lineHeight: 19 }}>
+                            {item.description} {'\u00b7'} Qty: {item.quantity || 1}
+                          </CustomerText>
+                          {'lineTotal' in item && item.lineTotal != null ? (
+                            <CustomerText style={{ fontSize: 13.5, fontWeight: '600', color: flowColors.ink }}>
+                              {'\u20b9'}{Number(item.lineTotal).toFixed(2)}
+                            </CustomerText>
+                          ) : null}
+                        </RNView>
+                      ))}
                       <QuotationFees order={orderToCheck} />
-                      <View style={[styles.requestItemLine, { borderTopWidth: 1, borderTopColor: '#D9E2DC', paddingTop: 8, marginTop: 4 }]}>
-                        <Text style={{ fontSize: 14, fontWeight: '900', color: '#111827' }}>Final payable amount:</Text>
-                        <Text style={{ fontSize: 17, fontWeight: '900', color: '#146C43' }}>{'\u20b9'}{getOrderPayableTotal(orderToCheck).toFixed(2)}</Text>
-                      </View>
-                    </View>
-                  </View>
+                      <RNView
+                        style={{
+                          flexDirection: 'row',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          borderTopWidth: 1,
+                          borderTopColor: flowColors.border,
+                          paddingTop: 10,
+                          marginTop: 2,
+                          gap: 12,
+                        }}
+                      >
+                        <CustomerText style={{ fontSize: 15, fontWeight: '700', color: flowColors.ink }}>
+                          Final payable amount:
+                        </CustomerText>
+                        <CustomerText style={{ fontSize: 17, fontWeight: '700', color: flowColors.darkGreen }}>
+                          {'\u20b9'}{totalPayable.toFixed(2)}
+                        </CustomerText>
+                      </RNView>
+                    </RNView>
+                  </FlowCard>
 
-                  {/* Delivery Destination */}
-                  <View style={styles.whiteCard}>
-                    <Text style={styles.reviewSectionTag}>DELIVER TO</Text>
-                    <Text style={styles.addressLineName}>{selectedAddress?.label} · {selectedAddress?.receiverName || name}</Text>
-                    <Text style={styles.metaLineText}>{selectedAddress?.line1}, {selectedAddress?.area}, {selectedAddress?.city} {selectedAddress?.postalCode}</Text>
-                    {selectedAddress?.receiverPhone || phone ? (
-                      <Text style={styles.metaLineText}>Phone: {selectedAddress?.receiverPhone || phone}</Text>
+                  {/* Card 2: Deliver To */}
+                  <FlowCard style={{ padding: 20, gap: 6 }}>
+                    <CustomerText style={{ fontSize: 11.5, fontWeight: '700', letterSpacing: 0.7, color: flowColors.muted }}>
+                      DELIVER TO
+                    </CustomerText>
+                    <CustomerText style={{ fontSize: 16.5, fontWeight: '700', color: flowColors.ink }}>
+                      {[orderAddress?.label, recipientName].filter(Boolean).join(' · ') || 'Delivery Address'}
+                    </CustomerText>
+                    {fullAddressLine ? (
+                      <CustomerText style={{ fontSize: 13.5, lineHeight: 20, color: flowColors.muted }}>
+                        {fullAddressLine}
+                      </CustomerText>
                     ) : null}
-                  </View>
+                    {recipientPhone ? (
+                      <CustomerText style={{ fontSize: 13.5, lineHeight: 20, color: flowColors.muted }}>
+                        Phone: {recipientPhone}
+                      </CustomerText>
+                    ) : null}
+                  </FlowCard>
 
-                  {/* Payment Method Selection */}
-                  <View style={styles.whiteCard}>
-                    <Text style={{ fontSize: 15, fontWeight: '800', color: '#111827', marginBottom: 12 }}>Payment Method</Text>
-                    <Pressable
-                      style={[styles.paymentMethodCard, paymentMethod === 'COD' && styles.paymentMethodCardActive]}
-                      onPress={() => setPaymentMethod('COD')}
+                  {/* Card 3: Payment Method */}
+                  <FlowCard style={{ padding: 20, gap: 12 }}>
+                    <CustomerText style={{ fontSize: 17, fontWeight: '700', color: flowColors.ink, letterSpacing: -0.2 }}>
+                      Payment Method
+                    </CustomerText>
+
+                    {([
+                      { id: 'COD' as const, title: 'Cash on Delivery', sub: 'Pay at doorstep.' },
+                      { id: 'ONLINE' as const, title: 'Online Payment', sub: 'UPI or Card.' },
+                    ]).map((opt) => {
+                      const active = paymentMethod === opt.id;
+                      return (
+                        <RNPressable
+                          key={opt.id}
+                          accessibilityRole="radio"
+                          accessibilityState={{ selected: active }}
+                          onPress={() => setPaymentMethod(opt.id)}
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 14,
+                            paddingVertical: 14,
+                            paddingHorizontal: 16,
+                            borderRadius: 16,
+                            borderWidth: active ? 1.5 : 1,
+                            borderColor: active ? (dark ? '#444444' : customerColors.green) : flowColors.border,
+                            backgroundColor: active ? selectedOptionBg : flowColors.surface,
+                          }}
+                        >
+                          <RNView
+                            style={{
+                              width: 22,
+                              height: 22,
+                              borderRadius: 11,
+                              borderWidth: active ? 2 : 1.5,
+                              borderColor: active ? customerColors.green : dark ? '#4A594E' : '#CBD5E1',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            {active ? (
+                              <RNView style={{ width: 11, height: 11, borderRadius: 5.5, backgroundColor: customerColors.green }} />
+                            ) : null}
+                          </RNView>
+                          <RNView style={{ flex: 1, gap: 1 }}>
+                            <CustomerText style={{ fontSize: 15, fontWeight: '700', color: flowColors.ink }}>
+                              {opt.title}
+                            </CustomerText>
+                            <CustomerText style={{ fontSize: 13, color: flowColors.muted }}>
+                              {opt.sub}
+                            </CustomerText>
+                          </RNView>
+                        </RNPressable>
+                      );
+                    })}
+                  </FlowCard>
+
+                  {/* Notes (Optional) */}
+                  <RNView style={{ gap: 8 }}>
+                    <CustomerText style={{ fontSize: 14, fontWeight: '700', color: flowColors.ink }}>
+                      Notes (Optional)
+                    </CustomerText>
+                    <RNView
+                      style={{
+                        backgroundColor: flowColors.surface,
+                        borderRadius: 16,
+                        borderWidth: 1,
+                        borderColor: flowColors.border,
+                        paddingHorizontal: 16,
+                        minHeight: 50,
+                        justifyContent: 'center',
+                      }}
                     >
-                      <View style={styles.radioDot}>
-                        {paymentMethod === 'COD' && <View style={styles.radioDotInner} />}
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.paymentMethodTitle}>Cash on Delivery</Text>
-                        <Text style={styles.paymentMethodSub}>Pay at doorstep.</Text>
-                      </View>
-                    </Pressable>
+                      <FlowInput
+                        placeholder="Any delivery note..."
+                        value={checkoutNotes}
+                        onChangeText={setCheckoutNotes}
+                        style={{ paddingVertical: 12, fontSize: 14 }}
+                      />
+                    </RNView>
+                  </RNView>
 
-                    <Pressable
-                      style={[styles.paymentMethodCard, paymentMethod === 'ONLINE' && styles.paymentMethodCardActive]}
-                      onPress={() => setPaymentMethod('ONLINE')}
-                    >
-                      <View style={styles.radioDot}>
-                        {paymentMethod === 'ONLINE' && <View style={styles.radioDotInner} />}
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.paymentMethodTitle}>Online Payment</Text>
-                        <Text style={styles.paymentMethodSub}>UPI or Card.</Text>
-                      </View>
-                    </Pressable>
-                  </View>
-
-                  {/* Delivery Notes */}
-                  <View style={{ gap: 6 }}>
-                    <Text style={styles.fieldLabel}>Notes (Optional)</Text>
-                    <TextInput
-                      style={styles.textInput}
-                      placeholder="Any delivery note..."
-                      placeholderTextColor="#8F9A94"
-                      value={checkoutNotes}
-                      onChangeText={setCheckoutNotes}
+                  {/* Action Buttons */}
+                  <RNView style={{ flexDirection: 'row', gap: 12, marginTop: 4 }}>
+                    <FlowButton
+                      label="Cancel"
+                      kind="secondary"
+                      onPress={() => setActiveNav('orders')}
+                      style={{ flex: 0.9, minHeight: 48, borderRadius: 999 }}
+                      labelStyle={{ fontSize: 15, fontWeight: '700' }}
                     />
-                  </View>
-
-                  <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
-                    <Pressable style={[styles.btnSecondary, { flex: 1 }]} onPress={() => setActiveNav('requests')}>
-                      <Text numberOfLines={1} style={styles.btnSecondaryText}>Cancel</Text>
-                    </Pressable>
-                    <Pressable
-                      style={[
-                        styles.btnPrimarySolid,
-                        { flex: 2 },
-                        (isRejectedOrder || isVerificationRequiredOrder) && { opacity: 0.5 },
-                      ]}
+                    <FlowButton
+                      label={paymentMethod === 'ONLINE' ? `Pay \u20b9${buttonAmt}` : `Confirm COD · \u20b9${buttonAmt}`}
+                      kind="primary"
                       disabled={isRejectedOrder || isVerificationRequiredOrder}
                       onPress={handleConfirmCheckout}
-                    >
-                      <Text numberOfLines={1} adjustsFontSizeToFit style={styles.btnPrimarySolidText}>
-                        {(() => {
-                          const total = getOrderPayableTotal(orderToCheck);
-                          const amt = Number.isInteger(total) ? String(total) : total.toFixed(2);
-                          return paymentMethod === 'ONLINE' ? `Pay \u20b9${amt}` : `Confirm COD · \u20b9${amt}`;
-                        })()}
-                      </Text>
-                    </Pressable>
-                  </View>
-                </View>
-              </View>
+                      style={{ flex: 1.65, minHeight: 48, borderRadius: 999 }}
+                      labelStyle={{ fontSize: 15, fontWeight: '700' }}
+                    />
+                  </RNView>
+                </RNView>
+              </FlowScreen>
             );
           })()}
 
@@ -6137,578 +5836,518 @@ function CustomerApp({
               sortedOrders[0];
             if (!trackedOrder) {
               return (
-                <View style={{ padding: 32, alignItems: 'center', gap: 14 }}>
-                  <Package size={48} color="#94A3B8" />
-                  <Text style={{ fontSize: 17, fontWeight: '800', color: '#1E293B' }}>No Active Deliveries</Text>
-                  <Text style={{ fontSize: 13, color: '#64748B', textAlign: 'center', maxWidth: 280 }}>
-                    You do not have any deliveries currently in progress.
-                  </Text>
-                  <Pressable style={styles.heroPrimaryButton} onPress={() => setActiveNav('orders')}>
-                    <Text style={styles.heroPrimaryButtonText}>View Order History</Text>
-                  </Pressable>
-                </View>
+                <RNView style={{ paddingHorizontal: horizontalPad, paddingTop: 28, alignItems: 'center', width: '100%', alignSelf: 'center', maxWidth: maxContentWidth }}>
+                  <FlowCard style={{ width: '100%', alignItems: 'center', gap: 12, paddingVertical: 32 }}>
+                    <Package size={44} color={flowColors.muted} />
+                    <CustomerText style={{ fontSize: 17, fontWeight: '700', color: flowColors.ink }}>No Active Deliveries</CustomerText>
+                    <CustomerText style={{ fontSize: 13.5, color: flowColors.muted, textAlign: 'center', maxWidth: 280 }}>
+                      You do not have any deliveries currently in progress.
+                    </CustomerText>
+                    <FlowButton label="View Order History" onPress={() => setActiveNav('orders')} style={{ minHeight: 46, borderRadius: 999, paddingHorizontal: 22 }} />
+                  </FlowCard>
+                </RNView>
               );
             }
             return ((activeTrackingOrder: Order) => {
               const partner = activeTrackingOrder.deliveryAssignments?.[0]?.partner || { name: '', phone: '', vehicle: '' };
               const pharmacyName = activeTrackingOrder.pharmacyAssignments?.[0]?.pharmacy?.name || activeTrackingOrder.preferredPharmacy || 'Partner Pharmacy';
               const customerAddress = activeTrackingOrder.address
-                ? `${activeTrackingOrder.address.line1}, ${activeTrackingOrder.address.area}, ${activeTrackingOrder.address.city}`
+                ? [activeTrackingOrder.address.line1, activeTrackingOrder.address.area, activeTrackingOrder.address.city].filter(Boolean).join(', ')
                 : '12, Gandhi Street, Adyar, Chennai';
-              const customerName = activeTrackingOrder.address?.receiverName || 'Priya Raman';
+              const customerName = activeTrackingOrder.address?.receiverName || 'Customer';
 
               const milestoneWeight = getOrderMilestoneProgress(activeTrackingOrder);
               const currentPhase = getDeliveryPhaseStep(activeTrackingOrder);
-              const isDeliveredOrder = milestoneWeight === 7;
-              const isOutForDeliveryOrder = milestoneWeight >= 5 && milestoneWeight < 7;
 
               const hasDeliveryCode = deliveryCodeOrderId === activeTrackingOrder.id && Boolean(deliveryCode);
               const deliveryOtp = hasDeliveryCode ? deliveryCode : '';
+              const statusBadgeText = activeTrackingOrder.status.replaceAll('_', ' ');
+              const codeBoxBg = dark ? '#2B2B2B' : '#F4F8F5';
+              const selectedChipBg = dark ? '#2B2B2B' : '#F1FAF0';
+              const pendingRingColor = dark ? '#444444' : '#CBD5E1';
+              const paymentStatusLabel =
+                activeTrackingOrder.paymentStatus === 'COD_PENDING'
+                  ? 'Payment Pending'
+                  : activeTrackingOrder.paymentStatus === 'PAID'
+                    ? 'Paid'
+                    : activeTrackingOrder.paymentStatus || 'Payment Pending';
 
               return (
-                <View>
-                  <View style={styles.screenGradientHeaderWrap}>
-                    <View
-                      style={[
-                        { paddingHorizontal: horizontalPad, width: '100%', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
-                        maxContentWidth ? { maxWidth: maxContentWidth } : null,
-                      ]}
-                    >
-                      <Text style={[styles.screenGradientHeading, isCompactScreen && { fontSize: 19.5 }]}>
-                        Order {activeTrackingOrder.publicId}
-                      </Text>
-                      <View style={styles.headerStatusBadgeDark}>
-                        <Text style={styles.headerStatusBadgeDarkText}>{activeTrackingOrder.status.replaceAll('_', ' ')}</Text>
-                      </View>
-                    </View>
-                  </View>
-                  <View
-                    style={[
-                      styles.screenBodyContainer,
-                      { paddingHorizontal: horizontalPad, gap: 18 },
-                      maxContentWidth ? { maxWidth: maxContentWidth } : null,
-                    ]}
+                <RNView
+                  style={{
+                    width: '100%',
+                    alignSelf: 'center',
+                    maxWidth: maxContentWidth,
+                    paddingHorizontal: horizontalPad,
+                    paddingTop: 4,
+                    gap: 14,
+                  }}
+                >
+                  {/* Header row */}
+                  <RNView
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: 8,
+                    }}
                   >
-
-                    {/* Mobile Toast Notice */}
-                    {mobileFeedbackNotice && (
-                      <View
-                        style={{
-                          backgroundColor: '#104D35',
-                          borderRadius: 12,
-                          paddingHorizontal: 16,
-                          paddingVertical: 12,
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                        }}
-                      >
-                        <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700', flex: 1 }}>{mobileFeedbackNotice}</Text>
-                        <Pressable onPress={() => setMobileFeedbackNotice(null)} style={{ padding: 4 }}>
-                          <X size={14} color="#FFFFFF" />
-                        </Pressable>
-                      </View>
-                    )}
-
-                    {/* =========================================================================
-                  1. SWIGGY / BLINKIT HERO LIVE STATUS BANNER
-                  ========================================================================= */}
-                    <View
+                    <CustomerText
+                      accessibilityRole="header"
                       style={{
-                        backgroundColor: '#FFFFFF',
-                        borderRadius: 20,
-                        padding: 22,
-                        gap: 16,
-                        borderWidth: 1,
-                        borderColor: '#E2E8F0',
-                        shadowColor: '#000000',
-                        shadowOffset: { width: 0, height: 4 },
-                        shadowOpacity: 0.06,
-                        shadowRadius: 10,
-                        elevation: 3,
+                        flexShrink: 1,
+                        fontSize: isCompactScreen ? 20 : 23,
+                        fontWeight: '700',
+                        letterSpacing: -0.5,
+                        color: flowColors.ink,
                       }}
                     >
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <View
-                          style={{
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            gap: 6,
-                            backgroundColor: '#F8FAFC',
-                            paddingHorizontal: 12,
-                            paddingVertical: 6,
-                            borderRadius: 14,
-                            borderWidth: 1,
-                            borderColor: '#E2E8F0',
-                          }}
-                        >
-                          <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: '#64748B' }} />
-                          <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#0F172A', letterSpacing: 0.5 }}>
-                            DELIVERY STATUS
-                          </Text>
-                        </View>
-                        <View
-                          style={{
-                            backgroundColor: '#F8FAFC',
-                            paddingHorizontal: 12,
-                            paddingVertical: 6,
-                            borderRadius: 10,
-                            borderWidth: 1,
-                            borderColor: '#E2E8F0',
-                          }}
-                        >
-                          <Text style={{ fontSize: 12, color: '#0F172A', fontWeight: '700' }}>
-                            #{activeTrackingOrder.publicId}
-                          </Text>
-                        </View>
-                      </View>
+                      Order {activeTrackingOrder.publicId}
+                    </CustomerText>
+                    <RNView
+                      style={{
+                        backgroundColor: dark ? '#2B2B2B' : '#DCF0D7',
+                        borderRadius: 999,
+                        paddingHorizontal: 12,
+                        paddingVertical: 6,
+                      }}
+                    >
+                      <CustomerText
+                        style={{
+                          fontSize: 11,
+                          fontWeight: '700',
+                          letterSpacing: 0.4,
+                          color: flowColors.darkGreen,
+                        }}
+                      >
+                        {statusBadgeText}
+                      </CustomerText>
+                    </RNView>
+                  </RNView>
 
-                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={{ fontSize: 24, fontWeight: '900', color: '#0F172A', letterSpacing: -0.4 }}>
-                            {isDeliveredOrder
-                              ? 'Delivered'
-                              : !partner.name
-                                ? 'Finding a Delivery Partner'
-                                : isOutForDeliveryOrder
-                                  ? 'Order is on the way'
-                                  : 'Order is being prepared'}
-                          </Text>
-                        </View>
-                        <Image
-                          source={cartoonDeliveryGuyImg}
-                          style={{ width: 92, height: 92 }}
-                          resizeMode="contain"
+                  {/* Mobile Toast Notice */}
+                  {mobileFeedbackNotice && (
+                    <RNView
+                      style={{
+                        backgroundColor: '#0B2210',
+                        borderRadius: 16,
+                        paddingHorizontal: 16,
+                        paddingVertical: 12,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                      }}
+                    >
+                      <CustomerText style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '600', flex: 1 }}>
+                        {mobileFeedbackNotice}
+                      </CustomerText>
+                      <RNPressable onPress={() => setMobileFeedbackNotice(null)} style={{ padding: 4 }}>
+                        <X size={14} color="#FFFFFF" />
+                      </RNPressable>
+                    </RNView>
+                  )}
+
+                  {/* Card 1: Live Map (when available) + Dark Forest Hero Status Card */}
+                  <CustomerTrackingMap
+                    key={activeTrackingOrder.id + activeTrackingOrder.status}
+                    order={activeTrackingOrder}
+                    mapsConfigured={Platform.OS !== 'web' && Boolean(Platform.OS === 'android' ? Constants.expoConfig?.extra?.androidMapsApiKey : Constants.expoConfig?.extra?.iosMapsApiKey)}
+                    onRequestRoute={(orderId) => api<TrackingRoute>(`/orders/${orderId}/tracking-route`, token)}
+                  />
+
+                  {/* Card 2: 4-Step Compact Horizontal Progress */}
+                  <FlowCard style={{ paddingVertical: 18, paddingHorizontal: 14 }}>
+                    <RNView style={{ flexDirection: 'row', position: 'relative' }}>
+                      <RNView
+                        style={{
+                          position: 'absolute',
+                          top: 13,
+                          left: '12.5%',
+                          right: '12.5%',
+                          height: 3,
+                          borderRadius: 2,
+                          backgroundColor: flowColors.border,
+                        }}
+                      >
+                        <RNView
+                          style={{
+                            height: '100%',
+                            borderRadius: 2,
+                            backgroundColor: customerColors.green,
+                            width: `${[0, 33.33, 66.66, 100][currentPhase - 1]}%`,
+                          }}
                         />
-                      </View>
-
-                      {/* 4-Step Blinkit / Swiggy Phase Line */}
-                      <View style={{ marginTop: 10 }}>
-                        <View style={{ height: 4, backgroundColor: '#E2E8F0', borderRadius: 2, position: 'relative' }}>
-                          <View
+                      </RNView>
+                      {[
+                        { num: 1, label: 'Placed', done: currentPhase >= 1 },
+                        { num: 2, label: 'Preparing', done: currentPhase >= 2 },
+                        { num: 3, label: 'On Way', done: currentPhase >= 3 },
+                        { num: 4, label: 'Delivered', done: currentPhase >= 4 },
+                      ].map((st) => (
+                        <RNView key={st.num} style={{ flex: 1, alignItems: 'center', gap: 8 }}>
+                          <RNView
                             style={{
-                              position: 'absolute',
-                              left: 0,
-                              top: 0,
-                              bottom: 0,
-                              width:
-                                currentPhase === 4
-                                  ? '100%'
-                                  : currentPhase === 3
-                                    ? '70%'
-                                    : currentPhase === 2
-                                      ? '35%'
-                                      : '10%',
-                              backgroundColor: '#146C43',
-                              borderRadius: 2,
+                              width: 28,
+                              height: 28,
+                              borderRadius: 14,
+                              backgroundColor: st.done ? customerColors.green : flowColors.surface,
+                              borderWidth: st.done ? 0 : 1.5,
+                              borderColor: pendingRingColor,
+                              alignItems: 'center',
+                              justifyContent: 'center',
                             }}
-                          />
-                        </View>
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 }}>
-                          {[
-                            { num: 1, label: 'Placed', done: currentPhase >= 1, active: currentPhase === 1 },
-                            { num: 2, label: 'Packed', done: currentPhase >= 2, active: currentPhase === 2 },
-                            { num: 3, label: 'On Way', done: currentPhase >= 3, active: currentPhase === 3 },
-                            { num: 4, label: 'Delivered', done: currentPhase >= 4, active: currentPhase === 4 },
-                          ].map((st) => (
-                            <View key={st.num} style={{ alignItems: 'center', gap: 4 }}>
-                              <View
+                          >
+                            {st.done ? (
+                              <Check size={13} color="#FFFFFF" />
+                            ) : (
+                              <CustomerText style={{ fontSize: 12, fontWeight: '600', color: flowColors.muted }}>
+                                {st.num}
+                              </CustomerText>
+                            )}
+                          </RNView>
+                          <CustomerText
+                            style={{
+                              fontSize: 12.5,
+                              fontWeight: st.done ? '700' : '500',
+                              color: st.done ? flowColors.ink : flowColors.muted,
+                              textAlign: 'center',
+                            }}
+                          >
+                            {st.label}
+                          </CustomerText>
+                        </RNView>
+                      ))}
+                    </RNView>
+                  </FlowCard>
+
+                  {/* Card 3: Delivery Instructions & Tip Rider */}
+                  <FlowCard style={{ padding: 20, gap: 16 }}>
+                    <RNView style={{ gap: 12 }}>
+                      <CustomerText style={{ fontSize: 17, fontWeight: '700', color: flowColors.ink, letterSpacing: -0.2 }}>
+                        {partner.name ? `Instructions for ${partner.name}` : 'Delivery Instructions'}
+                      </CustomerText>
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+                        {[
+                          { id: 'doorstep', label: 'Leave at doorstep', Icon: House },
+                          { id: 'no-bell', label: 'Do not ring bell', Icon: BellOff },
+                          { id: 'guard', label: 'Leave with guard', Icon: ShieldCheck },
+                          { id: 'call-gate', label: 'Call at gate', Icon: Phone },
+                          { id: 'pet', label: 'Pet at home', Icon: PawPrint },
+                        ].map((item) => {
+                          const isSelected = mobileInstructions.includes(item.id);
+                          const InstructionIcon = item.Icon;
+                          return (
+                            <RNPressable
+                              key={item.id}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected: isSelected }}
+                              style={{
+                                backgroundColor: isSelected ? selectedChipBg : flowColors.surface,
+                                borderWidth: isSelected ? 1.5 : 1,
+                                borderColor: isSelected ? (dark ? '#444444' : customerColors.green) : flowColors.border,
+                                paddingHorizontal: 14,
+                                paddingVertical: 9,
+                                borderRadius: 999,
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                gap: 6,
+                              }}
+                              onPress={() => {
+                                if (isSelected) {
+                                  setMobileInstructions(mobileInstructions.filter((id) => id !== item.id));
+                                  setMobileFeedbackNotice(`Removed: "${item.label}".`);
+                                } else {
+                                  setMobileInstructions([...mobileInstructions, item.id]);
+                                  setMobileFeedbackNotice(
+                                    partner.name
+                                      ? `"${item.label}" instruction delivered to ${partner.name}!`
+                                      : `"${item.label}" instruction saved.`,
+                                  );
+                                }
+                              }}
+                            >
+                              <InstructionIcon size={14} color={isSelected ? customerColors.green : flowColors.muted} />
+                              <CustomerText style={{ fontSize: 13, fontWeight: '600', color: isSelected ? flowColors.darkGreen : flowColors.muted }}>
+                                {item.label}
+                              </CustomerText>
+                              {isSelected ? <Check size={12} color={flowColors.darkGreen} /> : null}
+                            </RNPressable>
+                          );
+                        })}
+                      </ScrollView>
+                    </RNView>
+
+                    <RNView
+                      style={{
+                        flexDirection: 'row',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: 10,
+                      }}
+                    >
+                      <RNView style={{ gap: 1 }}>
+                        <CustomerText style={{ fontSize: 15, fontWeight: '700', color: flowColors.ink }}>
+                          Tip Rider
+                        </CustomerText>
+                        <CustomerText style={{ fontSize: 12, color: flowColors.muted }}>
+                          {partner.name ? `100% goes to ${partner.name}` : '100% goes to rider'}
+                        </CustomerText>
+                      </RNView>
+                      <RNView style={{ flexDirection: 'row', gap: 8 }}>
+                        {[20, 30, 50, 100].map((amt) => {
+                          const isSelected = mobileTrackingTip === amt;
+                          return (
+                            <RNPressable
+                              key={amt}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected: isSelected }}
+                              style={{
+                                backgroundColor: isSelected ? customerColors.green : flowColors.surface,
+                                borderWidth: 1,
+                                borderColor: isSelected ? (dark ? '#444444' : customerColors.green) : flowColors.border,
+                                paddingHorizontal: 11,
+                                paddingVertical: 8,
+                                borderRadius: 12,
+                              }}
+                              onPress={() => {
+                                if (isSelected) {
+                                  setMobileTrackingTip(null);
+                                  setMobileFeedbackNotice('Tip removed.');
+                                } else {
+                                  setMobileTrackingTip(amt);
+                                  setMobileFeedbackNotice(
+                                    partner.name
+                                      ? `₹${amt} tip added for ${partner.name}!`
+                                      : `₹${amt} rider tip added.`,
+                                  );
+                                }
+                              }}
+                            >
+                              <CustomerText style={{ fontSize: 13, fontWeight: '700', color: isSelected ? '#FFFFFF' : flowColors.ink }}>
+                                ₹{amt}
+                              </CustomerText>
+                            </RNPressable>
+                          );
+                        })}
+                      </RNView>
+                    </RNView>
+                  </FlowCard>
+
+                  {/* Card 4: Delivery Handoff Code */}
+                  <FlowCard style={{ padding: 20, gap: 10 }}>
+                    <CustomerText style={{ fontSize: 17, fontWeight: '700', color: flowColors.ink, letterSpacing: -0.2 }}>
+                      Delivery Handoff Code
+                    </CustomerText>
+                    <CustomerText style={{ fontSize: 13, color: flowColors.muted, lineHeight: 18 }}>
+                      Give this code to the rider on arrival.
+                    </CustomerText>
+                    {hasDeliveryCode && deliveryCodeExpiry ? (
+                      <CustomerText style={{ fontSize: 12, color: flowColors.muted }}>
+                        Expires {new Date(deliveryCodeExpiry).toLocaleTimeString()}
+                      </CustomerText>
+                    ) : null}
+                    <RNView
+                      style={{
+                        backgroundColor: codeBoxBg,
+                        borderRadius: 16,
+                        paddingVertical: 10,
+                        paddingLeft: 18,
+                        paddingRight: 10,
+                        marginTop: 2,
+                        flexDirection: 'row',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 12,
+                      }}
+                    >
+                      <RNView style={{ flexDirection: 'row', alignItems: 'center', gap: 14, flex: 1 }}>
+                        {Array.from({ length: 6 }).map((_, idx) => (
+                          <CustomerText
+                            key={idx}
+                            style={{
+                              fontSize: deliveryOtp ? 20 : 18,
+                              fontWeight: '700',
+                              color: deliveryOtp ? flowColors.darkGreen : flowColors.muted,
+                            }}
+                          >
+                            {deliveryOtp ? deliveryOtp[idx] : '–'}
+                          </CustomerText>
+                        ))}
+                      </RNView>
+                      <RNPressable
+                        accessibilityRole="button"
+                        onPress={() => void requestDeliveryCode(activeTrackingOrder.id)}
+                        style={{
+                          backgroundColor: customerColors.green,
+                          borderRadius: 999,
+                          minHeight: 40,
+                          paddingHorizontal: 18,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <CustomerText numberOfLines={1} style={{ color: '#FFFFFF', fontSize: 13.5, fontWeight: '700' }}>
+                          {deliveryOtp ? 'Refresh Code' : 'Get Code'}
+                        </CustomerText>
+                      </RNPressable>
+                    </RNView>
+                  </FlowCard>
+
+                  {/* Card 5: 7-Milestone Order Progress */}
+                  <FlowCard style={{ padding: 20, gap: 0 }}>
+                    <RNPressable
+                      accessibilityRole="button"
+                      style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
+                      onPress={() => setMobileTimelineExpanded(!mobileTimelineExpanded)}
+                    >
+                      <CustomerText style={{ fontSize: 17, fontWeight: '700', color: flowColors.ink, letterSpacing: -0.2 }}>
+                        Order Progress
+                      </CustomerText>
+                      <RNView style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                        <CustomerText style={{ fontSize: 13, color: customerColors.green, fontWeight: '700' }}>
+                          {mobileTimelineExpanded ? 'Hide' : 'Show'}
+                        </CustomerText>
+                        <ChevronDown size={13} color={customerColors.green} />
+                      </RNView>
+                    </RNPressable>
+
+                    {mobileTimelineExpanded && (
+                      <RNView style={{ marginTop: 16 }}>
+                        {[
+                          { key: 'CONFIRMED', label: '1. Order Confirmed' },
+                          { key: 'PREPARING', label: '2. Preparing' },
+                          { key: 'READY', label: '3. Ready for Pickup' },
+                          { key: 'ASSIGNED', label: '4. Rider Assigned' },
+                          { key: 'PICKED_UP', label: '5. Picked Up' },
+                          { key: 'IN_DELIVERY', label: '6. On the Way' },
+                          { key: 'DELIVERED', label: '7. Delivered' },
+                        ].map((step, idx) => {
+                          const thisWeight = idx + 1;
+                          const isDone = milestoneWeight >= thisWeight;
+                          return (
+                            <RNView key={step.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, position: 'relative', paddingBottom: idx < 6 ? 18 : 0 }}>
+                              {idx < 6 && (
+                                <RNView
+                                  style={{
+                                    position: 'absolute',
+                                    left: 12,
+                                    top: 26,
+                                    bottom: 0,
+                                    width: 2,
+                                    backgroundColor: milestoneWeight > thisWeight ? customerColors.green : flowColors.border,
+                                  }}
+                                />
+                              )}
+                              <RNView
                                 style={{
-                                  width: 22,
-                                  height: 22,
-                                  borderRadius: 11,
-                                  backgroundColor: st.done ? '#146C43' : st.active ? '#FFFFFF' : '#F8FAFC',
-                                  borderWidth: st.active ? 2 : st.done ? 0 : 1.5,
-                                  borderColor: st.active ? '#146C43' : '#CBD5E1',
+                                  width: 26,
+                                  height: 26,
+                                  borderRadius: 13,
+                                  backgroundColor: isDone ? customerColors.green : flowColors.surface,
+                                  borderWidth: isDone ? 0 : 1.5,
+                                  borderColor: pendingRingColor,
                                   alignItems: 'center',
                                   justifyContent: 'center',
                                 }}
                               >
-                                {st.done ? (
+                                {isDone ? (
                                   <Check size={12} color="#FFFFFF" />
                                 ) : (
-                                  <Text
-                                    style={{
-                                      fontSize: 10,
-                                      color: st.active ? '#146C43' : '#94A3B8',
-                                      fontWeight: '700',
-                                    }}
-                                  >
-                                    {st.num}
-                                  </Text>
+                                  <CustomerText style={{ fontSize: 11.5, fontWeight: '600', color: flowColors.muted }}>
+                                    {thisWeight}
+                                  </CustomerText>
                                 )}
-                              </View>
-                              <Text
+                              </RNView>
+                              <CustomerText
                                 style={{
-                                  fontSize: 11,
-                                  fontWeight: st.active ? '800' : '600',
-                                  color: st.active ? '#0F172A' : '#64748B',
+                                  flex: 1,
+                                  fontSize: 14.5,
+                                  fontWeight: isDone ? '700' : '500',
+                                  color: isDone ? flowColors.ink : flowColors.muted,
                                 }}
                               >
-                                {st.label}
-                              </Text>
-                            </View>
-                          ))}
-                        </View>
-                      </View>
-                    </View>
+                                {step.label}
+                              </CustomerText>
+                            </RNView>
+                          );
+                        })}
+                      </RNView>
+                    )}
+                  </FlowCard>
 
-                    <CustomerTrackingMap
-                      order={activeTrackingOrder}
-                      mapsConfigured={Platform.OS !== 'web' && Boolean(Platform.OS === 'android' ? Constants.expoConfig?.extra?.androidMapsApiKey : Constants.expoConfig?.extra?.iosMapsApiKey)}
-                      onRequestRoute={(orderId) => api<TrackingRoute>(`/orders/${orderId}/tracking-route`, token)}
+                  {/* Card 6: Delivering To */}
+                  <FlowCard style={{ padding: 20, gap: 8 }}>
+                    <RNView style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <House size={15} color={customerColors.green} />
+                      <CustomerText style={{ fontSize: 13, fontWeight: '700', color: flowColors.darkGreen }}>
+                        Delivering To:
+                      </CustomerText>
+                    </RNView>
+                    <CustomerText style={{ fontSize: 16.5, fontWeight: '700', color: flowColors.ink }}>
+                      {customerName}
+                    </CustomerText>
+                    <CustomerText style={{ fontSize: 13.5, color: flowColors.muted, lineHeight: 19 }}>
+                      {customerAddress}
+                    </CustomerText>
+
+                    <RNView style={{ height: 1, backgroundColor: flowColors.border, marginVertical: 6 }} />
+
+                    <RNView style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+                      <RNView style={{ flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1 }}>
+                        <Storefront size={17} color={customerColors.green} />
+                        <CustomerText style={{ fontSize: 13, color: flowColors.muted, flexShrink: 1 }}>
+                          Pharmacy: <CustomerText style={{ fontWeight: '700', color: flowColors.ink }}>{pharmacyName}</CustomerText>
+                        </CustomerText>
+                      </RNView>
+                      <RNView style={{ alignItems: 'flex-end', flexShrink: 1, gap: 2 }}>
+                        <CustomerText style={{ fontSize: 13, fontWeight: '700', color: flowColors.ink, textAlign: 'right' }}>
+                          {activeTrackingOrder.paymentMethod === 'COD' ? 'Cash on Delivery' : 'Online Payment'} {'\u00b7'} {'\u20b9'}{getOrderPayableTotal(activeTrackingOrder).toFixed(2)}
+                        </CustomerText>
+                        <CustomerText
+                          style={{
+                            fontSize: 12,
+                            fontWeight: '700',
+                            color: activeTrackingOrder.paymentStatus === 'PAID'
+                              ? flowColors.darkGreen
+                              : dark ? '#F7CC8A' : '#B45309',
+                          }}
+                        >
+                          {paymentStatusLabel}
+                        </CustomerText>
+                      </RNView>
+                    </RNView>
+                  </FlowCard>
+
+                  {/* Bottom Action Row */}
+                  <RNView style={{ flexDirection: 'row', gap: 10 }}>
+                    <FlowButton
+                      label="Orders"
+                      kind="secondary"
+                      onPress={() => setActiveNav('orders')}
+                      style={{ flex: 1, minHeight: 48, borderRadius: 999 }}
+                      labelStyle={{ fontSize: 14.5, fontWeight: '700' }}
                     />
-                    {/* =========================================================================
-                  3. DELIVERY PARTNER PROFILE & ACTIONS (SWIGGY / BLINKIT STYLE)
-                  ========================================================================= */}
-                    <View style={styles.whiteCard}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 14, borderBottomWidth: 1, borderColor: '#E7EEEA' }}>
-                        <View style={[styles.riderAvatar, { backgroundColor: '#ECFDF5', overflow: 'hidden' }]}>
-                          <Image source={cartoonDeliveryGuyImg} style={{ width: 48, height: 48 }} resizeMode="contain" />
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                            <Text style={styles.riderNameTitle}>{partner.name || 'Assigning Delivery Partner'}</Text>
-                            <View style={{ backgroundColor: '#E8F5EC', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8 }}>
-                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                                <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#146C43' }}>
-                                  {partner.name ? 'Assigned' : 'Dispatching'}
-                                </Text>
-                              </View>
-                            </View>
-                          </View>
-                          {partner.vehicle ? <Text style={styles.metaLineText}>Vehicle: {partner.vehicle}</Text> : null}
-                          <Text style={[styles.metaLineText, { color: '#146C43', fontWeight: '700', marginTop: 2 }]}>
-                            Status: {isOutForDeliveryOrder
-                              ? 'On the way'
-                              : isDeliveredOrder
-                                ? 'Delivered'
-                                : activeTrackingOrder.status.replaceAll('_', ' ').toLowerCase()}
-                          </Text>
-                        </View>
-                      </View>
-
-                      {/* Call Rider Button (only when phone is available) */}
-                      {partner.phone ? (
-                        <Pressable
-                          style={{
-                            backgroundColor: '#146C43',
-                            borderRadius: 12,
-                            paddingVertical: 11,
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: 8,
-                            marginTop: 12,
-                          }}
-                          onPress={() => Linking.openURL(`tel:${partner.phone}`)}
-                        >
-                          <Phone size={14} color="#FFFFFF" />
-                          <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '800' }}>
-                            Call Rider ({partner.phone})
-                          </Text>
-                        </Pressable>
-                      ) : null}
-
-                      {/* Quick Delivery Instructions */}
-                      <View style={{ marginTop: 14 }}>
-                        <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#111827', marginBottom: 8 }}>
-                          {partner.name ? `Instructions for ${partner.name}` : 'Delivery Instructions'}
-                        </Text>
-                        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                          {[
-                            { id: 'doorstep', label: 'Leave at doorstep', Icon: House },
-                            { id: 'no-bell', label: 'Do not ring bell', Icon: BellOff },
-                            { id: 'guard', label: 'Leave with guard', Icon: ShieldCheck },
-                            { id: 'call-gate', label: 'Call at gate', Icon: Phone },
-                            { id: 'pet', label: 'Pet at home', Icon: PawPrint },
-                          ].map((item) => {
-                            const isSelected = mobileInstructions.includes(item.id);
-                            const InstructionIcon = item.Icon;
-                            return (
-                              <Pressable
-                                key={item.id}
-                                style={{
-                                  backgroundColor: isSelected ? '#E8F5EC' : '#F5F7F6',
-                                  borderWidth: 1,
-                                  borderColor: isSelected ? '#146C43' : '#D9E2DC',
-                                  paddingHorizontal: 12,
-                                  paddingVertical: 7,
-                                  borderRadius: 16,
-                                  flexDirection: 'row',
-                                  alignItems: 'center',
-                                  gap: 4,
-                                }}
-                                onPress={() => {
-                                  if (isSelected) {
-                                    setMobileInstructions(mobileInstructions.filter((id) => id !== item.id));
-                                    setMobileFeedbackNotice(`Removed: "${item.label}".`);
-                                  } else {
-                                    setMobileInstructions([...mobileInstructions, item.id]);
-                                    setMobileFeedbackNotice(`"${item.label}" instruction delivered to ${partner.name}!`);
-                                  }
-                                }}
-                              >
-                                <InstructionIcon size={13} color={isSelected ? '#146C43' : '#66716B'} />
-                                <Text style={{ fontSize: 11.5, fontWeight: '700', color: isSelected ? '#146C43' : '#66716B' }}>
-                                  {item.label}
-                                </Text>
-                                {isSelected && <Check size={11} color="#146C43" />}
-                              </Pressable>
-                            );
-                          })}
-                        </ScrollView>
-                      </View>
-
-                      {/* Tip Delivery Partner */}
-                      <View style={{ marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderColor: '#E7EEEA', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <View>
-                          <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#111827' }}>Tip Rider</Text>
-                          <Text style={{ fontSize: 11, color: '#8F9A94' }}>{partner.name ? `100% goes to ${partner.name}` : '100% goes to rider'}</Text>
-                        </View>
-                        <View style={{ flexDirection: 'row', gap: 6 }}>
-                          {[20, 30, 50, 100].map((amt) => {
-                            const isSelected = mobileTrackingTip === amt;
-                            return (
-                              <Pressable
-                                key={amt}
-                                style={{
-                                  backgroundColor: isSelected ? '#146C43' : '#FFFFFF',
-                                  borderWidth: 1,
-                                  borderColor: isSelected ? '#146C43' : '#D9E2DC',
-                                  paddingHorizontal: 10,
-                                  paddingVertical: 6,
-                                  borderRadius: 8,
-                                }}
-                                onPress={() => {
-                                  if (isSelected) {
-                                    setMobileTrackingTip(null);
-                                    setMobileFeedbackNotice('Tip removed.');
-                                  } else {
-                                    setMobileTrackingTip(amt);
-                                    setMobileFeedbackNotice(`₹${amt} tip added for ${partner.name}!`);
-                                  }
-                                }}
-                              >
-                                <Text style={{ fontSize: 11.5, fontWeight: '800', color: isSelected ? '#FFFFFF' : '#111827' }}>
-                                  ₹{amt}
-                                </Text>
-                              </Pressable>
-                            );
-                          })}
-                        </View>
-                      </View>
-                    </View>
-
-                    {/* =========================================================================
-                  4. DELIVERY HANDOFF VERIFICATION CARD
-                  ========================================================================= */}
-                    <View
-                      style={{
-                        backgroundColor: '#FFFFFF',
-                        borderWidth: 1,
-                        borderColor: '#D9E2DC',
-                        borderRadius: 16,
-                        padding: 16,
-                        gap: 10,
-                        shadowColor: '#000000',
-                        shadowOffset: { width: 0, height: 1 },
-                        shadowOpacity: 0.05,
-                        shadowRadius: 3,
-                        elevation: 1,
-                      }}
-                    >
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                        <Text style={{ fontSize: 15, fontWeight: '800', color: '#111827' }}>
-                          Delivery Handoff Code
-                        </Text>
-                        <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#D1D5DB', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                            <ShieldCheck size={13} color="#000000" />
-                            <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#000000' }}>Tamper Seal #MD-9982</Text>
-                          </View>
-                        </View>
-                      </View>
-
-                      <Text style={{ fontSize: 12.5, color: '#64748B', lineHeight: 18 }}>
-                        Give this code to the rider on arrival.
-                      </Text>
-
-                      {hasDeliveryCode && deliveryCodeExpiry ? (
-                        <Text style={{ fontSize: 11.5, color: '#8F9A94' }}>
-                          Expires {new Date(deliveryCodeExpiry).toLocaleTimeString()}
-                        </Text>
-                      ) : null}
-
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4, flexWrap: 'wrap', gap: 12 }}>
-                        <Text
-                          style={{
-                            fontSize: 26,
-                            fontWeight: '800',
-                            letterSpacing: 6,
-                            color: '#146C43',
-                            fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
-                          }}
-                        >
-                          {deliveryOtp || '------'}
-                        </Text>
-                        <Pressable
-                          style={{
-                            backgroundColor: '#3FC026',
-                            borderRadius: 11,
-                            minHeight: 42,
-                            paddingVertical: 10,
-                            paddingHorizontal: 14,
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                          }}
-                          onPress={() => void requestDeliveryCode(activeTrackingOrder.id)}
-                        >
-                          <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '800' }}>
-                            {deliveryOtp ? 'Refresh Code' : 'Get Code'}
-                          </Text>
-                        </Pressable>
-                      </View>
-                    </View>
-
-                    {/* =========================================================================
-                  5. DETAILED 7-MILESTONE TIMELINE (PRESERVING ALL 7 MILESTONES)
-                  ========================================================================= */}
-                    <View style={styles.whiteCard}>
-                      <Pressable
-                        style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
-                        onPress={() => setMobileTimelineExpanded(!mobileTimelineExpanded)}
-                      >
-                        <View>
-                          <Text style={{ fontSize: 15, fontWeight: '800', color: '#111827' }}>
-                            Order Progress
-                          </Text>
-                        </View>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                          <Text style={{ fontSize: 12, color: '#146C43', fontWeight: '700' }}>
-                            {mobileTimelineExpanded ? 'Hide' : 'Show'}
-                          </Text>
-                          <ChevronDown size={14} color="#146C43" />
-                        </View>
-                      </Pressable>
-
-                      {mobileTimelineExpanded && (
-                        <View style={{ marginTop: 16 }}>
-                          {[
-                            { key: 'CONFIRMED', label: '1. Order Confirmed' },
-                            { key: 'PREPARING', label: '2. Preparing' },
-                            { key: 'READY', label: '3. Ready for Pickup' },
-                            { key: 'ASSIGNED', label: '4. Rider Assigned' },
-                            { key: 'PICKED_UP', label: '5. Picked Up' },
-                            { key: 'IN_DELIVERY', label: '6. On the Way' },
-                            { key: 'DELIVERED', label: '7. Delivered' },
-                          ].map((step, idx) => {
-                            const stepWeights: Record<string, number> = {
-                              CONFIRMED: 1,
-                              PREPARING: 2,
-                              READY: 3,
-                              ASSIGNED: 4,
-                              PICKED_UP: 5,
-                              IN_DELIVERY: 6,
-                              DELIVERED: 7,
-                            };
-                            const currentWeight = milestoneWeight;
-                            const thisWeight = stepWeights[step.key] || 1;
-                            const isDone = currentWeight >= thisWeight;
-                            const isCurrent = currentWeight === thisWeight;
-
-                            return (
-                              <View key={step.key} style={{ flexDirection: 'row', gap: 14, position: 'relative', paddingBottom: idx < 6 ? 20 : 0 }}>
-                                {idx < 6 && (
-                                  <View
-                                    style={{
-                                      position: 'absolute',
-                                      left: 13,
-                                      top: 26,
-                                      bottom: 0,
-                                      width: 2,
-                                      backgroundColor: isDone && currentWeight > thisWeight ? '#146C43' : '#D9E2DC',
-                                    }}
-                                  />
-                                )}
-                                <View style={[styles.stepCircle, isDone && styles.stepCircleDone]}>
-                                  {isDone ? <Check size={12} color="#FFFFFF" /> : <Text style={styles.stepNum}>{idx + 1}</Text>}
-                                </View>
-                                <View style={{ flex: 1, justifyContent: 'center' }}>
-                                  <Text
-                                    style={[
-                                      styles.stepLabel,
-                                      isCurrent && { color: '#146C43', fontWeight: '800' },
-                                      isDone && { color: '#111827', fontWeight: '700' },
-                                    ]}
-                                  >
-                                    {step.label}
-                                  </Text>
-                                </View>
-                              </View>
-                            );
-                          })}
-                        </View>
-                      )}
-                    </View>
-
-                    {/* =========================================================================
-                  6. ORDER PACKAGE DETAILS & DELIVERY DESTINATION
-                  ========================================================================= */}
-                    <View style={styles.whiteCard}>
-                      <View style={{ gap: 10 }}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                          <House size={16} color="#146C43" />
-                          <Text style={{ fontSize: 13, fontWeight: '800', color: '#111827' }}>Delivering To:</Text>
-                        </View>
-                        <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#111827' }}>{customerName}</Text>
-                        <Text style={{ fontSize: 12, color: '#66716B', lineHeight: 16 }}>{customerAddress}</Text>
-
-                        <View style={{ height: 1, backgroundColor: '#E7EEEA', marginVertical: 4 }} />
-
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                            <Image source={pharmacyShopIcon} style={{ width: 18, height: 18 }} resizeMode="contain" />
-                            <Text style={{ fontSize: 12.5, color: '#66716B' }}>
-                              Pharmacy: <Text style={{ fontWeight: '700', color: '#111827' }}>{pharmacyName}</Text>
-                            </Text>
-                          </View>
-                          <View style={{ alignItems: 'flex-end', flexShrink: 1 }}>
-                            <Text style={{ fontSize: 12, fontWeight: '800', color: '#146C43', textAlign: 'right' }}>
-                              {activeTrackingOrder.paymentMethod === 'COD' ? 'Cash on Delivery' : 'Online Payment'} {'\u00b7'} {'\u20b9'}{getOrderPayableTotal(activeTrackingOrder).toFixed(2)}
-                            </Text>
-                            <Text style={{ fontSize: 11, fontWeight: '700', color: activeTrackingOrder.paymentStatus === 'COD_PENDING' ? '#A16207' : '#66716B' }}>
-                              {activeTrackingOrder.paymentStatus === 'COD_PENDING' ? 'Payment Pending' : activeTrackingOrder.paymentStatus === 'PAID' ? 'Paid' : activeTrackingOrder.paymentStatus || 'Payment Pending'}
-                            </Text>
-                          </View>
-                        </View>
-                      </View>
-                    </View>
-
-                    {/* =========================================================================
-                  7. ACTION BUTTONS (PRESERVING ALL FEATURES EXACTLY)
-                  ========================================================================= */}
-                    <View style={{ flexDirection: 'row', gap: 10 }}>
-                      <Pressable style={[styles.btnSecondary, { flex: 1 }]} onPress={() => setActiveNav('orders')}>
-                        <Text numberOfLines={1} style={styles.btnSecondaryText}>Orders</Text>
-                      </Pressable>
-                      <Pressable
-                        style={[styles.btnSecondary, { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }]}
-                        onPress={() => setActiveReceiptOrder(activeTrackingOrder)}
-                      >
-                        <Receipt size={14} color="#111827" />
-                        <Text numberOfLines={1} style={styles.btnSecondaryText}>Receipt</Text>
-                      </Pressable>
-                      <Pressable
-                        style={[styles.btnPrimarySolid, { flex: 1.15, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }]}
-                        onPress={() => handleReorder(activeTrackingOrder)}
-                      >
-                        <RotateCcw size={14} color="#FFFFFF" />
-                        <Text numberOfLines={1} style={styles.btnPrimarySolidText}>Reorder</Text>
-                      </Pressable>
-                    </View>
-                  </View>
-                </View>
+                    <FlowButton
+                      label="Receipt"
+                      kind="secondary"
+                      icon={Receipt}
+                      onPress={() => setActiveReceiptOrder(activeTrackingOrder)}
+                      style={{ flex: 1, minHeight: 48, borderRadius: 999 }}
+                      labelStyle={{ fontSize: 14.5, fontWeight: '700' }}
+                    />
+                    <FlowButton
+                      label="Reorder"
+                      kind="primary"
+                      icon={RotateCcw}
+                      onPress={() => handleReorder(activeTrackingOrder)}
+                      style={{ flex: 1.15, minHeight: 48, borderRadius: 999 }}
+                      labelStyle={{ fontSize: 14.5, fontWeight: '700' }}
+                    />
+                  </RNView>
+                </RNView>
               );
             })(trackedOrder);
           })()}
@@ -6716,711 +6355,819 @@ function CustomerApp({
           {/* =========================================================================
             VIEW 10: ORDER HISTORY (EXACT MATCH TO IMAGE 3 REFERENCE)
             ========================================================================= */}
-          {activeNav === 'orders' && (
-            <View>
-              <ScreenGradientHeader
+          {activeNav === 'orders' && (() => {
+            const visibleOrders = orderHistory.slice(0, visibleOrderCount);
+            const remainingCount = Math.max(0, orderHistory.length - visibleOrders.length);
+            return (
+              <FlowScreen
                 title="Order History"
-                subtitle=""
-                horizontalPad={horizontalPad}
-                compact={isCompactScreen}
-                maxContentWidth={maxContentWidth}
-              />
-              <View
-                style={[
-                  styles.screenBodyContainer,
-                  { paddingHorizontal: horizontalPad },
-                  maxContentWidth ? { maxWidth: maxContentWidth } : null,
-                ]}
+                padding={horizontalPad}
+                maxWidth={maxContentWidth}
               >
+                <FlowFilters
+                  options={orderHistoryOptions}
+                  selected={orderHistoryFilter}
+                  onChange={(next) => {
+                    setOrderHistoryFilter(next);
+                    setVisibleOrderCount(10);
+                  }}
+                />
+                <RNView style={[flowLayout.stack, styles.flowOrderList]}>
+                  {visibleOrders.map((order) => {
+                    const quote = isQuotationReady(order);
+                    const needsPayment = needsCustomerPayment(order);
+                    const delivered = getOrderMilestoneProgress(order) === 7;
+                    const status = formatRequiredStatus(order.status, order.prescriptionVerificationStatus, order.paymentStatus);
+                    const isCancelled = ['CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'UNAVAILABLE', 'PHARMACY_UNAVAILABLE'].includes((order.status || '').toUpperCase().trim());
+                    const count = order.items?.length || 0;
+                    const qty = order.items?.reduce((total, item) => total + (item.quantity || 1), 0) || 1;
+                    const estimateLabel = count === 1 ? '1 medicine' : `${count} medicines`;
+                    const rawDesc = order.items?.map(({ description }) => description).join(', ') || '';
+                    const item = quote
+                      ? (count ? `Pharmacist verified Rx · ${estimateLabel}` : 'Pharmacist verified Rx')
+                      : isCancelled && (!rawDesc || /^prescription attached/i.test(rawDesc))
+                        ? 'Prescription request cancelled'
+                        : delivered && order.paymentMethod === 'COD'
+                          ? 'Delivered safely – Cash on Delivery'
+                          : delivered && order.paymentMethod === 'ONLINE'
+                            ? 'Delivered safely – Online Payment'
+                            : rawDesc
+                              ? `${rawDesc} · Qty: ${qty}`
+                              : `Prescription request · Qty: ${qty}`;
+                    const primary = quote || needsPayment
+                      ? { label: quote ? 'Review Estimate' : 'Pay Now', onPress: () => openRecentOrder(order) }
+                      : !delivered && isOrderTrackable(order)
+                        ? { label: 'Track Delivery', onPress: () => openRecentOrder(order) }
+                        : undefined;
 
-                {/* Filter Tabs (Exact match to Image 3: All Orders, Active, Delivered, Cancelled) */}
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
-                  {['ALL', 'ACTIVE', 'DELIVERED', 'CANCELLED'].map((flt) => {
-                    const isActive = orderHistoryFilter === flt;
                     return (
-                      <Pressable
-                        key={flt}
-                        style={[styles.areaFilterPill, isActive && styles.areaFilterPillActive]}
-                        onPress={() => setOrderHistoryFilter(flt as any)}
-                      >
-                        <Text style={[styles.areaFilterPillText, isActive && styles.areaFilterPillTextActive]}>
-                          {flt === 'ALL' ? 'All Orders' : flt.charAt(0) + flt.slice(1).toLowerCase()}
-                        </Text>
-                      </Pressable>
+                      <OrderHistoryCard
+                        key={order.id}
+                        id={order.publicId}
+                        date={formatOrderedDate(order.createdAt)}
+                        status={quote ? 'Quotation Ready' : delivered ? 'Delivered' : routingStatus(order) || status.label}
+                        tone={quote ? 'amber' : delivered ? 'emerald' : status.tone}
+                        pharmacy={order.pharmacyAssignments?.[0]?.pharmacy?.name || order.preferredPharmacy || 'Partner pharmacy'}
+                        item={item}
+                        primary={primary}
+                        onReceipt={() => { setActiveReceiptOrder(order); setActiveNav('payments'); }}
+                        onReorder={() => count ? handleReorder(order) : setActiveNav('pharmacies')}
+                      />
                     );
                   })}
-                </ScrollView>
-
-                {/* Orders List */}
-                <View style={{ gap: 14 }}>
-                  {sortedOrders
-                    .filter((o) => {
-                      const normStatus = (o.status || '').toUpperCase().trim();
-                      if (orderHistoryFilter === 'ACTIVE') return ['CONFIRMED', 'PAYMENT_SUCCESSFUL', 'PREPARING', 'READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(normStatus) || isQuotationReady(o) || needsCustomerPayment(o);
-                      if (orderHistoryFilter === 'DELIVERED') return getOrderMilestoneProgress(o) === 7;
-                      if (orderHistoryFilter === 'CANCELLED') return ['CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'UNAVAILABLE', 'PHARMACY_UNAVAILABLE'].includes(normStatus);
-                      return true;
-                    })
-                    .map((ord) => {
-                      const isQuoteReady = isQuotationReady(ord);
-                      const needsPay = needsCustomerPayment(ord);
-                      const isDeliveredOrderCard = getOrderMilestoneProgress(ord) === 7;
-                      const payableAmt = getOrderPayableTotal(ord);
-                      const totalQty = ord.items?.reduce((sum, it) => sum + (it.quantity || 1), 0) || ord.items?.length || 1;
-                      const pharmacyName = ord.pharmacyAssignments?.[0]?.pharmacy?.name || ord.preferredPharmacy || 'Partner pharmacy';
-                      const statusInfo = formatRequiredStatus(ord.status, ord.prescriptionVerificationStatus, ord.paymentStatus);
-
-                      return (
-                        <View
-                          key={ord.id}
-                          style={[
-                            styles.orderCardExact,
-                            isQuoteReady && styles.orderCardExactQuoteReady,
-                          ]}
-                        >
-                          {/* Row 1: Header (Green Order ID + Pill Status Badge - Exact Image 3) */}
-                          <View style={styles.orderCardHeaderRow}>
-                            <Text style={styles.orderCardPublicId}>{ord.publicId}</Text>
-                            {isQuoteReady ? (
-                              <View style={styles.orderBadgeQuoteReady}>
-                                <Text style={styles.orderBadgeQuoteReadyText}>QUOTATION READY</Text>
-                              </View>
-                            ) : isDeliveredOrderCard ? (
-                              <View style={styles.orderBadgeDelivered}>
-                                <Text style={styles.orderBadgeDeliveredText}>DELIVERED</Text>
-                              </View>
-                            ) : (
-                              <View
-                                style={[
-                                  styles.orderBadgeGeneric,
-                                  {
-                                    backgroundColor:
-                                      statusInfo.tone === 'rose'
-                                        ? '#FEE2E2'
-                                        : statusInfo.tone === 'amber'
-                                        ? '#FEF3C7'
-                                        : statusInfo.tone === 'emerald'
-                                        ? '#DCFCE7'
-                                        : '#F1F5F9',
-                                  },
-                                ]}
-                              >
-                                <Text
-                                  style={[
-                                    styles.orderBadgeGenericText,
-                                    {
-                                      color:
-                                        statusInfo.tone === 'rose'
-                                          ? '#991B1B'
-                                          : statusInfo.tone === 'amber'
-                                          ? '#92400E'
-                                          : statusInfo.tone === 'emerald'
-                                          ? '#166534'
-                                          : '#475569',
-                                    },
-                                  ]}
-                                >
-                                  {(routingStatus(ord) || statusInfo.label).toUpperCase()}
-                                </Text>
-                              </View>
-                            )}
-                          </View>
-
-                          {/* Row 2: Subtitle */}
-                          <Text style={styles.orderCardSub}>
-                            {!ord.pharmacyRouting && <Text style={{ fontWeight: '700', color: '#1E293B' }}>{pharmacyName} · </Text>}Ordered {formatOrderedDate(ord.createdAt)}
-                          </Text>
-                          <RouteSummary order={ord} />
-
-                          {/* Row 3: Items Box (Light soft background with summary & Qty pill - Exact Image 3) */}
-                          <View style={styles.orderCardItemsBox}>
-                            <Text numberOfLines={1} style={styles.orderCardItemsDesc}>
-                              {isQuoteReady
-                                ? `Pharmacist verified Rx · ${ord.items?.length || 3} medicines quoted`
-                                : isDeliveredOrderCard
-                                ? (ord.paymentMethod === 'COD' && ord.paymentStatus !== 'PAID'
-                                  ? 'Delivered safely - Cash on Delivery - Payment Pending'
-                                  : `Delivered safely - Paid via ${ord.paymentMethod === 'ONLINE' ? 'UPI' : 'Cash'}`)
-                                : ord.items?.length
-                                ? ord.items.map((it) => it.description).join(', ')
-                                : 'Prescription medicines quoted'}
-                            </Text>
-                            <View style={styles.orderCardQtyPill}>
-                              <Text style={styles.orderCardQtyText}>Qty: {totalQty}</Text>
-                            </View>
-                          </View>
-
-                          {/* Row 4: ZiviPlus Green Action Button */}
-                          {isQuoteReady && (
-                            <Pressable
-                              style={styles.btnOrderReviewQuote}
-                              onPress={() => {
-                                setActiveEstimateOrder(ord);
-                                setActiveNav('estimate-review');
-                              }}
-                            >
-                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1 }}>
-                                <Sparkles size={15} color="#FFFFFF" />
-                                <Text numberOfLines={1} style={styles.btnOrderReviewQuoteText}>
-                                  Review Quote{payableAmt > 0 ? ` · ₹${Math.round(payableAmt)}` : ''}
-                                </Text>
-                              </View>
-                              <ArrowRight size={15} color="#FFFFFF" />
-                            </Pressable>
-                          )}
-
-                          {!isQuoteReady && needsPay && (
-                            <Pressable
-                              style={styles.btnOrderReviewQuote}
-                              onPress={() => {
-                                setActiveCheckoutOrder(ord);
-                                setActiveNav('checkout');
-                              }}
-                            >
-                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1 }}>
-                                <CreditCard size={15} color="#FFFFFF" />
-                                <Text numberOfLines={1} style={styles.btnOrderReviewQuoteText}>
-                                  Pay Now{payableAmt > 0 ? ` · ₹${Math.round(payableAmt)}` : ''}
-                                </Text>
-                              </View>
-                              <ArrowRight size={15} color="#FFFFFF" />
-                            </Pressable>
-                          )}
-
-                          {!isQuoteReady && !needsPay && isOrderTrackable(ord) && (
-                            <Pressable
-                              style={styles.btnOrderTrackDelivery}
-                              onPress={() => {
-                                setActiveTrackingOrder(ord);
-                                setActiveNav('order-tracking');
-                              }}
-                            >
-                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1 }}>
-                                <Image source={deliveryTruckExact} style={{ width: 18, height: 12 }} resizeMode="contain" />
-                                <Text numberOfLines={1} style={styles.btnOrderTrackDeliveryText}>Track Delivery</Text>
-                              </View>
-                              <ArrowRight size={15} color="#FFFFFF" />
-                            </Pressable>
-                          )}
-
-                          {/* Row 5: Secondary Actions (Receipt | Reorder) */}
-                          <View style={styles.orderCardSecondaryRow}>
-                            <Pressable
-                              style={styles.btnOrderSecondary}
-                              onPress={() => {
-                                setActiveReceiptOrder(ord);
-                                setActiveNav('payments');
-                              }}
-                            >
-                              <Receipt size={14} color="#64748B" />
-                              <Text numberOfLines={1} style={styles.btnOrderSecondaryText}>Receipt</Text>
-                            </Pressable>
-                            <Pressable
-                              style={styles.btnOrderSecondary}
-                              onPress={() => {
-                                setSuccessNotice(`Reordering items from ${ord.publicId}...`);
-                                setActiveNav('pharmacies');
-                              }}
-                            >
-                              <RotateCcw size={14} color="#0D9488" />
-                              <Text numberOfLines={1} style={styles.btnOrderSecondaryText}>Reorder</Text>
-                            </Pressable>
-                          </View>
-                        </View>
-                      );
-                    })}
-                </View>
-              </View>
-            </View>
-          )}
+                  {remainingCount > 0 ? (
+                    <FlowButton
+                      label={`Show More Orders (${remainingCount})`}
+                      kind="secondary"
+                      singleLine
+                      onPress={() => setVisibleOrderCount((prev) => prev + 10)}
+                      style={{ minHeight: 44, borderRadius: 999 }}
+                    />
+                  ) : null}
+                  {!orderHistory.length && (
+                    <FlowCard>
+                      <CustomerText style={[styles.flowMutedText, { color: flowColors.muted }]}>
+                        {ordersLoaded ? 'No orders in this view.' : 'Loading orders…'}
+                      </CustomerText>
+                    </FlowCard>
+                  )}
+                </RNView>
+              </FlowScreen>
+            );
+          })()}
 
           {/* =========================================================================
             VIEW 11: SAVED DELIVERY ADDRESSES
             ========================================================================= */}
-          {activeNav === 'addresses' && (
-            <View>
-              <ScreenGradientHeader
-                title="Saved Delivery Addresses"
-                subtitle=""
-                horizontalPad={horizontalPad}
-                compact={isCompactScreen}
-                maxContentWidth={maxContentWidth}
-                rightSlot={
-                  <Pressable style={styles.headerActionWhiteBtn} onPress={() => setAddressFormModal(true)}>
-                    <Plus size={14} color="#0E8A42" />
-                    <Text style={styles.headerActionWhiteBtnText}>Add New</Text>
-                  </Pressable>
-                }
-              />
-              <View
-                style={[
-                  styles.screenBodyContainer,
-                  { paddingHorizontal: horizontalPad },
-                  maxContentWidth ? { maxWidth: maxContentWidth } : null,
-                ]}
+          {activeNav === 'addresses' && (() => {
+            const addBg = dark ? '#2B2B2B' : '#DCF0D7';
+            const iconBg = dark ? '#2B2B2B' : '#EAF6E7';
+            const activeBorder = dark ? '#444444' : customerColors.green;
+            const redBorder = dark ? '#5F3235' : '#F3C7C9';
+            const redInk = dark ? '#F5A5A8' : '#C62828';
+
+            return (
+              <RNView
+                style={{
+                  width: '100%',
+                  alignSelf: 'center',
+                  maxWidth: maxContentWidth,
+                  paddingHorizontal: horizontalPad,
+                  paddingTop: 6,
+                  gap: 16,
+                }}
               >
+                <RNView style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                  <CustomerText
+                    accessibilityRole="header"
+                    style={{
+                      fontSize: isCompactScreen ? 21 : 24,
+                      lineHeight: 30,
+                      fontWeight: '800',
+                      letterSpacing: -0.6,
+                      color: flowColors.ink,
+                      flexShrink: 1,
+                    }}
+                  >
+                    Delivery Addresses
+                  </CustomerText>
+                  <RNPressable
+                    accessibilityRole="button"
+                    onPress={() => setAddressFormModal(true)}
+                    style={({ pressed }) => [
+                      {
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 5,
+                        backgroundColor: addBg,
+                        borderRadius: 999,
+                        paddingHorizontal: 14,
+                        paddingVertical: 8,
+                        flexShrink: 0,
+                      },
+                      pressed && { opacity: 0.88 },
+                    ]}
+                  >
+                    <Plus size={14} color={flowColors.darkGreen} />
+                    <CustomerText style={{ fontSize: 13, fontWeight: '700', color: flowColors.darkGreen }}>
+                      Add New
+                    </CustomerText>
+                  </RNPressable>
+                </RNView>
 
-                <View style={{ gap: 12 }}>
-                  {savedAddresses.map((addr) => {
-                    const isCurrent = selectedAddress?.id === addr.id;
-                    return (
-                      <View
-                        key={addr.id}
-                        style={[styles.whiteCard, isCurrent && { borderColor: '#146C43', borderWidth: 2 }]}
-                      >
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <Text style={styles.addressLineName}>{addr.label}</Text>
-                          {addr.isDefault && (
-                            <View style={styles.defaultBadge}>
-                              <Text style={styles.defaultBadgeText}>Default Address</Text>
-                            </View>
-                          )}
-                        </View>
-                        <Text style={styles.metaLineText}>Recipient: {addr.receiverName || name} ({addr.receiverPhone || phone})</Text>
-                        <Text style={styles.metaLineText}>{addr.line1}, {addr.area}, {addr.city} {addr.postalCode}</Text>
+                {savedAddresses.length === 0 ? (
+                  <FlowCard style={{ alignItems: 'center', gap: 8, paddingVertical: 32 }}>
+                    <RNView style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: iconBg, alignItems: 'center', justifyContent: 'center', marginBottom: 4 }}>
+                      <ProfileIconPin size={22} color={flowColors.green} />
+                    </RNView>
+                    <CustomerText style={{ fontSize: 15.5, fontWeight: '700', color: flowColors.ink }}>No saved addresses</CustomerText>
+                    <CustomerText style={{ fontSize: 13, color: flowColors.muted, textAlign: 'center' }}>
+                      Add a delivery address to order medicines.
+                    </CustomerText>
+                  </FlowCard>
+                ) : (
+                  <RNView style={{ gap: 12 }}>
+                    {savedAddresses.map((addr) => {
+                      const isCurrent = selectedAddress?.id === addr.id;
+                      const isReal = addr.id !== 'addr-default' && addr.id !== 'addr-work';
+                      const displayLabel = addr.label?.trim() || addr.area?.trim() || 'Saved Address';
+                      const fullLine = [addr.line1, addr.area, [addr.city, addr.postalCode].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+                      const recipientText = [addr.receiverName || name, addr.receiverPhone || phone].filter(Boolean).join(' · ');
+                      const canDelete = isReal && realSavedAddresses.length > 1;
+                      const showSetDefault = isReal && !addr.isDefault;
+                      const hasFooter = !isCurrent || showSetDefault || canDelete;
 
-                        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 10 }}>
-                          {!isCurrent ? (
-                            <Pressable
-                              style={styles.btnSecondary}
-                              onPress={() => {
-                                setSelectedAddress(addr);
-                                setSuccessNotice(`Active delivery address switched to "${addr.label}" (${addr.area}).`);
+                      return (
+                        <FlowCard
+                          key={addr.id}
+                          style={{
+                            padding: 16,
+                            gap: 12,
+                            borderWidth: isCurrent ? 1.5 : 1,
+                            borderColor: isCurrent ? activeBorder : flowColors.border,
+                          }}
+                        >
+                          <RNView style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+                            <RNView style={{ width: 40, height: 40, borderRadius: 14, backgroundColor: iconBg, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                              <ProfileIconPin size={19} color={flowColors.green} />
+                            </RNView>
+                            <RNView style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                              <RNView style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                                <CustomerText numberOfLines={1} style={{ fontSize: 16, fontWeight: '700', color: flowColors.ink, flexShrink: 1 }}>
+                                  {displayLabel}
+                                </CustomerText>
+                                {addr.isDefault ? (
+                                  <RNView style={{ backgroundColor: addBg, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 }}>
+                                    <CustomerText style={{ fontSize: 11, fontWeight: '700', color: flowColors.darkGreen }}>
+                                      Default
+                                    </CustomerText>
+                                  </RNView>
+                                ) : null}
+                                {isCurrent ? (
+                                  <RNView style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                                    <Check size={12} color={flowColors.green} />
+                                    <CustomerText style={{ fontSize: 11.5, fontWeight: '700', color: flowColors.darkGreen }}>
+                                      Active
+                                    </CustomerText>
+                                  </RNView>
+                                ) : null}
+                              </RNView>
+                              {recipientText ? (
+                                <CustomerText style={{ fontSize: 13, color: flowColors.muted }}>
+                                  {recipientText}
+                                </CustomerText>
+                              ) : null}
+                              <CustomerText style={{ fontSize: 13.5, lineHeight: 19, color: flowColors.ink }}>
+                                {fullLine}
+                              </CustomerText>
+                            </RNView>
+                          </RNView>
+
+                          {hasFooter ? (
+                            <RNView
+                              style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                justifyContent: !isCurrent || showSetDefault ? 'space-between' : 'flex-end',
+                                gap: 8,
+                                paddingTop: 12,
+                                borderTopWidth: 1,
+                                borderTopColor: flowColors.border,
                               }}
                             >
-                              <Text style={styles.btnSecondaryText}>Set as Active</Text>
-                            </Pressable>
-                          ) : (
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                              <Check size={14} color="#146C43" />
-                              <Text style={{ fontSize: 12, fontWeight: '800', color: '#146C43' }}>Active Destination</Text>
-                            </View>
-                          )}
-                        </View>
-                      </View>
-                    );
-                  })}
-                </View>
-              </View>
-            </View>
-          )}
+                              {!isCurrent ? (
+                                <FlowButton
+                                  label="Set Active"
+                                  kind="primary"
+                                  singleLine
+                                  onPress={() => setSelectedAddress(addr)}
+                                  style={{ flex: 1, height: 40, minHeight: 40, paddingHorizontal: 10, paddingVertical: 0, borderRadius: 999 }}
+                                  labelStyle={{ fontSize: 12.5, fontWeight: '700' }}
+                                />
+                              ) : null}
+                              {showSetDefault ? (
+                                <FlowButton
+                                  label="Set Default"
+                                  kind="secondary"
+                                  singleLine
+                                  onPress={() => void handleSetDefaultAddress(addr)}
+                                  style={{ flex: 1, height: 40, minHeight: 40, paddingHorizontal: 10, paddingVertical: 0, borderRadius: 999 }}
+                                  labelStyle={{ fontSize: 12.5, fontWeight: '600' }}
+                                />
+                              ) : null}
+                              {canDelete ? (
+                                <RNPressable
+                                  accessibilityRole="button"
+                                  onPress={() => void handleDeleteAddress(addr.id)}
+                                  style={({ pressed }) => [
+                                    {
+                                      height: 40,
+                                      paddingHorizontal: 16,
+                                      borderRadius: 999,
+                                      borderWidth: 1,
+                                      borderColor: redBorder,
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      flexShrink: 0,
+                                    },
+                                    pressed && { opacity: 0.85 },
+                                  ]}
+                                >
+                                  <CustomerText numberOfLines={1} style={{ fontSize: 12.5, fontWeight: '600', color: redInk }}>
+                                    Remove
+                                  </CustomerText>
+                                </RNPressable>
+                              ) : null}
+                            </RNView>
+                          ) : null}
+                        </FlowCard>
+                      );
+                    })}
+                  </RNView>
+                )}
+              </RNView>
+            );
+          })()}
 
           {/* =========================================================================
             VIEW 12: PAYMENTS & INVOICES
             ========================================================================= */}
-          {activeNav === 'payments' && (
-            <View>
-              <ScreenGradientHeader
-                title="Payments & Invoices"
-                subtitle=""
-                horizontalPad={horizontalPad}
-                compact={isCompactScreen}
-                maxContentWidth={maxContentWidth}
-              />
-              <View
-                style={[
-                  styles.screenBodyContainer,
-                  { paddingHorizontal: horizontalPad },
-                  maxContentWidth ? { maxWidth: maxContentWidth } : null,
-                ]}
+          {activeNav === 'payments' && (() => {
+            const paidOrders = sortedOrders.filter(
+              (o) =>
+                o.estimates?.[0] &&
+                [
+                  'PAYMENT_SUCCESSFUL',
+                  'CONFIRMED',
+                  'PREPARING',
+                  'READY',
+                  'READY_FOR_PICKUP',
+                  'WAITING_FOR_DELIVERY_PARTNER',
+                  'DELIVERY_ACCEPTED',
+                  'PICKED_UP',
+                  'OUT_FOR_DELIVERY',
+                  'IN_DELIVERY',
+                  'DELIVERED',
+                ].includes((o.status || '').toUpperCase().trim()),
+            );
+            const iconBg = dark ? '#2B2B2B' : '#EAF6E7';
+            const insetBg = dark ? '#2B2B2B' : '#F4F8F5';
+            const greenPillBg = dark ? '#2B2B2B' : '#DCF0D7';
+            const amberPillBg = dark ? '#3B2E16' : '#FDF0CC';
+            const amberPillInk = dark ? '#F7CC8A' : '#9A5106';
+
+            return (
+              <RNView
+                style={{
+                  width: '100%',
+                  alignSelf: 'center',
+                  maxWidth: maxContentWidth,
+                  paddingHorizontal: horizontalPad,
+                  paddingTop: 6,
+                  gap: 16,
+                }}
               >
+                <CustomerText
+                  accessibilityRole="header"
+                  style={{
+                    fontSize: isCompactScreen ? 22 : 24,
+                    lineHeight: 30,
+                    fontWeight: '800',
+                    letterSpacing: -0.6,
+                    color: flowColors.ink,
+                  }}
+                >
+                  Payments &amp; Receipts
+                </CustomerText>
 
-                <View style={{ gap: 14 }}>
-                  {orders
-                    .filter((o) => o.estimates?.[0] && ['CONFIRMED', 'PREPARING', 'READY', 'IN_DELIVERY', 'DELIVERED'].includes(o.status))
-                    .map((paidOrd) => (
-                      <View key={paidOrd.id} style={styles.whiteCard}>
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
-                          <View style={{ flex: 1 }}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                              <Receipt size={18} color="#146C43" />
-                              <Text style={{ fontSize: 15, fontWeight: '800', color: '#111827' }}>Invoice for {paidOrd.publicId}</Text>
-                              <View style={styles.defaultBadge}>
-                                <Text style={styles.defaultBadgeText}>{paidOrd.paymentStatus === 'COD_PENDING' ? 'Payment Pending' : paidOrd.paymentStatus || 'PAID'}</Text>
-                              </View>
-                            </View>
-                            <Text style={styles.metaLineText}>
-                              Dispensed by: {paidOrd.pharmacyAssignments?.[0]?.pharmacy?.name} · Ref: {paidOrd.paymentRef || 'TXN-99214'}
-                            </Text>
-                          </View>
-                          <View style={{ alignItems: 'flex-end' }}>
-                            <Text style={{ fontSize: 11, color: '#8F9A94' }}>{paidOrd.paymentStatus === 'COD_PENDING' ? 'Amount Due' : 'Amount Paid'}</Text>
-                            <Text style={styles.estimatedPayableAmount}>{'\u20b9'}{getOrderPayableTotal(paidOrd).toFixed(2)}</Text>
-                          </View>
-                        </View>
+                {paidOrders.length === 0 ? (
+                  <FlowCard style={{ alignItems: 'center', gap: 8, paddingVertical: 32 }}>
+                    <RNView style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: iconBg, alignItems: 'center', justifyContent: 'center', marginBottom: 4 }}>
+                      <ProfileIconCard size={22} color={flowColors.green} />
+                    </RNView>
+                    <CustomerText style={{ fontSize: 15.5, fontWeight: '700', color: flowColors.ink }}>No receipts yet</CustomerText>
+                    <CustomerText style={{ fontSize: 13, color: flowColors.muted, textAlign: 'center' }}>
+                      Confirmed order invoices and payment details will appear here.
+                    </CustomerText>
+                  </FlowCard>
+                ) : (
+                  <RNView style={{ gap: 14 }}>
+                    {paidOrders.map((paidOrd) => {
+                      const isPaid = paidOrd.paymentStatus === 'PAID';
+                      const statusText = isPaid ? 'Paid' : paidOrd.paymentStatus === 'COD_PENDING' ? 'Payment Pending' : paidOrd.paymentStatus || 'Pending';
+                      const payable = getOrderPayableTotal(paidOrd);
+                      const pharmacyName = paidOrd.pharmacyAssignments?.[0]?.pharmacy?.name || paidOrd.preferredPharmacy || 'Partner Pharmacy';
 
-                        <View style={styles.requestItemsBox}>
-                          {paidOrd.estimates[0]?.items?.map((it, idx) => (
-                            <View key={idx} style={styles.requestItemLine}>
-                              <Text style={styles.requestItemLineDesc}>{it.description} (Qty: {it.quantity})</Text>
-                              <Text style={styles.requestItemLineQty}>₹{it.lineTotal}</Text>
-                            </View>
-                          ))}
-                          <View style={[styles.requestItemLine, { borderTopWidth: 1, borderTopColor: '#D9E2DC', paddingTop: 6 }]}>
-                            <Text style={{ fontSize: 12.5, color: '#66716B' }}>Delivery Fee:</Text>
-                            <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#146C43' }}>FREE</Text>
-                          </View>
-                        </View>
+                      return (
+                        <FlowCard key={paidOrd.id} style={{ padding: 18, gap: 12, borderWidth: 1, borderColor: flowColors.border }}>
+                          <RNView style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+                            <RNView style={{ width: 40, height: 40, borderRadius: 14, backgroundColor: iconBg, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                              <Receipt size={19} color={flowColors.green} />
+                            </RNView>
+                            <RNView style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                              <RNView style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                                <CustomerText numberOfLines={1} style={{ fontSize: 15.5, fontWeight: '700', color: flowColors.ink, flex: 1 }}>
+                                  {paidOrd.publicId}
+                                </CustomerText>
+                                <RNView style={{ backgroundColor: isPaid ? greenPillBg : amberPillBg, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 }}>
+                                  <CustomerText style={{ fontSize: 11, fontWeight: '700', color: isPaid ? flowColors.darkGreen : amberPillInk }}>
+                                    {statusText}
+                                  </CustomerText>
+                                </RNView>
+                              </RNView>
+                              <CustomerText numberOfLines={1} style={{ fontSize: 12.5, color: flowColors.muted }}>
+                                {pharmacyName}{paidOrd.paymentRef ? ` · ${paidOrd.paymentRef}` : ''}
+                              </CustomerText>
+                            </RNView>
+                          </RNView>
 
-                        <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
-                          <Pressable style={[styles.btnSecondary, { flex: 1 }]} onPress={() => Alert.alert('Tax Invoice', `Invoice PDF for ${paidOrd.publicId} saved.`)}>
-                            <Text numberOfLines={1} style={styles.btnSecondaryText}>Invoice</Text>
-                          </Pressable>
-                          <Pressable style={[styles.btnPrimarySolid, { flex: 1 }]} onPress={() => handleReorder(paidOrd)}>
-                            <RotateCcw size={14} color="#FFFFFF" />
-                            <Text numberOfLines={1} style={styles.btnPrimarySolidText}>Reorder</Text>
-                          </Pressable>
-                        </View>
-                      </View>
-                    ))}
-                </View>
-              </View>
-            </View>
-          )}
+                          <RNView style={{ backgroundColor: insetBg, borderRadius: 14, padding: 13, gap: 8 }}>
+                            {paidOrd.estimates[0]?.items?.map((it, idx) => (
+                              <RNView key={idx} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+                                <CustomerText style={{ flex: 1, fontSize: 13, color: flowColors.ink }}>
+                                  {it.description} {'\u00b7'} Qty {it.quantity}
+                                </CustomerText>
+                                <CustomerText style={{ fontSize: 13, fontWeight: '600', color: flowColors.ink }}>
+                                  {'\u20b9'}{Number(it.lineTotal ?? 0).toFixed(2)}
+                                </CustomerText>
+                              </RNView>
+                            ))}
+                            <QuotationFees order={paidOrd} />
+                            <RNView style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: flowColors.border, paddingTop: 8, marginTop: 2 }}>
+                              <CustomerText style={{ fontSize: 13.5, fontWeight: '700', color: flowColors.ink }}>
+                                {isPaid ? 'Amount Paid' : 'Amount Due'}
+                              </CustomerText>
+                              <CustomerText style={{ fontSize: 16.5, fontWeight: '800', color: flowColors.darkGreen }}>
+                                {'\u20b9'}{payable.toFixed(2)}
+                              </CustomerText>
+                            </RNView>
+                          </RNView>
+
+                          <RNView style={{ flexDirection: 'row', gap: 10 }}>
+                            <FlowButton
+                              label="Invoice"
+                              kind="secondary"
+                              onPress={() => Alert.alert('Tax Invoice', `Invoice PDF for ${paidOrd.publicId} saved.`)}
+                              style={{ flex: 1, minHeight: 42, borderRadius: 999 }}
+                              labelStyle={{ fontSize: 14, fontWeight: '700' }}
+                            />
+                            <FlowButton
+                              label="Reorder"
+                              kind="primary"
+                              icon={RotateCcw}
+                              onPress={() => handleReorder(paidOrd)}
+                              style={{ flex: 1, minHeight: 42, borderRadius: 999 }}
+                              labelStyle={{ fontSize: 14, fontWeight: '700' }}
+                            />
+                          </RNView>
+                        </FlowCard>
+                      );
+                    })}
+                  </RNView>
+                )}
+              </RNView>
+            );
+          })()}
 
           {/* =========================================================================
             VIEW 13: NOTIFICATIONS
             ========================================================================= */}
-          {activeNav === 'notifications' && (
-            <View>
-              <ScreenGradientHeader
-                title="Notifications"
-                subtitle=""
-                horizontalPad={horizontalPad}
-                compact={isCompactScreen}
-                maxContentWidth={maxContentWidth}
-                rightSlot={
-                  notifications.length > 0 ? (
-                    <Pressable
-                      style={styles.headerActionWhiteBtn}
+          {activeNav === 'notifications' && (() => {
+            const readAllBg = dark ? '#2B2B2B' : '#DCF0D7';
+            const unreadBorder = dark ? '#404040' : '#CFE9CA';
+            const greenIconBg = dark ? '#2B2B2B' : '#EAF6E7';
+            const redIconBg = dark ? '#462225' : '#FCEBEC';
+            const redIconInk = dark ? '#F5B7BA' : '#B42318';
+
+            return (
+              <RNView
+                style={{
+                  width: '100%',
+                  alignSelf: 'center',
+                  maxWidth: maxContentWidth,
+                  paddingHorizontal: horizontalPad,
+                  paddingTop: 6,
+                  gap: 16,
+                }}
+              >
+                {/* Header */}
+                <RNView style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                  <CustomerText
+                    accessibilityRole="header"
+                    style={{
+                      fontSize: isCompactScreen ? 22 : 24,
+                      lineHeight: 30,
+                      fontWeight: '800',
+                      letterSpacing: -0.6,
+                      color: flowColors.ink,
+                    }}
+                  >
+                    Notifications
+                  </CustomerText>
+                  {notifications.length > 0 && unreadNotifCount > 0 ? (
+                    <RNPressable
+                      accessibilityRole="button"
                       onPress={() => {
                         const nowIso = new Date().toISOString();
                         setNotifications((prev) => prev.map((n) => ({ ...n, readAt: n.readAt || nowIso })));
                         if (token) {
                           void api('/customer/notifications/read-all', token, { method: 'POST', body: '{}' }).catch(() => {});
                         }
-                        setSuccessNotice('Marked all as read.');
+                      }}
+                      style={({ pressed }) => [
+                        {
+                          backgroundColor: readAllBg,
+                          borderRadius: 999,
+                          paddingHorizontal: 13,
+                          paddingVertical: 7,
+                        },
+                        pressed && { opacity: 0.88 },
+                      ]}
+                    >
+                      <CustomerText style={{ fontSize: 12.5, fontWeight: '700', color: flowColors.darkGreen }}>
+                        Mark all read
+                      </CustomerText>
+                    </RNPressable>
+                  ) : null}
+                </RNView>
+
+                {notifications.length === 0 ? (
+                  <FlowCard style={{ alignItems: 'center', gap: 8, paddingVertical: 32 }}>
+                    <RNView
+                      style={{
+                        width: 48,
+                        height: 48,
+                        borderRadius: 16,
+                        backgroundColor: greenIconBg,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        marginBottom: 4,
                       }}
                     >
-                      <Text style={styles.headerActionWhiteBtnText}>Mark All Read</Text>
-                    </Pressable>
-                  ) : undefined
-                }
-              />
-              <View
-                style={[
-                  styles.screenBodyContainer,
-                  { paddingHorizontal: horizontalPad },
-                  maxContentWidth ? { maxWidth: maxContentWidth } : null,
-                ]}
-              >
-                {notifications.length === 0 ? (
-                  <View style={styles.whiteCard}>
-                    <Text style={{ fontSize: 14, fontWeight: '700', color: '#0F172A' }}>No notifications yet</Text>
-                    <Text style={{ fontSize: 12.5, color: '#64748B', marginTop: 4 }}>
+                      <Bell size={22} color={flowColors.green} />
+                    </RNView>
+                    <CustomerText style={{ fontSize: 15.5, fontWeight: '700', color: flowColors.ink }}>
+                      No notifications yet
+                    </CustomerText>
+                    <CustomerText style={{ fontSize: 13, color: flowColors.muted, textAlign: 'center' }}>
                       Order and quote updates will appear here.
-                    </Text>
-                  </View>
+                    </CustomerText>
+                  </FlowCard>
                 ) : (
-                  <View style={{ gap: 10 }}>
+                  <RNView style={{ gap: 10 }}>
                     {notifications.map((notif) => {
                       const formatted = formatMobileNotification(notif, orders);
+                      const isUnread = !notif.readAt;
+                      const typeKey = `${notif.type || ''} ${formatted.title || ''}`.toUpperCase();
+                      const isAlert = /CANCEL|REJECT|FAIL|CLARIFICATION|EXPIRED/.test(typeKey);
+                      const isQuote = formatted.isQuotation || /QUOTE|QUOTATION|ESTIMATE/.test(typeKey);
+                      const isDelivery = /DELIVER|OUT FOR|PICKUP|DISPATCH|RIDER/.test(typeKey);
+                      const isApproved = /ACCEPTED|APPROVED|CONFIRMED|PAID/.test(typeKey);
+                      const IconComponent = isAlert
+                        ? AlertTriangle
+                        : isQuote
+                          ? Receipt
+                          : isDelivery
+                            ? Truck
+                            : isApproved
+                              ? CheckCircle2
+                              : Pill;
+                      const iconBg = isAlert ? redIconBg : greenIconBg;
+                      const iconColor = isAlert ? redIconInk : flowColors.green;
+                      const timeLabel = new Date(notif.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
                       return (
-                        <Pressable
+                        <RNPressable
                           key={notif.id}
-                          style={[
-                            styles.whiteCard,
-                            { padding: 14 },
-                            !notif.readAt && { borderLeftWidth: 4, borderLeftColor: '#3FC026' },
-                          ]}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${formatted.title}. ${formatted.message}`}
                           onPress={() => openNotificationTarget(notif)}
+                          style={({ pressed }) => [
+                            customerCard,
+                            {
+                              backgroundColor: flowColors.surface,
+                              borderWidth: 1,
+                              borderColor: isUnread ? unreadBorder : flowColors.border,
+                              borderRadius: 20,
+                              padding: 14,
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              gap: 12,
+                            },
+                            pressed && { opacity: 0.92 },
+                          ]}
                         >
-                          <View style={styles.notificationCardHeader}>
-                            <Text style={styles.notificationCardTitle}>{formatted.title}</Text>
-                            <Text style={styles.notificationCardTime}>
-                              {new Date(notif.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                            </Text>
-                          </View>
-                          <Text style={{ fontSize: 12.5, color: '#64748B', marginTop: 4, lineHeight: 17 }}>
-                            {formatted.message}
-                          </Text>
-                        </Pressable>
+                          <RNView
+                            style={{
+                              width: 42,
+                              height: 42,
+                              borderRadius: 14,
+                              backgroundColor: iconBg,
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              flexShrink: 0,
+                            }}
+                          >
+                            <IconComponent size={19} color={iconColor} />
+                          </RNView>
+                          <RNView style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                            <RNView style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                              <CustomerText
+                                numberOfLines={1}
+                                style={{
+                                  flex: 1,
+                                  fontSize: 15,
+                                  fontWeight: isUnread ? '700' : '600',
+                                  color: flowColors.ink,
+                                  letterSpacing: -0.2,
+                                }}
+                              >
+                                {formatted.title}
+                              </CustomerText>
+                              <RNView style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                                <CustomerText style={{ fontSize: 11.5, color: flowColors.muted }}>
+                                  {timeLabel}
+                                </CustomerText>
+                                {isUnread ? (
+                                  <RNView
+                                    style={{
+                                      width: 7,
+                                      height: 7,
+                                      borderRadius: 3.5,
+                                      backgroundColor: flowColors.green,
+                                    }}
+                                  />
+                                ) : null}
+                              </RNView>
+                            </RNView>
+                            <CustomerText
+                              numberOfLines={2}
+                              style={{ fontSize: 13, lineHeight: 18, color: flowColors.muted }}
+                            >
+                              {formatted.message}
+                            </CustomerText>
+                          </RNView>
+                        </RNPressable>
                       );
                     })}
-                  </View>
+                  </RNView>
                 )}
-              </View>
-            </View>
-          )}
+              </RNView>
+            );
+          })()}
 
           {/* =========================================================================
             VIEW 14: HELP & USER SUPPORT
             ========================================================================= */}
-          {activeNav === 'support' && (
-            <View>
-              <ScreenGradientHeader
-                title="User Help & Support Center"
-                subtitle=""
-                horizontalPad={horizontalPad}
-                compact={isCompactScreen}
-                maxContentWidth={maxContentWidth}
-              />
-              <View
-                style={[
-                  styles.screenBodyContainer,
-                  { paddingHorizontal: horizontalPad },
-                  maxContentWidth ? { maxWidth: maxContentWidth } : null,
-                ]}
+          {activeNav === 'support' && (() => {
+            const iconBg = dark ? '#2B2B2B' : '#EAF6E7';
+            const insetBg = dark ? '#2B2B2B' : '#F4F8F5';
+            const activeChipBg = dark ? '#2B2B2B' : '#EEF8EA';
+            const faqs = [
+              { q: 'Why is my request under review?', a: 'Pharmacists verify your prescription and stock before quoting.' },
+              { q: 'Can I change alternatives?', a: 'Yes, approve or decline substitutes when reviewing your quote.' },
+              { q: 'When do I pay?', a: 'Only after you approve the final quotation.' },
+            ];
+
+            return (
+              <RNView
+                style={{
+                  width: '100%',
+                  alignSelf: 'center',
+                  maxWidth: maxContentWidth,
+                  paddingHorizontal: horizontalPad,
+                  paddingTop: 6,
+                  gap: 16,
+                }}
               >
+                <CustomerText
+                  accessibilityRole="header"
+                  style={{
+                    fontSize: isCompactScreen ? 22 : 24,
+                    lineHeight: 30,
+                    fontWeight: '800',
+                    letterSpacing: -0.6,
+                    color: flowColors.ink,
+                  }}
+                >
+                  Help &amp; Support
+                </CustomerText>
 
                 {/* Instant contact channels */}
-                <View style={{ flexDirection: 'row', gap: 10 }}>
-                  <Pressable
-                    style={[styles.whiteCard, { flex: 1, backgroundColor: '#f0f6f2', borderColor: '#dbe8df' }]}
+                <RNView style={{ flexDirection: 'row', gap: 12 }}>
+                  <RNPressable
+                    accessibilityRole="button"
                     onPress={() => Linking.openURL('tel:1800633446')}
+                    style={({ pressed }) => [
+                      customerCard,
+                      {
+                        flex: 1,
+                        backgroundColor: flowColors.surface,
+                        borderWidth: 1,
+                        borderColor: flowColors.border,
+                        padding: 16,
+                        gap: 6,
+                      },
+                      pressed && { opacity: 0.9 },
+                    ]}
                   >
-                    <Phone size={22} color="#146C43" />
-                    <Text style={{ fontSize: 13, fontWeight: '800', color: '#111827', marginTop: 4 }}>Helpline</Text>
-                    <Text style={{ fontSize: 14, fontWeight: '900', color: '#146C43' }}>1800-ZIVIPLUS</Text>
-                    <Text style={{ fontSize: 10.5, color: '#8F9A94' }}>6:00 AM – 11:00 PM</Text>
-                  </Pressable>
+                    <RNView style={{ width: 40, height: 40, borderRadius: 14, backgroundColor: iconBg, alignItems: 'center', justifyContent: 'center' }}>
+                      <ProfileIconHeadset size={20} color={flowColors.green} />
+                    </RNView>
+                    <CustomerText style={{ fontSize: 13, fontWeight: '600', color: flowColors.muted, marginTop: 2 }}>Helpline</CustomerText>
+                    <CustomerText style={{ fontSize: 14.5, fontWeight: '800', color: flowColors.ink }} numberOfLines={1}>1800-ZIVIPLUS</CustomerText>
+                    <CustomerText style={{ fontSize: 11.5, color: flowColors.muted }}>6:00 AM – 11:00 PM</CustomerText>
+                  </RNPressable>
 
-                  <Pressable
-                    style={[styles.whiteCard, { flex: 1, backgroundColor: '#f0fdf4', borderColor: '#bbf7d0' }]}
+                  <RNPressable
+                    accessibilityRole="button"
                     onPress={() => Linking.openURL('https://wa.me/919876543210')}
+                    style={({ pressed }) => [
+                      customerCard,
+                      {
+                        flex: 1,
+                        backgroundColor: flowColors.surface,
+                        borderWidth: 1,
+                        borderColor: flowColors.border,
+                        padding: 16,
+                        gap: 6,
+                      },
+                      pressed && { opacity: 0.9 },
+                    ]}
                   >
-                    <MessageCircle size={22} color="#166534" />
-                    <Text style={{ fontSize: 13, fontWeight: '800', color: '#166534', marginTop: 4 }}>WhatsApp Chat</Text>
-                    <Text style={{ fontSize: 14, fontWeight: '900', color: '#16a34a' }}>+91 98765 43210</Text>
-                    <Text style={{ fontSize: 10.5, color: '#4ade80' }}>Pharmacist chat</Text>
-                  </Pressable>
-                </View>
+                    <RNView style={{ width: 40, height: 40, borderRadius: 14, backgroundColor: iconBg, alignItems: 'center', justifyContent: 'center' }}>
+                      <MessageCircle size={20} color={flowColors.green} />
+                    </RNView>
+                    <CustomerText style={{ fontSize: 13, fontWeight: '600', color: flowColors.muted, marginTop: 2 }}>WhatsApp Chat</CustomerText>
+                    <CustomerText style={{ fontSize: 14, fontWeight: '800', color: flowColors.ink }} numberOfLines={1}>+91 98765 43210</CustomerText>
+                    <CustomerText style={{ fontSize: 11.5, color: flowColors.darkGreen, fontWeight: '600' }}>Pharmacist chat</CustomerText>
+                  </RNPressable>
+                </RNView>
 
                 {/* Support Form */}
-                <View style={styles.whiteCard}>
-                  <Text style={{ fontSize: 15, fontWeight: '800', color: '#111827', marginBottom: 12 }}>Need Help?</Text>
+                <FlowCard style={{ padding: 18, gap: 14, borderWidth: 1, borderColor: flowColors.border }}>
+                  <CustomerText style={{ fontSize: 16.5, fontWeight: '700', color: flowColors.ink }}>
+                    Need Help?
+                  </CustomerText>
 
-                  {supportSuccessNotice && (
-                    <View style={styles.successNotice}>
-                      <Text style={styles.successNoticeText}>Message sent. Our team will reply soon.</Text>
-                    </View>
-                  )}
+                  {supportSuccessNotice ? (
+                    <RNView style={{ backgroundColor: activeChipBg, borderRadius: 12, padding: 12 }}>
+                      <CustomerText style={{ fontSize: 13, fontWeight: '600', color: flowColors.darkGreen }}>
+                        Message sent. Our team will reply soon.
+                      </CustomerText>
+                    </RNView>
+                  ) : null}
 
-                  <View style={{ gap: 6, marginBottom: 10 }}>
-                    <Text style={styles.fieldLabel}>Topic</Text>
-                    <View style={styles.categoryDropdownRow}>
-                      {['Estimate Clarification', 'Prescription Help', 'Order Tracking', 'Payment Issue'].map((cat) => (
-                        <Pressable
-                          key={cat}
-                          style={[styles.categoryDropdownChip, supportCategory === cat && styles.categoryDropdownChipActive]}
-                          onPress={() => setSupportCategory(cat)}
-                        >
-                          <Text style={[styles.categoryDropdownChipText, supportCategory === cat && styles.categoryDropdownChipTextActive]}>
-                            {cat}
-                          </Text>
-                        </Pressable>
-                      ))}
-                    </View>
-                  </View>
+                  <RNView style={{ gap: 8 }}>
+                    <CustomerText style={{ fontSize: 13, fontWeight: '600', color: flowColors.muted }}>Topic</CustomerText>
+                    <RNView style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                      {['Estimate Clarification', 'Prescription Help', 'Order Tracking', 'Payment Issue'].map((cat) => {
+                        const active = supportCategory === cat;
+                        return (
+                          <RNPressable
+                            key={cat}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: active }}
+                            onPress={() => setSupportCategory(cat)}
+                            style={{
+                              paddingHorizontal: 13,
+                              paddingVertical: 8,
+                              borderRadius: 999,
+                              borderWidth: 1,
+                              borderColor: active ? flowColors.green : flowColors.border,
+                              backgroundColor: active ? activeChipBg : insetBg,
+                            }}
+                          >
+                            <CustomerText style={{ fontSize: 12.5, fontWeight: active ? '700' : '500', color: active ? flowColors.darkGreen : flowColors.muted }}>
+                              {cat}
+                            </CustomerText>
+                          </RNPressable>
+                        );
+                      })}
+                    </RNView>
+                  </RNView>
 
-                  <View style={{ gap: 6, marginBottom: 12 }}>
-                    <Text style={styles.fieldLabel}>Message</Text>
-                    <TextInput
-                      style={styles.textInputArea}
-                      multiline
-                      numberOfLines={4}
-                      placeholder="Write your question..."
-                      placeholderTextColor="#8F9A94"
-                      value={supportMessage}
-                      onChangeText={setSupportMessage}
-                    />
-                  </View>
+                  <RNView style={{ gap: 8 }}>
+                    <CustomerText style={{ fontSize: 13, fontWeight: '600', color: flowColors.muted }}>Message</CustomerText>
+                    <RNView style={{ backgroundColor: insetBg, borderRadius: 14, borderWidth: 1, borderColor: flowColors.border, paddingHorizontal: 14, paddingVertical: 8 }}>
+                      <FlowInput
+                        multiline
+                        numberOfLines={4}
+                        placeholder="Write your question..."
+                        value={supportMessage}
+                        onChangeText={setSupportMessage}
+                        style={{ minHeight: 88, textAlignVertical: 'top', fontSize: 14 }}
+                      />
+                    </RNView>
+                  </RNView>
 
-                  <Pressable style={styles.btnPrimarySolid} disabled={busy} onPress={submitSupportTicket}>
-                    <Text style={styles.btnPrimarySolidText}>{busy ? 'Sending…' : 'Send Message'}</Text>
-                  </Pressable>
-                </View>
+                  <FlowButton
+                    label={busy ? 'Sending…' : 'Send Message'}
+                    kind="primary"
+                    disabled={busy}
+                    busy={busy}
+                    onPress={submitSupportTicket}
+                    style={{ minHeight: 46, borderRadius: 999 }}
+                    labelStyle={{ fontSize: 15, fontWeight: '700' }}
+                  />
+                </FlowCard>
 
                 {/* FAQs */}
-                <View style={styles.whiteCard}>
-                  <Text style={{ fontSize: 15, fontWeight: '800', color: '#111827', marginBottom: 10 }}>Common Questions</Text>
-                  <View style={{ gap: 8 }}>
-                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#111827' }}>Why is my request under review?</Text>
-                    <Text style={{ fontSize: 11.5, color: '#66716B' }}>Pharmacists check your slip and stock first.</Text>
-                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#111827', marginTop: 4 }}>Can I change alternatives?</Text>
-                    <Text style={{ fontSize: 11.5, color: '#66716B' }}>Yes, approve or decline substitutes in your quote.</Text>
-                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#111827', marginTop: 4 }}>When do I pay?</Text>
-                    <Text style={{ fontSize: 11.5, color: '#66716B' }}>After you approve the quote.</Text>
-                  </View>
-                </View>
-              </View>
-            </View>
-          )}
+                <FlowCard style={{ padding: 18, gap: 0, borderWidth: 1, borderColor: flowColors.border }}>
+                  <CustomerText style={{ fontSize: 16.5, fontWeight: '700', color: flowColors.ink, marginBottom: 8 }}>
+                    Common Questions
+                  </CustomerText>
+                  {faqs.map((faq, idx) => (
+                    <RNView
+                      key={faq.q}
+                      style={{
+                        gap: 3,
+                        paddingVertical: 11,
+                        borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
+                        borderTopColor: flowColors.border,
+                      }}
+                    >
+                      <CustomerText style={{ fontSize: 13.5, fontWeight: '700', color: flowColors.ink }}>
+                        {faq.q}
+                      </CustomerText>
+                      <CustomerText style={{ fontSize: 12.5, lineHeight: 18, color: flowColors.muted }}>
+                        {faq.a}
+                      </CustomerText>
+                    </RNView>
+                  ))}
+                </FlowCard>
+              </RNView>
+            );
+          })()}
 
           {/* =========================================================================
-            VIEW 15: CUSTOMER PROFILE (Modern Centered Card + Grouped Pill Rows)
+            VIEW 15: CUSTOMER PROFILE
             ========================================================================= */}
           {activeNav === 'profile' && (
-            <View
-              style={[
-                styles.profileScreenWrap,
-                { paddingHorizontal: horizontalPad },
-                maxContentWidth ? { maxWidth: maxContentWidth, alignSelf: 'center', width: '100%' } : null,
-              ]}
-            >
-              {/* Bold "Profile" Title */}
-              <View style={styles.profileTopHeader}>
-                <Text style={styles.profilePageTitle}>Profile</Text>
-              </View>
-
-              {/* Centered Profile Hero Card */}
-              <View style={styles.profileHeroCard}>
-                <Pressable
-                  style={styles.profileHeroAvatarWrap}
-                  onPress={() => setAvatarPickerModal(true)}
-                  accessibilityLabel="Change Profile Photo"
-                >
-                  {avatarUrl ? (
-                    <Image source={{ uri: resolveAvatarUrl(avatarUrl) }} style={styles.profileHeroAvatarImg} />
-                  ) : (
-                    <View style={styles.profileHeroAvatarFallback}>
-                      <Text style={styles.profileHeroAvatarInitial}>
-                        {name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'U')}
-                      </Text>
-                    </View>
-                  )}
-                  <View style={styles.profileHeroCameraBadge}>
-                    <Camera size={11} color="#FFFFFF" />
-                  </View>
-                </Pressable>
-
-                <Text numberOfLines={1} style={styles.profileHeroName}>
-                  {name || (email ? email.split('@')[0] : 'ZIVIPLUS User')}
-                </Text>
-                <Text numberOfLines={1} style={styles.profileHeroEmail}>
-                  {email || 'user@ziviplus.app'}
-                </Text>
-
-                <View style={styles.profileHeroMetaRow}>
-                  <Text style={styles.profileHeroMetaText}>ZIVIPLUS User</Text>
-                  <Text style={styles.profileHeroMetaDot}>·</Text>
-                  <MapPin size={12} color="#D97706" />
-                  <Text numberOfLines={1} style={styles.profileHeroMetaText}>
-                    {selectedAddress ? `${selectedAddress.area}, ${selectedAddress.city}` : 'Chennai, India'}
-                  </Text>
-                </View>
-
-                <Pressable
-                  style={styles.profileEditPillBtn}
-                  onPress={() => setEditProfileModal(true)}
-                >
-                  <Settings size={14} color="#FFFFFF" />
-                  <Text style={styles.profileEditPillBtnText}>Edit Profile</Text>
-                </Pressable>
-              </View>
-
-              <View style={styles.profileGroupList}>
-                <Text accessibilityRole="header" style={styles.profilePillLabel}>Settings</Text>
-                <View style={styles.profilePillRow}>
-                  <Settings size={20} />
-                  <Text style={[styles.profilePillLabel, { flex: 1 }]}>Dark mode</Text>
-                  <Switch accessibilityLabel="Dark mode" value={dark} onValueChange={onDarkChange} />
-                </View>
-              </View>
-
-              {/* Group 1: Medigo Orders & Delivery */}
-              <View style={styles.profileGroupList}>
-                {[
-                  {
-                    key: 'addresses',
-                    label: 'Delivery Addresses',
-                    sub: selectedAddress ? `${selectedAddress.label} · ${selectedAddress.area}` : `${savedAddresses.length} saved`,
-                    icon: <MapPin size={18} color="#1E293B" />,
-                    onPress: () => setActiveNav('addresses'),
-                  },
-                  {
-                    key: 'orders',
-                    label: 'My Orders',
-                    sub: `${orders.length} total`,
-                    icon: <Package size={18} color="#1E293B" />,
-                    onPress: () => setActiveNav('orders'),
-                  },
-                  {
-                    key: 'requests',
-                    label: 'Prescription Requests',
-                    badge: pendingActionCount,
-                    icon: <ClipboardList size={18} color="#1E293B" />,
-                    onPress: () => setActiveNav('requests'),
-                  },
-                ].map((row) => (
-                  <Pressable
-                    key={row.key}
-                    style={styles.profilePillRow}
-                    onPress={row.onPress}
-                  >
-                    <View style={styles.profilePillIcon}>{row.icon}</View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.profilePillLabel}>{row.label}</Text>
-                      {row.sub ? <Text numberOfLines={1} style={styles.profilePillSub}>{row.sub}</Text> : null}
-                    </View>
-                    {row.badge ? (
-                      <View style={styles.drawerItemBadge}>
-                        <Text style={styles.drawerItemBadgeText}>{row.badge}</Text>
-                      </View>
-                    ) : null}
-                    <ChevronRight size={17} color="#94A3B8" />
-                  </Pressable>
-                ))}
-              </View>
-
-              {/* Group 2: Billing, Support & Account */}
-              <View style={styles.profileGroupList}>
-                {[
-                  {
-                    key: 'payments',
-                    label: 'Payments & Receipts',
-                    icon: <Receipt size={18} color="#1E293B" />,
-                    onPress: () => setActiveNav('payments'),
-                  },
-                  {
-                    key: 'notifications',
-                    label: 'Notifications',
-                    badge: unreadNotifCount,
-                    icon: <Bell size={18} color="#1E293B" />,
-                    onPress: () => setActiveNav('notifications'),
-                  },
-                  {
-                    key: 'support',
-                    label: 'Help & Support',
-                    icon: <MessageCircle size={18} color="#1E293B" />,
-                    onPress: () => setActiveNav('support'),
-                  },
-                  {
-                    key: 'signout',
-                    label: 'Sign Out',
-                    danger: true,
-                    icon: <LogOut size={18} color="#DC2626" />,
-                    onPress: confirmSignOut,
-                  },
-                ].map((row) => (
-                  <Pressable
-                    key={row.key}
-                    style={styles.profilePillRow}
-                    onPress={row.onPress}
-                  >
-                    <View style={styles.profilePillIcon}>{row.icon}</View>
-                    <Text style={[styles.profilePillLabel, { flex: 1 }, row.danger && { color: '#DC2626' }]}>
-                      {row.label}
-                    </Text>
-                    {row.badge ? (
-                      <View style={styles.drawerItemBadge}>
-                        <Text style={styles.drawerItemBadgeText}>{row.badge}</Text>
-                      </View>
-                    ) : null}
-                    <ChevronRight size={17} color={row.danger ? '#FCA5A5' : '#94A3B8'} />
-                  </Pressable>
-                ))}
-              </View>
+            <>
+              <CustomerProfileView
+                name={name}
+                phone={phone}
+                email={email}
+                avatarUri={avatarUrl ? resolveAvatarUrl(avatarUrl) : ''}
+                locationLabel={selectedAddress ? `${selectedAddress.area}, ${selectedAddress.city}` : 'Chennai, India'}
+                addressSubtitle={selectedAddress ? `${selectedAddress.label} · ${selectedAddress.area}` : `${savedAddresses.length} saved`}
+                ordersCount={orders.length}
+                unreadNotifCount={unreadNotifCount}
+                pendingActionCount={pendingActionCount}
+                dark={dark}
+                padding={horizontalPad}
+                maxWidth={maxContentWidth}
+                onDarkChange={onDarkChange}
+                onChangeAvatar={() => setAvatarPickerModal(true)}
+                onEditProfile={() => setEditProfileModal(true)}
+                onNotifications={() => setActiveNav('notifications')}
+                onAddresses={() => setActiveNav('addresses')}
+                onOrders={() => setActiveNav('orders')}
+                onPayments={() => setActiveNav('payments')}
+                onSupport={() => setActiveNav('support')}
+                onSignOut={confirmSignOut}
+              />
 
               {/* Edit Profile Modal */}
               <Modal
@@ -7430,88 +7177,135 @@ function CustomerApp({
                 onRequestClose={() => setEditProfileModal(false)}
               >
                 <KeyboardAvoidingView
-                  style={styles.editProfileModalOverlay}
+                  style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.52)', justifyContent: 'flex-end' }}
                   behavior={Platform.OS === 'ios' ? 'padding' : undefined}
                 >
-                  <View style={styles.editProfileModalCard}>
-                    <View style={styles.editProfileModalHeader}>
-                      <Text style={styles.editProfileModalTitle}>Edit Profile</Text>
-                      <Pressable onPress={() => setEditProfileModal(false)}>
-                        <X size={20} color="#475569" />
-                      </Pressable>
-                    </View>
+                  <RNView
+                    style={{
+                      backgroundColor: flowColors.surface,
+                      borderTopLeftRadius: 28,
+                      borderTopRightRadius: 28,
+                      borderTopWidth: 1,
+                      borderColor: flowColors.border,
+                      paddingHorizontal: 20,
+                      paddingTop: 20,
+                      paddingBottom: Math.max(24, bottomSafeInset + 16),
+                      gap: 16,
+                    }}
+                  >
+                    <RNView style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <CustomerText style={{ fontSize: 19, fontWeight: '800', color: flowColors.ink }}>
+                        Edit Profile
+                      </CustomerText>
+                      <RNPressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Close edit profile"
+                        onPress={() => setEditProfileModal(false)}
+                        style={{
+                          width: 34,
+                          height: 34,
+                          borderRadius: 17,
+                          backgroundColor: dark ? '#2B2B2B' : '#F2F5F3',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <X size={16} color={flowColors.ink} />
+                      </RNPressable>
+                    </RNView>
 
-                    <View style={{ gap: 12 }}>
-                      <View style={{ alignItems: 'center', marginBottom: 4 }}>
-                        <Pressable
-                          style={styles.profileHeroAvatarWrap}
-                          onPress={() => {
-                            setEditProfileModal(false);
-                            setAvatarPickerModal(true);
+                    <RNView style={{ alignItems: 'center', gap: 6 }}>
+                      <RNPressable
+                        accessibilityRole="button"
+                        onPress={() => {
+                          setEditProfileModal(false);
+                          setAvatarPickerModal(true);
+                        }}
+                        style={{ position: 'relative' }}
+                      >
+                        {avatarUrl ? (
+                          <Image
+                            source={{ uri: resolveAvatarUrl(avatarUrl) }}
+                            style={{ width: 88, height: 88, borderRadius: 44, borderWidth: 2.5, borderColor: dark ? '#D4DBD6' : '#E4EAE5' }}
+                          />
+                        ) : (
+                          <RNView
+                            style={{
+                              width: 88,
+                              height: 88,
+                              borderRadius: 44,
+                              backgroundColor: dark ? '#2B2B2B' : '#EAF6E7',
+                              borderWidth: 2.5,
+                              borderColor: dark ? '#383838' : '#CFE9CA',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            <CustomerText style={{ fontSize: 32, fontWeight: '800', color: flowColors.darkGreen }}>
+                              {name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'U')}
+                            </CustomerText>
+                          </RNView>
+                        )}
+                        <RNView
+                          style={{
+                            position: 'absolute',
+                            right: -2,
+                            bottom: -2,
+                            width: 28,
+                            height: 28,
+                            borderRadius: 14,
+                            backgroundColor: customerColors.green,
+                            borderWidth: 2.5,
+                            borderColor: flowColors.surface,
+                            alignItems: 'center',
+                            justifyContent: 'center',
                           }}
                         >
-                          {avatarUrl ? (
-                            <Image source={{ uri: resolveAvatarUrl(avatarUrl) }} style={styles.profileHeroAvatarImg} />
-                          ) : (
-                            <View style={styles.profileHeroAvatarFallback}>
-                              <Text style={styles.profileHeroAvatarInitial}>
-                                {name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'U')}
-                              </Text>
-                            </View>
-                          )}
-                          <View style={styles.profileHeroCameraBadge}>
-                            <Camera size={11} color="#FFFFFF" />
-                          </View>
-                        </Pressable>
-                        <Text style={{ fontSize: 11.5, color: '#146C43', fontWeight: '700', marginTop: 6 }}>
-                          Tap photo to change avatar
-                        </Text>
-                      </View>
+                          <ProfileIconCamera size={12} color="#FFFFFF" />
+                        </RNView>
+                      </RNPressable>
+                      <CustomerText style={{ fontSize: 12.5, color: flowColors.darkGreen, fontWeight: '600' }}>
+                        Tap photo to change avatar
+                      </CustomerText>
+                    </RNView>
 
-                      <View style={{ gap: 5 }}>
-                        <Text style={styles.fieldLabel}>Full Name</Text>
-                        <TextInput
-                          style={styles.textInput}
-                          value={name}
-                          onChangeText={setName}
-                          placeholder="Your full name"
-                        />
-                      </View>
+                    <RNView style={{ gap: 12 }}>
+                      <RNView style={{ gap: 6 }}>
+                        <CustomerText style={{ fontSize: 13, fontWeight: '600', color: flowColors.muted }}>Full Name</CustomerText>
+                        <RNView style={{ backgroundColor: dark ? '#2B2B2B' : '#F4F8F5', borderRadius: 14, borderWidth: 1, borderColor: flowColors.border, paddingHorizontal: 14 }}>
+                          <FlowInput value={name} onChangeText={setName} placeholder="Your full name" style={{ minHeight: 46, fontSize: 14.5 }} />
+                        </RNView>
+                      </RNView>
 
-                      <View style={{ gap: 5 }}>
-                        <Text style={styles.fieldLabel}>Registered Phone</Text>
-                        <TextInput
-                          style={styles.textInput}
-                          value={phone}
-                          onChangeText={setPhone}
-                          keyboardType="phone-pad"
-                          placeholder="+91..."
-                        />
-                      </View>
+                      <RNView style={{ gap: 6 }}>
+                        <CustomerText style={{ fontSize: 13, fontWeight: '600', color: flowColors.muted }}>Registered Phone</CustomerText>
+                        <RNView style={{ backgroundColor: dark ? '#2B2B2B' : '#F4F8F5', borderRadius: 14, borderWidth: 1, borderColor: flowColors.border, paddingHorizontal: 14 }}>
+                          <FlowInput value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="+91..." style={{ minHeight: 46, fontSize: 14.5 }} />
+                        </RNView>
+                      </RNView>
 
-                      <View style={{ gap: 5 }}>
-                        <Text style={styles.fieldLabel}>Email Address</Text>
-                        <TextInput
-                          style={[styles.textInput, { backgroundColor: '#F5F7F6', color: '#66716B' }]}
-                          editable={false}
-                          value={email}
-                        />
-                      </View>
+                      <RNView style={{ gap: 6 }}>
+                        <CustomerText style={{ fontSize: 13, fontWeight: '600', color: flowColors.muted }}>Email Address</CustomerText>
+                        <RNView style={{ backgroundColor: dark ? '#181818' : '#ECEFEE', borderRadius: 14, borderWidth: 1, borderColor: flowColors.border, paddingHorizontal: 14, opacity: 0.78 }}>
+                          <FlowInput editable={false} value={email} style={{ minHeight: 46, fontSize: 14.5, color: flowColors.muted }} />
+                        </RNView>
+                      </RNView>
 
-                      <Pressable
-                        style={[styles.btnSaveProfile, { marginTop: 4 }]}
+                      <FlowButton
+                        label="Save Profile Changes"
+                        kind="primary"
                         onPress={async () => {
                           await handleSaveProfileChanges();
                           setEditProfileModal(false);
                         }}
-                      >
-                        <Text style={styles.btnSaveProfileText}>Save Profile Changes</Text>
-                      </Pressable>
-                    </View>
-                  </View>
+                        style={{ minHeight: 48, borderRadius: 999, marginTop: 4 }}
+                        labelStyle={{ fontSize: 15, fontWeight: '700' }}
+                      />
+                    </RNView>
+                  </RNView>
                 </KeyboardAvoidingView>
               </Modal>
-            </View>
+            </>
           )}
           </Animated.View>
         </ScrollView>
@@ -7527,71 +7321,36 @@ function CustomerApp({
             { paddingTop: topSafeInset, transform: [{ translateY: navTranslateY }] },
           ]}
         >
-          <View pointerEvents="box-none" style={[styles.topBar, { paddingHorizontal: horizontalPad }]}>
-            {/* Left: Floating 2-bar Black Squircle Menu Button */}
-            <Pressable
-              style={[styles.menuSquircleBtn, dark && styles.darkNavigationSurface]}
-              onPress={() => setMobileDrawerOpen(true)}
-              hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-              accessibilityLabel="Open navigation menu"
-              accessibilityRole="button"
-            >
-              <RNView pointerEvents="none" style={[styles.menuBar, dark && styles.darkMenuStroke]} />
-              <RNView pointerEvents="none" style={[styles.menuBar, dark && styles.darkMenuStroke]} />
-            </Pressable>
-
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                styles.topBarBrand,
-                {
-                  opacity: brandOpacity,
-                  transform: [{ translateY: brandTranslateY }],
-                },
-              ]}
-              accessibilityLabel="ZIVIPLUS Healthcare and Pharmacy"
-            >
-              <RNText style={[styles.topBarBrandName, { color: dark ? '#FFFFFF' : CUSTOMER_GREEN }]}>ZIVIPLUS</RNText>
-              <Text numberOfLines={1} style={styles.topBarBrandSubtitle}>HEALTHCARE &amp; PHARMACY</Text>
-            </Animated.View>
-
-            {/* Right: Floating Notifications Squircle Button */}
-            <View pointerEvents="box-none" style={styles.topBarActions}>
-              <Pressable
-                style={[styles.topBarNotifSquircle, dark && styles.darkNavigationSurface]}
-                onPress={() => setActiveNav('notifications')}
-                hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-                accessibilityLabel={`Notifications${unreadNotifCount ? `, ${unreadNotifCount} unread` : ''}`}
-                accessibilityRole="button"
-              >
-                <Bell size={20} color={dark ? '#FFFFFF' : '#1E293B'} />
-                {unreadNotifCount > 0 ? (
-                  <View pointerEvents="none" style={styles.notificationDotGreen} />
-                ) : null}
-              </Pressable>
-            </View>
-          </View>
+          <CustomerHeader
+            padding={horizontalPad}
+            unread={unreadNotifCount}
+            onMenu={() => setMobileDrawerOpen(true)}
+            onNotifications={() => setActiveNav('notifications')}
+            brandStyle={{ opacity: brandOpacity, transform: [{ translateY: brandTranslateY }] }}
+          />
         </AnimatedView>
 
         {/* =========================================================================
           4. FLOATING PILL BOTTOM NAVIGATION BAR
           ========================================================================= */}
-        <FloatingBottomNav
-          activeNav={activeNav}
-          dark={dark}
-          isCompactScreen={isCompactScreen}
-          bottomSafeInset={bottomSafeInset}
-          translateY={bottomNavTranslateY}
-          quotationReadyCount={quotationReadyCount}
-          onSelectTab={(tab) => {
-            const targetNav = tab === 'upload-rx' ? 'pharmacies' : tab;
-            if (targetNav === activeNav) {
-              mainScrollRef.current?.scrollTo?.({ y: 0, animated: true });
-              return;
-            }
-            setActiveNav(targetNav);
-          }}
-        />
+        {activeNav !== 'checkout' && activeNav !== 'estimate-review' ? (
+          <FloatingBottomNav
+            activeNav={activeNav}
+            dark={dark}
+            isCompactScreen={isCompactScreen}
+            bottomSafeInset={bottomSafeInset}
+            translateY={bottomNavTranslateY}
+            quotationReadyCount={quotationReadyCount}
+            onSelectTab={(tab) => {
+              const targetNav = tab;
+              if (targetNav === activeNav) {
+                mainScrollRef.current?.scrollTo?.({ y: 0, animated: true });
+                return;
+              }
+              setActiveNav(targetNav);
+            }}
+          />
+        ) : null}
 
         {/* =========================================================================
           MODALS
@@ -8076,7 +7835,9 @@ function CustomerApp({
 function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: User, isNewAccount?: boolean, refreshToken?: string) => void }) {
   const googleWebClientId = Constants.expoConfig?.extra?.googleWebClientId as string | undefined;
   useEffect(() => {
-    if (googleWebClientId && Platform.OS !== 'web') GoogleSignin.configure({ webClientId: googleWebClientId });
+    if (googleWebClientId && Platform.OS !== 'web') {
+      getGoogleSignin()?.configure({ webClientId: googleWebClientId });
+    }
   }, [googleWebClientId]);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const isCompactScreen = windowWidth < 365;
@@ -8114,11 +7875,17 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
 
   async function handleGoogleSignIn() {
     if (!googleWebClientId) { setError('Google Sign-In is not configured.'); setAuthStep('form'); return; }
+    const googleSignin = getGoogleSignin();
+    if (!googleSignin) {
+      setError('Google Sign-In requires the ZIVIPLUS Customer native app build.');
+      setAuthStep('form');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
-      await GoogleSignin.hasPlayServices({showPlayServicesUpdateDialog:true});
-      const selected = await GoogleSignin.signIn();
+      await googleSignin.hasPlayServices({showPlayServicesUpdateDialog:true});
+      const selected = await googleSignin.signIn();
       if (selected.type !== 'success') return;
       const idToken = selected.data.idToken;
       if (!idToken) throw new Error('Google did not return an ID token. Check the Web Client ID.');
@@ -8768,17 +8535,26 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
 // =========================================================================
 
 const styles = StyleSheet.create({
+  flowFieldLabel: { fontSize: 15, fontWeight: '700', lineHeight: 21 },
+  flowMutedText: { fontSize: 13, lineHeight: 18 },
+  flowAttachment: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  flowNotes: { borderRadius: 14, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 8, minHeight: 40, textAlignVertical: 'top' },
+  flowEqual: { flex: 1 },
+  flowSubmit: { minHeight: 48 },
+  flowSubmitLabel: { fontSize: 15, fontWeight: '700' },
+  flowOrderList: { marginTop: 2 },
+
   appRoot: {
     flex: 1,
-    backgroundColor: '#F6F8FA',
+    backgroundColor: '#F2F8F3',
   },
   appShell: {
     flex: 1,
     overflow: 'hidden',
-    backgroundColor: '#F6F8FA',
+    backgroundColor: '#F2F8F3',
   },
   contentBody: {
-    paddingBottom: 156,
+    paddingBottom: 24,
     backgroundColor: '#F6F8FA',
     flexGrow: 1,
   },
@@ -8795,22 +8571,28 @@ const styles = StyleSheet.create({
     shadowRadius: 0,
     elevation: 0,
   },
+  homeContent: {
+    width: '100%',
+    alignSelf: 'center',
+    paddingTop: 5,
+    gap: 20,
+  },
   dashboardHeroGradientWrap: {
     paddingTop: 12,
     paddingBottom: 6,
-    backgroundColor: '#F6F8FA',
+    backgroundColor: '#F2F8F3',
   },
   screenGradientHeaderWrap: {
     paddingTop: 12,
     paddingBottom: 10,
-    backgroundColor: '#F6F8FA',
+    backgroundColor: '#F2F8F3',
   },
   screenBodyContainer: {
     width: '100%',
     alignSelf: 'center',
     gap: 14,
     paddingTop: 4,
-    backgroundColor: '#F6F8FA',
+    backgroundColor: '#F2F8F3',
   },
   screenHeaderTitleRow: {
     flexDirection: 'row',
@@ -8917,18 +8699,17 @@ const styles = StyleSheet.create({
   menuSquircleBtn: {
     width: 44,
     height: 44,
-    borderRadius: 15,
-    borderWidth: 1,
-    borderColor: 'rgba(229, 231, 235, 0.9)',
-    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    borderWidth: 0,
+    backgroundColor: '#5B625E',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 5.5,
+    gap: 5,
     shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
+    shadowOpacity: 0.12,
     shadowRadius: 8,
-    elevation: 8,
+    elevation: 6,
     zIndex: 10000,
   },
   darkMenuStroke: {
@@ -8936,8 +8717,8 @@ const styles = StyleSheet.create({
   },
   menuBar: {
     width: 17,
-    height: 2.3,
-    backgroundColor: '#000000',
+    height: 2.2,
+    backgroundColor: '#FFFFFF',
     borderRadius: 2,
   },
   navSearchBtn: {
@@ -9050,8 +8831,8 @@ const styles = StyleSheet.create({
   dashboardVerifiedBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 14, backgroundColor: '#EAF4ED' },
   dashboardVerifiedText: { fontSize: 10.5, fontWeight: '700', color: '#000000' },
   topBarBrand: { flex: 1, alignItems: 'center', justifyContent: 'center', minWidth: 0, paddingHorizontal: 2 },
-  topBarBrandName: { fontSize: 21, fontWeight: '900', color: '#146C43', letterSpacing: 1.0, lineHeight: 24 },
-  topBarBrandSubtitle: { fontSize: 8.5, fontWeight: '800', color: '#66716B', letterSpacing: 0.45, lineHeight: 11, textAlign: 'center', flexShrink: 1 },
+  topBarBrandName: { fontSize: 22, fontWeight: '800', color: customerColors.green, letterSpacing: 0.1, lineHeight: 28 },
+  topBarBrandSubtitle: { fontSize: 10, fontWeight: '700', color: '#344054', letterSpacing: 1.15, lineHeight: 15, textAlign: 'center', flexShrink: 1 },
   topBarLeft: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
   hamburgerBtn: {
     padding: 6,
@@ -9521,7 +9302,18 @@ const styles = StyleSheet.create({
   btnViewTrackingText: { color: '#000000', fontSize: 11, fontWeight: '800' },
 
   // White Card
-  whiteCard: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D9E2DC', borderRadius: 16, padding: 18 },
+  whiteCard: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E4EAE5',
+    borderRadius: 20,
+    padding: 18,
+    shadowColor: '#101828',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.04,
+    shadowRadius: 10,
+    elevation: 2,
+  },
   notificationCardHeader: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },
   notificationCardTitle: { flex: 1, minWidth: 0, fontSize: 13.5, fontWeight: '800', color: '#111827' },
   notificationCardTime: { flexShrink: 0, fontSize: 11, color: '#8F9A94' },
@@ -9728,11 +9520,11 @@ const styles = StyleSheet.create({
 
   // Common Buttons
   btnPrimarySolid: {
-    backgroundColor: '#3FC026',
-    borderRadius: 12,
-    minHeight: 44,
+    backgroundColor: '#40AA20',
+    borderRadius: 999,
+    minHeight: 46,
     paddingVertical: 11,
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
@@ -9741,8 +9533,8 @@ const styles = StyleSheet.create({
   btnPrimarySolidText: { color: '#FFFFFF', fontSize: 13.5, fontWeight: '800' },
   btnSecondary: {
     borderWidth: 1,
-    borderColor: '#D9E2DC',
-    borderRadius: 12,
+    borderColor: '#E4EAE5',
+    borderRadius: 999,
     minHeight: 44,
     paddingVertical: 10,
     paddingHorizontal: 14,
@@ -11033,7 +10825,7 @@ const styles = StyleSheet.create({
   topBarNotifSquircle: {
     width: 44,
     height: 44,
-    borderRadius: 15,
+    borderRadius: 22,
     borderWidth: 1,
     borderColor: 'rgba(229, 231, 235, 0.9)',
     backgroundColor: '#FFFFFF',
@@ -11043,7 +10835,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 8,
-    elevation: 8,
+    elevation: 6,
     zIndex: 10000,
   },
   notificationBadgeCorner: {
@@ -11068,201 +10860,6 @@ const styles = StyleSheet.create({
     height: 8,
     borderRadius: 4,
     backgroundColor: '#4AB66A',
-  },
-
-  // Top-Left Menu Sheet (Image 4 Style)
-  menuSheetOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(11, 22, 16, 0.55)',
-    justifyContent: 'flex-end',
-  },
-  menuSheetBackdropTop: {
-    height: 48,
-    width: '100%',
-  },
-  menuSheetContainer: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    paddingHorizontal: 20,
-    paddingTop: 14,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: -6 },
-    shadowOpacity: 0.14,
-    shadowRadius: 18,
-    elevation: 16,
-  },
-  menuSheetTopBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 14,
-  },
-  menuSheetIconCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  menuSheetHelpBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    borderWidth: 1.6,
-    borderColor: '#64748B',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  menuSheetHelpText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#475569',
-  },
-  menuSheetHeading: {
-    fontSize: 28,
-    fontWeight: '900',
-    color: '#0F172A',
-    letterSpacing: -0.5,
-    marginBottom: 16,
-  },
-  menuSheetUserRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    paddingVertical: 6,
-    marginBottom: 18,
-  },
-  menuSheetAvatarWrap: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: '#E6F4EA',
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: '#CDE6D6',
-  },
-  menuSheetAvatarImg: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-  },
-  menuSheetAvatarInitial: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#000000',
-  },
-  menuSheetUserHi: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
-  menuSheetUserSub: {
-    fontSize: 13,
-    color: '#64748B',
-    marginTop: 2,
-  },
-  menuSheetPromoCard: {
-    backgroundColor: '#163D2B',
-    borderRadius: 20,
-    padding: 20,
-    marginBottom: 20,
-    overflow: 'hidden',
-    minHeight: 148,
-    justifyContent: 'space-between',
-  },
-  menuSheetPromoArc1: {
-    position: 'absolute',
-    right: -24,
-    top: -28,
-    width: 150,
-    height: 150,
-    borderRadius: 75,
-    borderWidth: 18,
-    borderColor: 'rgba(134, 239, 172, 0.14)',
-  },
-  menuSheetPromoArc2: {
-    position: 'absolute',
-    right: 36,
-    bottom: -44,
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: 'rgba(74, 222, 128, 0.12)',
-  },
-  menuSheetPromoWatermark: {
-    position: 'absolute',
-    right: 14,
-    bottom: 10,
-    width: 82,
-    height: 82,
-    opacity: 0.9,
-  },
-  menuSheetPromoDismiss: {
-    position: 'absolute',
-    top: 12,
-    right: 12,
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 4,
-  },
-  menuSheetPromoTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    letterSpacing: -0.2,
-  },
-  menuSheetPromoSub: {
-    fontSize: 12.5,
-    color: '#FFFFFF',
-    opacity: 0.9,
-    marginTop: 4,
-    marginBottom: 16,
-    maxWidth: '70%',
-  },
-  menuSheetPromoBtn: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 22,
-    paddingHorizontal: 20,
-    paddingVertical: 9,
-  },
-  menuSheetPromoBtnText: {
-    fontSize: 13.5,
-    fontWeight: '800',
-    color: '#111827',
-  },
-  menuSheetList: {
-    backgroundColor: '#FFFFFF',
-    flex: 1,
-    justifyContent: 'space-between',
-  },
-  menuSheetRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 15,
-    gap: 14,
-  },
-  menuSheetRowBorder: {
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-  },
-  menuSheetRowIcon: {
-    width: 26,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  menuSheetRowLabel: {
-    flex: 1,
-    fontSize: 15.5,
-    fontWeight: '600',
-    color: '#0F172A',
   },
 
   // Delivery Tracking Card (4-Step Timeline Reference Design)
@@ -11395,7 +10992,7 @@ const styles = StyleSheet.create({
 
   // Recent Orders Section (Reference Design)
   recentOrdersSection: {
-    marginTop: 18,
+    marginTop: 5,
     marginBottom: 6,
   },
   recentOrdersHeaderRow: {
@@ -11419,7 +11016,7 @@ const styles = StyleSheet.create({
   recentOrdersViewAll: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#000000',
+    color: '#40AA20',
   },
   recentOrderCard: {
     backgroundColor: '#FFFFFF',
@@ -11546,9 +11143,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   recentOrderStatusText: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '700',
-    color: '#000000',
+    color: '#16A34A',
     flexShrink: 1,
   },
   recentOrderEmpty: {
@@ -11733,17 +11330,17 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
 
-  // Order Card Design (Exact Match to Image 3)
+  // Order Card Design (Exact Match to Prototype)
   orderCardExact: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 18,
+    borderRadius: 20,
     padding: 16,
-    borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(15, 23, 42, 0.06)',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
     elevation: 2,
     gap: 10,
   },
@@ -11894,7 +11491,6 @@ const styles = StyleSheet.create({
   // Profile Screen (Image 1 Style)
   profileScreenWrap: {
     paddingTop: 6,
-    paddingBottom: 26,
     gap: 14,
   },
   profileTopHeader: {

@@ -601,7 +601,7 @@ npm run db:setup
 npm run dev:all
 ```
 
-`db:setup` applies the checked-in migration and seeds demo data; it does not require the database user to create databases. `npm run dev:all` starts the API and admin web app together. The API is at <http://localhost:3000/api> and Swagger is at <http://localhost:3000/api/docs>. Press Ctrl+C to stop both. The synthetic admin account is `admin@medigo.local` / `ChangeMe123!`; change or remove it before any shared deployment. PostgreSQL must already be running locally, and its connection URL and `ONBOARDING_DATA_KEY` must be set in `.env`.
+`db:setup` applies the checked-in migration and seeds demo data; it does not require the database user to create databases. `npm run dev:all` starts the API and admin web app together. The API is at <http://localhost:3000/api> and Swagger is at <http://localhost:3000/api/docs>. Press Ctrl+C to stop both. The initial admin is `admin@ziviplus.com`. Set `ADMIN_SEED_PASSWORD` in the local environment before the first seed. PostgreSQL must already be running locally, and its connection URL and `ONBOARDING_DATA_KEY` must be set in `.env`.
 
 To run the delivery portal locally, start `npm run dev --workspace @medigo/delivery-web` in another terminal and open <http://localhost:5177/delivery/>. The delivery sign-in is at `/delivery/`; the Register option submits a delivery partner application for administrator approval. After approval and signing in, Home, Deliveries, History, Notifications, and Profile have direct routes under `/delivery/` (for example, `/delivery/home` and `/delivery/deliveries`). The `/delivery-web` URL redirects to the canonical `/delivery/` path.
 

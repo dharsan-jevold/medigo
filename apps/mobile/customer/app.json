@@ -8,6 +8,10 @@
         "icon": "./assets/icon.png",
         "android": {
             "package": "com.medigo.customer",
+            "googleServicesFile": "./google-services.json",
+            "permissions": [
+                "android.permission.POST_NOTIFICATIONS"
+            ],
             "adaptiveIcon": {
                 "foregroundImage": "./assets/icon.png",
                 "backgroundColor": "#96D000"
@@ -16,6 +20,13 @@
         "plugins": [
             "expo-secure-store",
             "expo-document-picker",
+            [
+                "expo-notifications",
+                {
+                    "color": "#4BA00C",
+                    "defaultChannel": "ziviplus-updates"
+                }
+            ],
             [
                 "expo-image-picker",
                 {
