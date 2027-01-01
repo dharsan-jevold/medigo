@@ -119,6 +119,7 @@ type Profile = {
 };
 type DeliveryNotification = { id: string; type: string; title: string; message: string; readAt?: string | null; resourceType?: string | null; resourceId?: string | null; createdAt: string };
 type Tab = 'home' | 'deliveries' | 'history' | 'earnings' | 'support' | 'notifications' | 'profile';
+type DeliveryFilter = 'ALL' | 'READY' | 'IN_PROGRESS' | 'COMPLETED';
 type SupportAttachment = { id: string; fileName: string; mimeType: string; size: number; createdAt?: string };
 type SupportTicket = { id: string; category: string; message: string; status: string; response?: string | null; createdAt: string; resourceId?: string | null; attachments?: SupportAttachment[] };
 type PayoutRecord = { id: string; payoutReference: string; amount: number; currency: string; status: string; method?: string | null; settlementReference?: string | null; paidAt?: string | null; createdAt: string };
@@ -165,6 +166,12 @@ const deliveryBasePath = import.meta.env.BASE_URL;
 const tabs: Tab[] = ['home', 'deliveries', 'history', 'earnings', 'support', 'notifications', 'profile'];
 type SidebarTab = 'home' | 'deliveries' | 'history' | 'earnings' | 'support' | 'profile';
 const sidebarTabs: SidebarTab[] = ['home', 'deliveries', 'history', 'earnings', 'support', 'profile'];
+const sidebarLabels: Record<SidebarTab, string> = {
+  home: 'Home', deliveries: 'Deliveries', history: 'History', earnings: 'Earnings', support: 'Help & support', profile: 'Profile',
+};
+const sidebarIcons: Record<SidebarTab, 'home' | 'package' | 'clock' | 'rupee' | 'headset' | 'user'> = {
+  home: 'home', deliveries: 'package', history: 'clock', earnings: 'rupee', support: 'headset', profile: 'user',
+};
 const mascotLogo = new URL('../assets/medigo-logo.png', import.meta.url).href;
 const tokenKey = 'medigo-delivery-web-token';
 const portalRoleKey = 'medigo-delivery-web-role';
@@ -347,6 +354,7 @@ export default function DeliveryPortal() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [tab, setTab] = useState<Tab>(() => tabFromPath(window.location.pathname));
   const [filter, setFilter] = useState<'ALL' | 'READY' | 'IN_DELIVERY' | 'HISTORY'>('ALL');
+  const [deliveryFilter, setDeliveryFilter] = useState<DeliveryFilter>('ALL');
   const [historyQuery, setHistoryQuery] = useState('');
   const [historyDate, setHistoryDate] = useState('');
   const [historyStatus, setHistoryStatus] = useState('ALL');
@@ -557,7 +565,7 @@ export default function DeliveryPortal() {
   };
 
   useEffect(() => {
-    if (!token || portalRole !== 'DELIVERY' || registrationSetup || !['home', 'earnings'].includes(tab)) return;
+    if (!token || portalRole !== 'DELIVERY' || registrationSetup || !['home', 'earnings', 'history'].includes(tab)) return;
     void loadEarnings();
   }, [token, tab, registrationSetup, portalRole]);
 
@@ -1436,6 +1444,23 @@ export default function DeliveryPortal() {
       ['READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status);
   }), [assignedOrders]);
   const primaryActiveOrder = activeOrders[0] || null;
+  const readyDeliveryOrders = activeOrders.filter((order) => ['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER'].includes(order.status));
+  const inProgressDeliveryOrders = activeOrders.filter((order) => ['DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status));
+  const completedDeliveryOrders = assignedOrders.filter((order) => order.status === 'DELIVERED');
+  const visibleDeliveryOrders = deliveryFilter === 'READY'
+    ? readyDeliveryOrders
+    : deliveryFilter === 'IN_PROGRESS'
+      ? inProgressDeliveryOrders
+      : deliveryFilter === 'COMPLETED'
+        ? completedDeliveryOrders
+        : [...activeOrders, ...completedDeliveryOrders];
+  const historyOutcomeOrders = assignedOrders.filter((order) => ['DELIVERED', 'FAILED_DELIVERY'].includes(order.status));
+  const completedHistoryOrders = historyOutcomeOrders.filter((order) => order.status === 'DELIVERED');
+  const earningByOrderId = new Map((earningsStatus?.records || []).map((record) => [record.orderId, record.amount]));
+  const historyEarningsTotal = earningsStatus?.ledgerConfigured
+    ? completedHistoryOrders.reduce((total, order) => total + (earningByOrderId.get(order.id) || 0), 0)
+    : null;
+  const historySuccessRate = historyOutcomeOrders.length ? Math.round((completedHistoryOrders.length / historyOutcomeOrders.length) * 100) : 0;
   const hasOngoingDelivery = orders.some((order) =>
     !['DELIVERED', 'CANCELLED', 'UNAVAILABLE'].includes(order.status)
       && order.deliveryAssignments?.some((assignment) => assignment.active !== false && ['ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'].includes(assignment.status)),
@@ -1447,7 +1472,8 @@ export default function DeliveryPortal() {
     const isMyIgnored = !hasLive && assignments.some((a) => a.status === 'REJECTED');
     if (tab === 'history') {
       const matchesTerminal = terminalStatuses.includes(text(order.status, '')) || isMyIgnored;
-      const matchesQuery = text(order.publicId, '').toLowerCase().includes(historyQuery.trim().toLowerCase());
+      const searchText = `${text(order.publicId, '')} ${order.pharmacyAssignments?.[0]?.pharmacy?.name || ''}`.toLowerCase();
+      const matchesQuery = searchText.includes(historyQuery.trim().toLowerCase());
       const matchesDate = !historyDate || order.updatedAt?.slice(0, 10) === historyDate || order.deliveryAssignments?.[0]?.assignedAt?.slice(0, 10) === historyDate;
       const matchesStatus = historyStatus === 'ALL'
         ? true
@@ -1527,7 +1553,7 @@ export default function DeliveryPortal() {
 
   if (!token) {
     return (
-      <main className="medigo-auth-page">
+      <main className={`medigo-auth-page${authMode === 'register' ? ' is-registration' : ''}${darkMode ? ' is-dark' : ''}`}>
         <section className="medigo-branding-panel" aria-label="About ZIVIPLUS">
           <div className="medigo-brand-header">
             <div className="medigo-brand-icon-wrap">
@@ -1580,16 +1606,16 @@ export default function DeliveryPortal() {
 
         <section className={`medigo-form-panel${authMode === 'register' ? ' is-registration-panel' : ''}`} aria-label="Sign in">
           <div className={`medigo-floating-card${authMode === 'register' ? ' is-registration' : ''}`}>
-            <p className="medigo-card-tag">ZIVIPLUS PORTAL</p>
-            <h2 className="medigo-card-heading">{authMode === 'login' ? 'Welcome back' : 'Partner registration'}</h2>
+            <p className="medigo-card-tag">{authMode === 'login' ? 'L O G I N' : 'ZIVIPLUS PORTAL'}</p>
+            <h2 className="medigo-card-heading">{authMode === 'login' ? 'Glad to see you again!' : 'Partner registration'}</h2>
             <p className="medigo-card-subheading">
-              {authMode === 'login' ? 'Sign in to continue to your account.' : 'Register to deliver essential medicines safely in your city.'}
+              {authMode === 'login' ? 'Sign in to manage your deliveries and account.' : 'Register to deliver essential medicines safely in your city.'}
             </p>
 
             {error && <p className="delivery-error" role="alert">{error}</p>}
             {notice && <p className="delivery-success" role="status">{notice}</p>}
 
-            <form className="medigo-auth-form" onSubmit={(event) => void signIn(event)}>
+            <form className={`medigo-auth-form${authMode === 'login' ? ' is-login' : ''}`} onSubmit={(event) => void signIn(event)}>
               {authMode === 'register' && (
                 <div className="delivery-registration-grid">
                   <div className="delivery-registration-section delivery-registration-wide"><span>01</span><div><strong>Personal details</strong><small>Your name and contact information</small></div></div>
@@ -1629,6 +1655,12 @@ export default function DeliveryPortal() {
               {authMode === 'login' && (
                 <>
                   <div className="medigo-auth-field">
+                    <span className="medigo-auth-input-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="3" y="5" width="18" height="14" rx="2" />
+                        <path d="m3 7 9 6 9-6" />
+                      </svg>
+                    </span>
                     <input
                       type="email"
                       autoComplete="username"
@@ -1640,6 +1672,12 @@ export default function DeliveryPortal() {
                     />
                   </div>
                   <div className="medigo-auth-field medigo-password-field">
+                    <span className="medigo-auth-input-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="4" y="10" width="16" height="11" rx="2" />
+                        <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+                      </svg>
+                    </span>
                     <input
                       type={showPassword ? 'text' : 'password'}
                       autoComplete="current-password"
@@ -1671,11 +1709,17 @@ export default function DeliveryPortal() {
                 </>
               )}
               <button
-                className="medigo-submit-button"
+                className={`medigo-submit-button${authMode === 'login' ? ' is-login' : ''}`}
                 type="submit"
                 disabled={busy || (authMode === 'register' ? !personalDetailsValid : !email.trim() || !password)}
               >
-                {busy ? 'PROCESSING…' : authMode === 'login' ? 'SIGN IN' : 'SUBMIT REGISTRATION'}
+                {busy ? 'PROCESSING…' : authMode === 'login' ? 'Login' : 'SUBMIT REGISTRATION'}
+                {authMode === 'login' && (
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M5 12h14" />
+                    <path d="m12 5 7 7-7 7" />
+                  </svg>
+                )}
               </button>
               {authMode === 'login' && (
                 <>
@@ -1683,7 +1727,7 @@ export default function DeliveryPortal() {
                   <GoogleSignIn onCredential={(idToken) => void signInWithGoogle(idToken)} onError={setError} />
                 </>
               )}
-            <div className="medigo-switch-row">
+            <div className={`medigo-switch-row${authMode === 'login' ? ' is-login' : ''}`}>
                 {authMode === 'login' ? (
                   <>
                     <span>New to ZIVIPLUS? </span>
@@ -1737,49 +1781,31 @@ export default function DeliveryPortal() {
   const attentionCount = orders.filter((order) => order.status === 'FAILED_DELIVERY').length;
   const currentHour = new Date().getHours();
   const greeting = currentHour < 12 ? 'Good morning' : currentHour < 17 ? 'Good afternoon' : 'Good evening';
-  const todayLabel = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date());
-  const currentPageLabel: Record<Tab, string> = {
-    home: 'Home',
-    deliveries: 'My deliveries',
-    history: 'Delivery history',
-    earnings: 'Earnings & payouts',
-    support: 'Help & support',
-    notifications: 'Notifications',
-    profile: 'Profile',
-  };
-
   return (
     <div className={`delivery-shell${darkMode ? ' delivery-dark' : ''}`}>
-      <aside className="delivery-sidebar">
-        <div className="delivery-brand">
-          <img src={mascotLogo} alt="" />
-          <span><b>ZIVIPLUS</b><small>DELIVERY PARTNER</small></span>
-        </div>
-        <p className="delivery-nav-caption">WORKSPACE</p>
-        <nav>
-          {sidebarTabs.map((item) => (
-            <button key={item} className={tab === item ? 'active' : ''} aria-current={tab === item ? 'page' : undefined} onClick={() => navigateTo(item)}>
-              <span>{({ home: '⌂', deliveries: '▣', history: '◷', earnings: '₹', support: '?', profile: '●' })[item]}</span>
-              {({ home: 'Home', deliveries: 'Deliveries', history: 'History', earnings: 'Earnings', support: 'Help & support', profile: 'Profile' })[item]}
-              {registrationSetup && item !== 'profile' && <span className="delivery-nav-lock" aria-label="Locked"><InlineIcon name="lock" size={13} /></span>}
-            </button>
-          ))}
-        </nav>
-        <div className="delivery-sidebar-bottom">
-          <span className={`delivery-online-dot ${profile?.available ? 'is-online' : ''}`} />
-          {profile?.available ? 'Available for assignments' : 'Currently offline'}
-          <small>{profile?.email}</small>
-        </div>
-      </aside>
       <main className="delivery-main">
         <header className="delivery-topbar">
-          <nav className="delivery-breadcrumb" aria-label="Breadcrumb">
-            <ol>
-              <li><button type="button" onClick={() => navigateTo('home')}>Delivery partner</button></li>
-              <li aria-current="page">{currentPageLabel[tab]}</li>
-            </ol>
+          <button type="button" className="delivery-header-brand" onClick={() => navigateTo('home')} aria-label="ZIVIPLUS Delivery Partner home">
+            <span className="delivery-header-mark"><img src={mascotLogo} alt="" /></span>
+            <span><strong>ZIVIPLUS</strong><small>Delivery Partner</small></span>
+          </button>
+          <nav className="delivery-primary-nav" aria-label="Primary navigation">
+            {sidebarTabs.map((item) => (
+              <button key={item} type="button" className={tab === item ? 'active' : ''} aria-current={tab === item ? 'page' : undefined} onClick={() => navigateTo(item)}>
+                <InlineIcon name={sidebarIcons[item]} size={14} />
+                <span>{sidebarLabels[item]}</span>
+                {registrationSetup && item !== 'profile' && <span className="delivery-nav-lock" aria-label="Locked"><InlineIcon name="lock" size={12} /></span>}
+              </button>
+            ))}
           </nav>
           <div className="delivery-top-actions">
+            <span
+              className="delivery-location"
+              title={`Location: ${[profile?.area, profile?.city].filter(Boolean).join(', ') || 'Set your delivery area'}`}
+            >
+              <svg viewBox="0 0 24 24" fill="none" width="14" height="14" aria-hidden="true"><path d="M20 10.1c0 5.2-8 11.4-8 11.4S4 15.3 4 10.1a8 8 0 1 1 16 0Z" stroke="currentColor" strokeWidth="1.7" /><circle cx="12" cy="10" r="2.5" stroke="currentColor" strokeWidth="1.7" /></svg>
+              Location: {[profile?.area, profile?.city].filter(Boolean).join(', ') || 'Set your delivery area'}
+            </span>
             <span className={`delivery-connectivity ${online ? '' : 'is-offline'}`}>{online ? 'Connected' : 'Offline'}</span>
             <button type="button" className="delivery-theme-toggle" aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'} title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'} onClick={toggleTheme}>
               <InlineIcon name={darkMode ? 'sun' : 'moon'} size={16} />
@@ -1831,13 +1857,24 @@ export default function DeliveryPortal() {
                 }}>More · View all notifications</button>
               </section>}
             </div>
-            <button className={`delivery-avatar${tab === 'profile' ? ' active' : ''}`} onClick={() => navigateTo('profile')} aria-label="Open profile">
-              {profilePhotoPreview ? <img src={profilePhotoPreview} alt="" /> : initials(profile?.name)}
+            <button type="button" className={`delivery-account-button${tab === 'profile' ? ' active' : ''}`} onClick={() => navigateTo('profile')} aria-label={`Open profile for ${profile?.name || 'delivery partner'}`}>
+              <span className="delivery-avatar" aria-hidden="true">
+                {profilePhotoPreview ? <img src={profilePhotoPreview} alt="" /> : initials(profile?.name)}
+              </span>
+              <span className="delivery-account-name">{profile?.name || 'Delivery partner'}</span>
             </button>
           </div>
+          <nav className="delivery-mobile-nav" aria-label="Primary navigation">
+            {sidebarTabs.map((item) => (
+              <button key={item} type="button" className={tab === item ? 'active' : ''} aria-current={tab === item ? 'page' : undefined} onClick={() => navigateTo(item)}>
+                {sidebarLabels[item]}
+                {registrationSetup && item !== 'profile' && <InlineIcon name="lock" size={11} />}
+              </button>
+            ))}
+          </nav>
         </header>
         <div className={`delivery-content${registrationSetup && tab !== 'profile' ? ' is-feature-locked' : ''}`}>
-          <div className={`delivery-content-inner${tab === 'support' ? ' delivery-content-inner-support' : ''}`} inert={registrationSetup && tab !== 'profile'}>
+          <div key={tab} className={`delivery-content-inner delivery-page-enter${tab === 'support' ? ' delivery-content-inner-support' : ''}`} inert={registrationSetup && tab !== 'profile'}>
           {error && <p className="delivery-error delivery-message" role="alert">{error}<button onClick={() => void load()}>Retry</button></p>}
           {notice && <p className="delivery-success delivery-message" role="status">{notice}</p>}
           {!online && <p className="delivery-offline-note" role="status">You’re offline. Showing the latest assignments loaded in this session. Actions need a connection.</p>}
@@ -1845,44 +1882,81 @@ export default function DeliveryPortal() {
           {tab === 'home' && (
             <div className="delivery-home">
               <section className="delivery-home-hero">
-                <div className="delivery-home-welcome">
-                  <span className="delivery-home-eyebrow">YOUR DELIVERY DASHBOARD</span>
-                  <h1>{greeting}, {profile?.name || 'Partner'}</h1>
-                  <p>Your daily overview and next delivery are here.</p>
-                </div>
-                <div className="delivery-home-hero-tools">
-                  <span className="delivery-home-date">{todayLabel}</span>
-                  <button
-                    type="button"
-                    className="delivery-secondary delivery-home-refresh"
-                    onClick={() => {
-                      void load();
-                      void loadNotifications();
-                    }}
-                    disabled={loading}
-                  >
-                    <span aria-hidden="true" className={loading ? 'is-refreshing' : ''}>↻</span>
-                    {loading ? 'Refreshing…' : 'Refresh'}
-                  </button>
-                  <div className="delivery-home-duty">
-                    <span className={`delivery-online-dot ${profile?.available ? 'is-online' : ''}`} />
-                    <span>{profile?.available ? 'Online' : 'Offline'}</span>
+                <div className="delivery-home-copy">
+                  <div className="delivery-home-welcome">
+                    <span className="delivery-home-zone"><span aria-hidden="true">⚡</span> Fast delivery · {profile?.city || profile?.area || 'Your zone'}</span>
+                    <h1>Your health,<br />delivered with care.</h1>
+                    <p className="delivery-home-welcome-copy">{greeting}, {profile?.name || 'Partner'}. Your next delivery is one step away.</p>
+                  </div>
+                  <div className="delivery-home-hero-tools">
+                    <div className="delivery-home-duty">
+                      <span className={`delivery-online-dot ${profile?.available ? 'is-online' : ''}`} />
+                      <span>{profile?.available ? 'Online' : 'Offline'}</span>
+                      <button
+                        type="button"
+                        className={profile?.available ? 'delivery-toggle is-on' : 'delivery-toggle'}
+                        aria-label={profile?.available ? hasOngoingDelivery ? 'Complete active delivery before going offline' : 'Go offline' : 'Go online'}
+                        aria-pressed={!!profile?.available}
+                        disabled={busy || !profile?.active || (!!profile?.available && hasOngoingDelivery)}
+                        title={profile?.available && hasOngoingDelivery ? 'Complete your active delivery before going offline.' : undefined}
+                        onClick={() => void setAvailability(!profile?.available)}
+                      >
+                        <i />
+                      </button>
+                    </div>
                     <button
-                      className={profile?.available ? 'delivery-toggle is-on' : 'delivery-toggle'}
-                      aria-label={profile?.available ? hasOngoingDelivery ? 'Complete active delivery before going offline' : 'Go offline' : 'Go online'}
-                      aria-pressed={!!profile?.available}
-                      disabled={busy || !profile?.active || (!!profile?.available && hasOngoingDelivery)}
-                      title={profile?.available && hasOngoingDelivery ? 'Complete your active delivery before going offline.' : undefined}
-                      onClick={() => void setAvailability(!profile?.available)}
+                      type="button"
+                      className="delivery-secondary delivery-home-refresh"
+                      onClick={() => {
+                        void load();
+                        void loadNotifications();
+                      }}
+                      disabled={loading}
                     >
-                      <i />
+                      <span aria-hidden="true" className={loading ? 'is-refreshing' : ''}>↻</span>
+                      {loading ? 'Refreshing…' : 'Refresh'}
                     </button>
                   </div>
                 </div>
+                <div className="delivery-home-illustration" aria-hidden="true">
+                  <svg viewBox="0 0 240 145" fill="none">
+                    <ellipse cx="113" cy="127" rx="91" ry="8" fill="#287b16" opacity=".22" />
+                    <path d="M66 103h63l19 15H54l12-15Z" fill="#fff" />
+                    <path d="M78 103 91 77h39l19 26H78Z" fill="#fff" />
+                    <path d="m88 99 10-17h27l12 17H88Z" fill="#43a51e" />
+                    <circle cx="75" cy="119" r="15" fill="#132a20" />
+                    <circle cx="75" cy="119" r="7" fill="#dce8df" />
+                    <circle cx="157" cy="119" r="15" fill="#132a20" />
+                    <circle cx="157" cy="119" r="7" fill="#dce8df" />
+                    <path d="m142 103 18-56 12 3-13 57" stroke="#fff" strokeWidth="7" strokeLinecap="round" />
+                    <path d="m161 50 19 1" stroke="#173528" strokeWidth="5" strokeLinecap="round" />
+                    <path d="M109 77V58c0-9 7-16 16-16s16 7 16 16v16" fill="#fff" />
+                    <circle cx="127" cy="34" r="11" fill="#fff" />
+                    <path d="M117 32c2-9 17-11 21-1-6 4-14 4-21 1Z" fill="#173528" />
+                    <path d="M116 63h27l13 16h-25l-15-16Z" fill="#43a51e" />
+                    <rect x="36" y="61" width="36" height="33" rx="5" fill="#173528" />
+                    <path d="M45 61v-8h18v8m-9 9v15m-8-7h16" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
+                    <path d="M14 75h17m-23 11h20" stroke="#e4f2dc" strokeWidth="3" strokeLinecap="round" />
+                  </svg>
+                </div>
+                <button
+                  type="button"
+                  className="delivery-home-hero-cta"
+                  onClick={() => document.getElementById('delivery-available-offers')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+                >
+                  <span>View available offers</span>
+                  <span className="delivery-home-hero-cta-arrow" aria-hidden="true">→</span>
+                </button>
               </section>
               <section className="delivery-home-stats" aria-label="Today’s delivery summary">
-                {[[pickupCount, 'Ready for pickup', 'Current assigned orders'], [inProgressCount, 'In progress', 'Currently on the way'], [completedToday, 'Completed today', 'Confirmed handoffs'], [attentionCount, 'Needs attention', 'Failed deliveries']].map(([value, label, hint]) => (
+                {[
+                  { value: pickupCount, label: 'Ready for pickup', hint: 'Current assigned orders', icon: 'package' as const },
+                  { value: inProgressCount, label: 'In progress', hint: 'Currently on the way', icon: 'clock' as const },
+                  { value: completedToday, label: 'Completed today', hint: 'Confirmed handoffs', icon: 'check' as const },
+                  { value: attentionCount, label: 'Needs attention', hint: 'Failed deliveries', icon: 'alert' as const },
+                ].map(({ value, label, hint, icon }) => (
                   <article key={String(label)} className="delivery-stat">
+                    <span className="delivery-stat-icon" aria-hidden="true"><InlineIcon name={icon} size={19} /></span>
                     <span>{label}</span>
                     <strong>{loading ? '—' : value}</strong>
                     <small>{hint}</small>
@@ -1890,22 +1964,6 @@ export default function DeliveryPortal() {
                 ))}
               </section>
               <div className="delivery-home-work">
-                {!primaryActiveOrder && <section className="delivery-panel">
-                  <div className="delivery-panel-heading">
-                    <div>
-                      <h2>Available deliveries</h2>
-                    </div>
-                    <span className="delivery-status">{loading ? '…' : `${availableOrders.length} available`}</span>
-                  </div>
-                  {!profile?.available && <p className="delivery-profile-note">Go online to accept a delivery offer.</p>}
-                  {loading && !orders.length ? <div className="delivery-empty">Checking for new delivery offers…</div> : availableOrders.length ? <>
-                    <div className="delivery-order-list">
-                      {availableOrders.slice(0, 2).map((order) => (
-                        <OrderCard key={order.id} order={order} busy={busy || !profile?.available} tracking={false} onOpen={() => setSelectedOrderId(order.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} onStartOutForDelivery={startOutForDelivery} />
-                      ))}
-                    </div>
-                  </> : <div className="delivery-empty delivery-empty-no-art"><b>No new offers right now</b><p>We’ll show new delivery offers here as soon as they’re available.</p></div>}
-                </section>}
                 <section className="delivery-panel">
                   <div className="delivery-panel-heading">
                     <div>
@@ -1923,11 +1981,51 @@ export default function DeliveryPortal() {
                     </div>
                   ) : (
                     <div className="delivery-empty delivery-empty-no-art">
+                      <svg className="delivery-empty-illustration" viewBox="0 0 100 72" fill="none" aria-hidden="true">
+                        <ellipse cx="50" cy="64" rx="34" ry="4" fill="#eaf4e6" />
+                        <circle cx="31" cy="52" r="10" fill="#19372a" />
+                        <circle cx="31" cy="52" r="4" fill="#fff" />
+                        <circle cx="68" cy="52" r="10" fill="#19372a" />
+                        <circle cx="68" cy="52" r="4" fill="#fff" />
+                        <path d="M31 49h32l8-12H50l-9 6h-8l-2 6Z" fill="#47a722" stroke="#19372a" strokeWidth="2" strokeLinejoin="round" />
+                        <path d="M58 37h10l4-9m-8 0h9" stroke="#19372a" strokeWidth="2" strokeLinecap="round" />
+                        <rect x="20" y="10" width="22" height="21" rx="3" fill="#ffd46a" stroke="#19372a" strokeWidth="2" />
+                        <path d="M31 10v21M20 20h22" stroke="#19372a" strokeWidth="1.5" />
+                      </svg>
                       <b>You’re all caught up</b>
                       <p>Accepted deliveries will appear here so you can pick up where you left off.</p>
                       <button className="delivery-secondary" onClick={() => navigateTo('deliveries')}>Browse deliveries</button>
                     </div>
                   )}
+                </section>
+                <section className="delivery-panel" id="delivery-available-offers">
+                  <div className="delivery-panel-heading">
+                    <div>
+                      <h2>Available deliveries</h2>
+                    </div>
+                    <span className="delivery-status">{loading ? '…' : `${availableOrders.length} available`}</span>
+                  </div>
+                  {!profile?.available && <p className="delivery-profile-note">Go online to accept a delivery offer.</p>}
+                  {loading && !orders.length ? <div className="delivery-empty">Checking for new delivery offers…</div> : availableOrders.length ? (
+                    <div className="delivery-order-list">
+                      {availableOrders.slice(0, 2).map((order) => (
+                        <OrderCard key={order.id} order={order} busy={busy || !profile?.available} tracking={false} onOpen={() => setSelectedOrderId(order.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} onStartOutForDelivery={startOutForDelivery} />
+                      ))}
+                    </div>
+                  ) : <div className="delivery-empty delivery-empty-no-art">
+                    <svg className="delivery-empty-illustration" viewBox="0 0 100 72" fill="none" aria-hidden="true">
+                      <ellipse cx="50" cy="62" rx="36" ry="5" fill="#eaf4e6" />
+                      <path d="m15 43 23-10 20 8 26-10v18L59 60l-20-8-24 10V43Z" fill="#f3f8f2" stroke="#738e7b" strokeWidth="2" strokeLinejoin="round" />
+                      <path d="m38 33 20 8v19m-20-8 20-11 26-10" stroke="#a8c8a4" strokeWidth="1.5" strokeDasharray="3 3" />
+                      <path d="m39 20 12-6 12 6-12 7-12-7Z" fill="#ffd46a" stroke="#19372a" strokeWidth="2" strokeLinejoin="round" />
+                      <path d="M39 20v14l12 7V27m12-7v14l-12 7" stroke="#19372a" strokeWidth="2" strokeLinejoin="round" />
+                      <circle cx="69" cy="12" r="8" fill="#49a923" stroke="#19372a" strokeWidth="2" />
+                      <circle cx="69" cy="12" r="2" fill="#fff" />
+                    </svg>
+                    <b>No new offers right now</b>
+                    <p>We’ll show new delivery offers here as soon as they’re available.</p>
+                    <span className="delivery-offers-live"><span aria-hidden="true">⚡</span> Offers update automatically</span>
+                  </div>}
                 </section>
               </div>
             </div>
@@ -1941,53 +2039,83 @@ export default function DeliveryPortal() {
                   <p>Pickup, special handling, and handoff details for your assigned orders.</p>
                 </div>
               </div>
-              <div className="delivery-page-heading delivery-assigned-heading">
-                <div>
-                  <h2>Active delivery</h2>
-                </div>
+              <div className="delivery-filter-row delivery-work-filters" role="group" aria-label="Filter deliveries">
+                {([
+                  ['ALL', 'All', activeOrders.length + completedDeliveryOrders.length],
+                  ['READY', 'Ready for pickup', readyDeliveryOrders.length],
+                  ['IN_PROGRESS', 'In progress', inProgressDeliveryOrders.length],
+                  ['COMPLETED', 'Completed', completedDeliveryOrders.length],
+                ] as const).map(([value, label, count]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={deliveryFilter === value ? 'selected' : ''}
+                    aria-pressed={deliveryFilter === value}
+                    onClick={() => setDeliveryFilter(value)}
+                  >
+                    {label}<span>{count}</span>
+                  </button>
+                ))}
               </div>
               {loading && !orders.length ? (
                 <div className="delivery-empty">Loading assignments…</div>
-              ) : primaryActiveOrder ? (
+              ) : visibleDeliveryOrders.length ? (
                 <div className="delivery-order-list delivery-assignment-orders">
-                  <OrderCard key={primaryActiveOrder.id} order={primaryActiveOrder} busy={busy} tracking={trackingOrderId === primaryActiveOrder.id} onOpen={() => setSelectedOrderId(primaryActiveOrder.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} onStartOutForDelivery={startOutForDelivery} />
+                  {visibleDeliveryOrders.map((order) => (
+                    <OrderCard key={order.id} order={order} busy={busy} tracking={trackingOrderId === order.id} onOpen={() => setSelectedOrderId(order.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} onStartOutForDelivery={startOutForDelivery} />
+                  ))}
                 </div>
               ) : (
-                <Empty title="No assignments in this view" copy="Assigned delivery work will appear here when available." />
+                <section className="delivery-assignment-empty">
+                  <svg viewBox="0 0 220 145" fill="none" aria-hidden="true">
+                    <ellipse cx="111" cy="127" rx="74" ry="7" fill="#eaf4e6" />
+                    <rect x="83" y="24" width="38" height="35" rx="5" fill="#43a51e" />
+                    <path d="M92 24v-8h20v8m-10 9v17m-9-8h18" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
+                    <circle cx="77" cy="106" r="20" fill="#173528" />
+                    <circle cx="77" cy="106" r="9" fill="#fff" />
+                    <circle cx="153" cy="106" r="20" fill="#173528" />
+                    <circle cx="153" cy="106" r="9" fill="#fff" />
+                    <path d="M77 101h65l13-24h-43l-21 13H82l-5 11Z" fill="#48aa23" stroke="#173528" strokeWidth="4" strokeLinejoin="round" />
+                    <path d="m140 77 13-38 10 2-9 40m6-39h16" stroke="#173528" strokeWidth="4" strokeLinecap="round" />
+                    <path d="M108 76v-17c0-10 8-18 18-18s18 8 18 18v18" fill="#fff" />
+                    <circle cx="127" cy="34" r="12" fill="#fff" />
+                    <path d="M116 33c3-10 18-12 23-1-7 4-15 5-23 1Z" fill="#173528" />
+                    <path d="M27 81h28m-37 12h26" stroke="#b8d5b5" strokeWidth="4" strokeLinecap="round" />
+                  </svg>
+                  <h2>No assignments in this view</h2>
+                  <p>Assigned delivery work will appear here when available.</p>
+                  <button type="button" className="delivery-primary" onClick={() => navigateTo('home')}>
+                    <span aria-hidden="true">←</span> Go to Home
+                  </button>
+                </section>
               )}
             </>
           )}
 
           {tab === 'history' && (
             <>
-              <div className="delivery-page-heading">
+              <div className="delivery-page-heading delivery-history-heading">
                 <div>
                   <h1>Delivery history</h1>
-                  <p>Completed and reported deliveries from your assignments.</p>
+                  <p>Past completed deliveries and handoff summaries.</p>
+                </div>
+                <div className="delivery-history-filters">
+                  <input type="search" aria-label="Search by order ID or pharmacy" placeholder="Search order ID, pharmacy..." value={historyQuery} onChange={(event) => setHistoryQuery(event.target.value)} />
+                  <input type="date" aria-label="Filter by date" value={historyDate} onChange={(event) => setHistoryDate(event.target.value)} />
+                  <select aria-label="Filter by status" value={historyStatus} onChange={(event) => setHistoryStatus(event.target.value)}>
+                    <option value="ALL">All statuses</option>
+                    <option value="DELIVERED">Delivered</option>
+                    <option value="FAILED_DELIVERY">Failed</option>
+                    <option value="CANCELLED">Cancelled</option>
+                    <option value="IGNORED">Ignored</option>
+                  </select>
                 </div>
               </div>
-              <div className="delivery-filter-row" style={{ marginTop: 12, marginBottom: 14 }}>
-                {(['ALL', 'DELIVERED', 'FAILED_DELIVERY', 'CANCELLED', 'IGNORED'] as const).map((st) => (
-                  <button
-                    key={st}
-                    className={historyStatus === st ? 'selected' : ''}
-                    onClick={() => setHistoryStatus(st)}
-                  >
-                    {st === 'ALL' ? 'All' : st === 'DELIVERED' ? 'Delivered' : st === 'FAILED_DELIVERY' ? 'Failed' : st === 'CANCELLED' ? 'Cancelled' : 'Ignored'}
-                  </button>
-                ))}
-              </div>
-              <div className="delivery-history-filters">
-                <input type="search" aria-label="Search by delivery ID" placeholder="Search delivery ID" value={historyQuery} onChange={(event) => setHistoryQuery(event.target.value)} />
-                <input type="date" aria-label="Filter by date" value={historyDate} onChange={(event) => setHistoryDate(event.target.value)} />
-                <select aria-label="Filter by status" value={historyStatus} onChange={(event) => setHistoryStatus(event.target.value)}>
-                  <option value="ALL">All statuses</option>
-                  <option value="DELIVERED">Delivered</option>
-                  <option value="FAILED_DELIVERY">Failed</option>
-                  <option value="CANCELLED">Cancelled</option>
-                  <option value="IGNORED">Ignored</option>
-                </select>
-              </div>
+              <section className="delivery-history-summary" aria-label="Delivery history summary">
+                <article><span>Total completed</span><strong>{completedHistoryOrders.length} deliveries</strong></article>
+                <article><span>Total earnings</span><strong>{historyEarningsTotal === null ? 'Not tracked' : `₹${historyEarningsTotal.toFixed(2)}`}</strong></article>
+                <article><span>Delivery success rate</span><strong>{historySuccessRate}%</strong></article>
+              </section>
               {loading && !orders.length ? (
                 <div className="delivery-empty">Loading history…</div>
               ) : visibleOrders.length ? (
@@ -1996,11 +2124,10 @@ export default function DeliveryPortal() {
                     <thead>
                       <tr>
                         <th>Order ID</th>
-                        <th>Status</th>
-                        <th>Pickup (Pharmacy)</th>
-                        <th>Drop-off (Customer)</th>
-                        <th>Fee</th>
+                        <th>Pharmacy</th>
                         <th>Date &amp; Time</th>
+                        <th>Status</th>
+                        <th>Earned</th>
                         <th>Action</th>
                       </tr>
                     </thead>
@@ -2008,12 +2135,11 @@ export default function DeliveryPortal() {
                       {visibleOrders.map((order) => {
                         const pickup = order.pharmacyAssignments?.[0]?.pharmacy;
                         const pickupAddress = [pickup?.name, pickup?.area, pickup?.city].filter(Boolean).join(', ');
-                        const dropoffAddress = [order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ');
                         const assignments = order.deliveryAssignments || [];
                         const hasLive = assignments.some((a) => a.active !== false && ['ASSIGNED', 'ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'].includes(a.status));
                         const isIgnored = !hasLive && assignments.some((a) => a.status === 'REJECTED');
                         const primary = assignments.find((a) => a.active !== false && a.status !== 'EXPIRED') || assignments.find((a) => a.status !== 'EXPIRED');
-                        const fee = order.deliveryCharge ?? order.deliveryFee ?? 40;
+                        const fee = earningByOrderId.get(order.id);
                         const time = primary?.assignedAt || order.updatedAt || order.createdAt;
                         return (
                           <tr
@@ -2027,27 +2153,20 @@ export default function DeliveryPortal() {
                               {order.requiresTemperatureControl && <span className="coldchain-badge" style={{ marginLeft: 6 }}><InlineIcon name="thermometer" size={14} /> Cold</span>}
                             </td>
                             <td>
+                              <div className="delivery-table-address" title={pickupAddress}>
+                                <strong>{pickup?.name || 'Partner Pharmacy'}</strong>
+                                <div className="delivery-table-subtext">{pickup?.area || pickup?.city || 'Chennai'}</div>
+                              </div>
+                            </td>
+                            <td className="delivery-table-timestamp">
+                              {new Date(time).toLocaleString()}
+                            </td>
+                            <td>
                               <span className={`delivery-status ${isIgnored ? 'status-ignored' : `status-${order.status.toLowerCase()}`}`}>
                                 {isIgnored ? 'Ignored' : statusLabel(order.status)}
                               </span>
                             </td>
-                            <td>
-                              <div className="delivery-table-address" title={pickupAddress}>
-                                <strong>{pickup?.name || 'Partner Pharmacy'}</strong>
-                                <div style={{ color: '#64748b' }}>{pickup?.area || pickup?.city || 'Chennai'}</div>
-                              </div>
-                            </td>
-                            <td>
-                              <div className="delivery-table-address" title={dropoffAddress}>
-                                <div>{dropoffAddress || order.address?.area || 'Customer address'}</div>
-                              </div>
-                            </td>
-                            <td>
-                              <span className="delivery-table-fee">₹{fee}</span>
-                            </td>
-                            <td style={{ color: '#64748b', fontSize: 11, whiteSpace: 'nowrap' }}>
-                              {new Date(time).toLocaleString()}
-                            </td>
+                            <td><span className="delivery-table-fee">{fee === undefined ? '—' : `₹${fee.toFixed(2)}`}</span></td>
                             <td>
                               <button
                                 type="button"
@@ -2295,13 +2414,18 @@ export default function DeliveryPortal() {
 
           {tab === 'support' && (
             <>
-              <h1 className="delivery-support-page-title">Help & support</h1>
+              <div className="delivery-page-heading delivery-support-page-heading">
+                <div>
+                  <h1>Help & support</h1>
+                  <p>Choose a topic and share enough detail so our team can resolve it quickly.</p>
+                </div>
+              </div>
               <div className="delivery-support-layout">
                 <section className="delivery-support-compose" aria-labelledby="delivery-support-compose-title">
                   <div className="delivery-support-section-heading">
                     <span className="delivery-support-eyebrow">CONTACT SUPPORT</span>
                     <h2 id="delivery-support-compose-title">Send us a message</h2>
-                    <p>Choose a topic and share enough detail so our team can resolve it quickly.</p>
+                    <p>Get help with delivery issues, payments, or account problems.</p>
                   </div>
                   <form id="delivery-support-request-form" className="delivery-profile-card delivery-support-form" onSubmit={(event) => void submitSupportTicket(event)}>
                     <label><span>Issue type <span className="delivery-support-required">*</span></span>
@@ -2796,7 +2920,7 @@ export default function DeliveryPortal() {
                   <span className={`delivery-status status-${selectedPayoutRecord.status.toLowerCase()}`}>
                     {statusLabel(selectedPayoutRecord.status)}
                   </span>
-                  <strong style={{ fontSize: 18, color: '#16a34a' }}>
+                  <strong className="delivery-payout-amount" style={{ fontSize: 18 }}>
                     {selectedPayoutRecord.currency} {selectedPayoutRecord.amount.toFixed(2)}
                   </strong>
                 </div>
@@ -2897,9 +3021,9 @@ export default function DeliveryPortal() {
                         placeholder="e.g. 4.2"
                         value={handoverTempInput}
                         onChange={(e) => setHandoverTempInput(e.target.value)}
-                        style={{ padding: '8px 10px', borderRadius: 6, border: '1px solid #ccc' }}
+                        className="delivery-modal-field"
                       />
-                      <small style={{ color: '#777' }}>Record temperature reading from cold bag or pharmacy thermometer.</small>
+                      <small className="delivery-modal-hint">Record temperature reading from cold bag or pharmacy thermometer.</small>
                     </label>
                   )}
 
@@ -2985,25 +3109,25 @@ export default function DeliveryPortal() {
                 <h2>Complete delivery · {completeDeliveryOrder.publicId}</h2>
                 <p>Enter the six-digit delivery code from the customer's ZIVIPLUS order tracking screen to verify handoff.</p>
 
-                <div style={{ background: '#f8fafc', padding: '12px 16px', borderRadius: 8, margin: '12px 0', fontSize: 13, border: '1px solid #e2e8f0' }}>
+                <div className="delivery-completion-summary" style={{ padding: '12px 16px', borderRadius: 8, margin: '12px 0', fontSize: 13 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                    <span style={{ color: '#64748b' }}>Customer</span>
-                    <strong style={{ color: '#0f172a' }}>{completeDeliveryOrder.customer?.name || 'Customer'}</strong>
+                    <span className="delivery-summary-label">Customer</span>
+                    <strong>{completeDeliveryOrder.customer?.name || 'Customer'}</strong>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                    <span style={{ color: '#64748b' }}>Drop-off Address</span>
-                    <span style={{ color: '#334155', textAlign: 'right', maxWidth: '60%' }}>
+                    <span className="delivery-summary-label">Drop-off Address</span>
+                    <span className="delivery-summary-value">
                       {[completeDeliveryOrder.address?.line1, completeDeliveryOrder.address?.area, completeDeliveryOrder.address?.city].filter(Boolean).join(', ') || 'Customer address'}
                     </span>
                   </div>
                   {completeDeliveryOrder.customer?.phone && (
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                      <span style={{ color: '#64748b' }}>Contact Phone</span>
-                      <strong style={{ color: '#0f172a' }}>{completeDeliveryOrder.customer.phone}</strong>
+                      <span className="delivery-summary-label">Contact Phone</span>
+                      <strong>{completeDeliveryOrder.customer.phone}</strong>
                     </div>
                   )}
                   {completeDeliveryOrder.paymentMethod === 'COD' && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6, paddingTop: 6, borderTop: '1px dashed #cbd5e1', color: '#b45309', fontWeight: 700 }}>
+                    <div className="delivery-summary-cod" style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6, paddingTop: 6 }}>
                       <span>Collect Cash on Delivery (COD):</span>
                       <span>₹{completeDeliveryOrder.finalTotal || '0'}</span>
                     </div>
@@ -3016,14 +3140,14 @@ export default function DeliveryPortal() {
                   </p>
                 )}
                 {resendOtpSuccess && (
-                  <p className="delivery-notice delivery-message" role="status" style={{ margin: '10px 0', background: '#ecfdf5', borderColor: '#a7f3d0', color: '#065f46' }}>
+                  <p className="delivery-notice delivery-message delivery-resend-success" role="status" style={{ margin: '10px 0' }}>
                     <InlineIcon name="check" size={15} /> {resendOtpSuccess}
                   </p>
                 )}
 
                 <form onSubmit={(event) => void submitCompleteDelivery(event)} style={{ display: 'grid', gap: 14 }}>
                   <label style={{ display: 'grid', gap: 6 }}>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: '#334155' }}>
+                    <span className="delivery-modal-label">
                       6-Digit Customer Delivery Code (OTP)
                     </span>
                     <input
@@ -3040,6 +3164,7 @@ export default function DeliveryPortal() {
                       }}
                       autoFocus
                       required
+                      className="delivery-otp-input"
                       style={{
                         padding: '12px 16px',
                         borderRadius: 8,
@@ -3048,29 +3173,18 @@ export default function DeliveryPortal() {
                         letterSpacing: 8,
                         fontWeight: 800,
                         textAlign: 'center',
-                        color: '#0f172a',
                         outline: 'none',
-                        background: '#fff',
                       }}
                     />
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 2 }}>
-                      <small style={{ color: '#64748b', fontSize: 11 }}>
+                      <small className="delivery-modal-hint">
                         Ask the customer for the 6-digit code shown in their app or SMS.
                       </small>
                       <button
                         type="button"
                         onClick={() => void resendCustomerDeliveryCode(completeDeliveryOrder.id)}
                         disabled={refreshingOtp || busy}
-                        style={{
-                          background: 'none',
-                          border: 'none',
-                          color: '#059669',
-                          fontSize: 11,
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          padding: 0,
-                          textDecoration: 'underline',
-                        }}
+                        className="delivery-resend-otp"
                       >
                         {refreshingOtp ? 'Sending code…' : <><InlineIcon name="refresh" size={13} /> Resend OTP to customer</>}
                       </button>
@@ -3128,13 +3242,13 @@ export default function DeliveryPortal() {
                 )}
 
                 <form onSubmit={(event) => void submitDeliveryIssue(event)} style={{ display: 'grid', gap: 14 }}>
-                  <label style={{ display: 'grid', gap: 6, fontSize: 12, fontWeight: 700, color: '#334155' }}>
+                  <label className="delivery-modal-form-label">
                     <span>Reason for Failure</span>
                     <select
                       value={issueReason}
                       onChange={(e) => setIssueReason(e.target.value)}
                       required
-                      style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13, background: '#fff' }}
+                      className="delivery-modal-field"
                     >
                       <option value="CUSTOMER_UNAVAILABLE">Customer unavailable / unreachable</option>
                       <option value="INCORRECT_ADDRESS">Incorrect / incomplete delivery address</option>
@@ -3146,14 +3260,14 @@ export default function DeliveryPortal() {
                     </select>
                   </label>
 
-                  <label style={{ display: 'grid', gap: 6, fontSize: 12, fontWeight: 700, color: '#334155' }}>
+                  <label className="delivery-modal-form-label">
                     <span>Additional Notes (Optional)</span>
                     <textarea
                       value={issueNote}
                       onChange={(e) => setIssueNote(e.target.value)}
                       placeholder="Add details about the delivery issue..."
                       rows={3}
-                      style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13, resize: 'vertical' }}
+                      className="delivery-modal-field"
                     />
                   </label>
 
@@ -3234,15 +3348,6 @@ export default function DeliveryPortal() {
             </div>
           )}
         </div>
-        <nav className="delivery-bottom-nav">
-          {sidebarTabs.map((item) => (
-            <button key={item} className={tab === item ? 'active' : ''} aria-current={tab === item ? 'page' : undefined} onClick={() => navigateTo(item)}>
-              <span>{({ home: '⌂', deliveries: '▣', history: '◷', earnings: '₹', support: '?', profile: '●' })[item]}</span>
-              {({ home: 'Home', deliveries: 'Deliveries', history: 'History', earnings: 'Earn', support: 'Help', profile: 'Profile' })[item]}
-              {registrationSetup && item !== 'profile' && <span className="delivery-nav-lock" aria-label="Locked"><InlineIcon name="lock" size={13} /></span>}
-            </button>
-          ))}
-        </nav>
       </main>
       {photoToCrop && (
         <ProfilePhotoCropper
@@ -3492,7 +3597,7 @@ function OrderDetails({ order }: { order: Order }) {
         </div>
       )}
       {order.handoverTemperature !== null && order.handoverTemperature !== undefined && (
-        <div style={{ fontSize: 11, color: '#0277bd', margin: '4px 0' }}>
+        <div className="delivery-temperature-reading">
           Handover recorded temp: <b>{order.handoverTemperature}°C</b>
         </div>
       )}
