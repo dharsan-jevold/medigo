@@ -26,21 +26,21 @@ function nightColor(value: unknown, role: Role) {
   const isOrange = r > g * 1.6 && g > b * 1.4;
   if (isGreen || isOrange) {
     if (role === 'surface' && isGreen && low >= 180) {
-      return '#1D2C1D';
+      return '#2B2B2B';
     }
     if (role === 'border' && isGreen && low >= 180) {
-      return '#2E522B';
+      return '#303030';
     }
     return CUSTOMER_GREEN;
   }
-  if (role === 'border') return low > 140 ? '#2C302D' : value;
+  if (role === 'border') return low > 140 ? '#303030' : value;
   if (role === 'surface') {
-    if (hex.toUpperCase() === 'F6F8FA' || hex.toUpperCase() === 'F8FAFC' || hex.toUpperCase() === 'F3FAF4' || hex.toUpperCase() === 'F2F8F3') return '#0B0F0C';
-    if (low > 155) return '#191B1A';
+    if (hex.toUpperCase() === 'F6F8FA' || hex.toUpperCase() === 'F8FAFC' || hex.toUpperCase() === 'F3FAF4' || hex.toUpperCase() === 'F2F8F3') return '#181818';
+    if (low > 155) return '#212121';
     return value;
   }
   if (low > 180) return value;
-  if (high - low < 66) return high < 95 ? '#F5F7F5' : '#A0A8A3';
+  if (high - low < 66) return high < 95 ? '#F5F5F5' : '#A3A3A3';
   return 'rgb(' + [r, g, b].map(n => Math.round(150 + n * 0.4)).join(',') + ')';
 }
 

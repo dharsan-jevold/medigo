@@ -16,13 +16,13 @@ export const customerColors = {
 
 const darkColors = {
   ...customerColors,
-  green: '#4EB562',
-  background: '#0B0F0C',
-  surface: '#191B1A',
-  darkGreen: '#7CCB88',
-  ink: '#F5F7F5',
-  muted: '#A0A8A3',
-  border: '#2C302D',
+  green: '#40AA20',
+  background: '#181818',
+  surface: '#212121',
+  darkGreen: '#40AA20',
+  ink: '#F5F5F5',
+  muted: '#A3A3A3',
+  border: '#303030',
 };
 
 export function useCustomerColors() {
@@ -55,8 +55,8 @@ export function CustomerHeader({ padding, unread, onMenu, onNotifications, brand
 }) {
   const colors = useColors();
   const dark = useContext(DarkMode);
-  const buttonSurface = dark ? '#232624' : colors.surface;
-  const buttonBorder = dark ? '#323634' : colors.border;
+  const buttonSurface = dark ? '#2B2B2B' : colors.surface;
+  const buttonBorder = dark ? '#383838' : colors.border;
   return (
     <View pointerEvents="box-none" style={[styles.header, { paddingHorizontal: padding }]}>
       <View style={styles.headerSide}>
@@ -94,11 +94,11 @@ export function HomeSearch({ onSearch, onOrders }: { onSearch: (query: string) =
   const colors = useColors();
   const dark = useContext(DarkMode);
   const loaded = useContext(CustomerFontLoaded);
-  const searchSurface = dark ? '#232624' : colors.surface;
+  const searchSurface = dark ? '#212121' : colors.surface;
   return (
     <View style={styles.searchRow}>
       <View style={[styles.search, { backgroundColor: searchSurface }]}>
-        <Search size={17} color={dark ? '#A0A8A3' : '#8290A3'} />
+        <Search size={17} color={dark ? '#A3A3A3' : '#8290A3'} />
         <TextInput
           accessibilityLabel="Search pharmacies or order ID"
           placeholder="Search pharmacies or order ID…"
@@ -299,12 +299,12 @@ export function HomeBanner({ onUpload, onPharmacies }: { onUpload: () => void; o
 export function HomeEstimate({ orderId, pharmacy, formattedTotal, onReview }: { orderId: string; pharmacy: string; formattedTotal: string; onReview: () => void }) {
   const colors = useColors();
   const dark = useContext(DarkMode);
-  const iconBg = dark ? '#202421' : '#EAF6E7';
+  const iconBg = dark ? '#2B2B2B' : '#EAF6E7';
   const accent = colors.green;
-  const pillBg = dark ? '#1C2B1E' : '#DCF0D7';
+  const pillBg = dark ? '#2B2B2B' : '#DCF0D7';
   const pillInk = colors.darkGreen;
-  const insetBg = dark ? '#232624' : '#F4F8F5';
-  const borderColor = dark ? '#2C302D' : '#E6EFE7';
+  const insetBg = dark ? '#2B2B2B' : '#F4F8F5';
+  const borderColor = dark ? '#303030' : '#E6EFE7';
 
   return (
     <View style={[customerCard, styles.estimate, { backgroundColor: colors.surface, borderColor }]}>
@@ -354,11 +354,11 @@ const deliveryProgressWidths = ['0%', '33.33%', '66.66%', '100%'] as const;
 export function HomeDelivery({ orderId, step, onTrack }: { orderId: string; step: 1 | 2 | 3 | 4; onTrack: () => void }) {
   const colors = useColors();
   const dark = useContext(DarkMode);
-  const trackBg = dark ? '#343835' : '#DCE5DE';
-  const nodePendingBorder = dark ? '#4B504C' : '#CBD5E1';
-  const insetBg = dark ? '#232624' : '#F4F8F5';
-  const pillBg = dark ? '#1C2B1E' : '#DCF0D7';
-  const iconBg = dark ? '#202421' : '#EAF6E7';
+  const trackBg = dark ? '#3A3A3A' : '#DCE5DE';
+  const nodePendingBorder = dark ? '#525252' : '#CBD5E1';
+  const insetBg = dark ? '#2B2B2B' : '#F4F8F5';
+  const pillBg = dark ? '#2B2B2B' : '#DCF0D7';
+  const iconBg = dark ? '#2B2B2B' : '#EAF6E7';
   const completed = step === 4;
   const activeLabel = deliverySteps[step - 1];
   return (
@@ -369,7 +369,7 @@ export function HomeDelivery({ orderId, step, onTrack }: { orderId: string; step
       style={({ pressed }) => [
         customerCard,
         styles.delivery,
-        { backgroundColor: colors.surface, borderColor: dark ? '#2C302D' : '#E6EFE7' },
+        { backgroundColor: colors.surface, borderColor: dark ? '#303030' : '#E6EFE7' },
         pressed && { opacity: 0.95 },
       ]}
     >
@@ -464,7 +464,7 @@ export function HomeRecentOrders({ orders, onViewAll }: { orders: HomeRecentOrde
   const colors = useColors();
   const dark = useContext(DarkMode);
   const tones = dark
-    ? { green: ['#1C2B1E', '#7CCB88'], amber: ['#3B2E16', '#F7CC8A'], red: ['#462225', '#F5B7BA'] }
+    ? { green: ['#2B2B2B', '#40AA20'], amber: ['#3B2E16', '#F7CC8A'], red: ['#462225', '#F5B7BA'] }
     : { green: ['#E8F4E5', customerColors.darkGreen], amber: ['#FBF6DF', '#A6530D'], red: ['#FCEBEC', '#B42318'] };
   if (orders.length === 0) return null;
   return (
@@ -481,7 +481,7 @@ export function HomeRecentOrders({ orders, onViewAll }: { orders: HomeRecentOrde
         const Icon = order.delivered ? Package : Pill;
         return (
           <Pressable key={order.id} accessibilityRole="button" accessibilityLabel={`${order.id}, ${order.status}`} onPress={order.onOpen} style={[customerCard, styles.recentCard, { backgroundColor: colors.surface }]}>
-            <View style={[styles.deliveryIcon, { backgroundColor: dark ? '#202421' : colors.background }]}><Icon size={20} color={colors.green} /></View>
+            <View style={[styles.deliveryIcon, { backgroundColor: dark ? '#2B2B2B' : colors.background }]}><Icon size={20} color={colors.green} /></View>
             <View style={styles.deliveryCopy}>
               <Text style={[styles.cardTitle, { color: colors.ink }]} numberOfLines={1}>{order.id}</Text>
               <Text style={[styles.recentSubtitle, { color: colors.muted }]} numberOfLines={1}>{order.subtitle}</Text>

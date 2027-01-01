@@ -3,7 +3,6 @@ import {
   Animated,
   LayoutChangeEvent,
   PanResponder,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -20,6 +19,8 @@ import Reanimated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import Svg, {
+  Circle,
+  ClipPath,
   Defs,
   Ellipse,
   LinearGradient,
@@ -28,12 +29,12 @@ import Svg, {
   Rect,
   Stop,
 } from 'react-native-svg';
-import { customerColors } from './CustomerHome';
 
 export type FloatingNavKey = 'dashboard' | 'pharmacies' | 'upload-rx' | 'orders' | 'profile';
 
 export const FLOATING_NAV_HEIGHT = 64;
-const BUBBLE_SIZE = 68;
+const PILL_INSET = 5;
+const ACTIVE_PILL_HEIGHT = FLOATING_NAV_HEIGHT - PILL_INSET * 2;
 
 export function getFloatingNavBottom(bottomSafeInset: number) {
   return Math.max(20, bottomSafeInset);
@@ -49,18 +50,78 @@ export interface FloatingBottomNavProps {
   onSelectTab: (tab: FloatingNavKey) => void;
 }
 
-const TABS = [
-  { nav: 'dashboard', label: 'Home', shortLabel: 'Home', path: 'm3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 21v-8h6v8' },
-  { nav: 'pharmacies', label: 'Partner Pharmacies', shortLabel: 'Pharmacy', path: 'M3 9l2-5h14l2 5v2a2 2 0 0 1-3 1.7 2 2 0 0 1-3 0 2 2 0 0 1-3 0 2 2 0 0 1-3 0 2 2 0 0 1-3 0A2 2 0 0 1 3 11zM5 13v8h14v-8M10 21v-5h4v5' },
-  { nav: 'upload-rx', label: 'Upload Prescription', shortLabel: 'Upload Rx', path: 'M5 4a2 2 0 0 1 2-2h7l5 5v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM14 2v5h5M12 17v-6m-3 3 3-3 3 3' },
-  { nav: 'orders', label: 'Orders', shortLabel: 'Orders', path: 'm12 3 9 5v8l-9 5-9-5V8zM3 8l9 5 9-5m-9 5v8M7.5 5.5l9 5' },
-  { nav: 'profile', label: 'Profile', shortLabel: 'Profile', path: 'M5 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z' },
-] as const;
+const TABS: ReadonlyArray<{ nav: FloatingNavKey; label: string; shortLabel: string }> = [
+  { nav: 'dashboard', label: 'Home', shortLabel: 'Home' },
+  { nav: 'pharmacies', label: 'Partner Pharmacies', shortLabel: 'Pharmacy' },
+  { nav: 'upload-rx', label: 'Upload Prescription', shortLabel: 'Rx' },
+  { nav: 'orders', label: 'Orders', shortLabel: 'Orders' },
+  { nav: 'profile', label: 'Profile', shortLabel: 'Profile' },
+];
 
-function getActiveTabIndex(activeNav: string): number {
-  const idx = TABS.findIndex((tab) => isTabActive(activeNav, tab.nav));
-  return idx >= 0 ? idx : 0;
-}
+const NAV_COLORS = {
+  light: {
+    inactive: '#5B646D',
+    active: '#11161A',
+    badgeBorder: '#FFFFFF',
+    boxShadow: '0px 10px 26px rgba(15, 23, 42, 0.14), 0px 2px 6px rgba(15, 23, 42, 0.05)',
+    glassTop: '#FFFFFF',
+    glassMid: '#E8EDF2',
+    glassBottom: '#F5F7FA',
+    glassOpacityTop: 0.78,
+    glassOpacityMid: 0.62,
+    glassOpacityBottom: 0.74,
+    outerEdge: '#0F172A',
+    outerEdgeOp: 0.12,
+    rimColor: '#FFFFFF',
+    rimTopOp: 0.9,
+    rimMidOp: 0.35,
+    rimBottomOp: 0.78,
+    capGlowOp: 0.32,
+    topBandOp: 0.38,
+    causticOp: 0.22,
+    activeTop: '#D4DCE4',
+    activeBottom: '#FFFFFF',
+    activeTopOp: 0.56,
+    activeBottomOp: 0.48,
+    activeOuter: '#0F172A',
+    activeOuterOp: 0.08,
+    activeRimColor: '#FFFFFF',
+    activeRimTopOp: 0.85,
+    activeRimBottomOp: 0.42,
+    activeSheenOp: 0.36,
+  },
+  dark: {
+    inactive: '#A8B0BA',
+    active: '#FFFFFF',
+    badgeBorder: '#23272D',
+    boxShadow: '0px 12px 28px rgba(0, 0, 0, 0.55), 0px 2px 8px rgba(0, 0, 0, 0.28)',
+    glassTop: '#2D3238',
+    glassMid: '#1C2025',
+    glassBottom: '#252930',
+    glassOpacityTop: 0.84,
+    glassOpacityMid: 0.74,
+    glassOpacityBottom: 0.82,
+    outerEdge: '#000000',
+    outerEdgeOp: 0.45,
+    rimColor: '#FFFFFF',
+    rimTopOp: 0.26,
+    rimMidOp: 0.08,
+    rimBottomOp: 0.15,
+    capGlowOp: 0.1,
+    topBandOp: 0.12,
+    causticOp: 0.06,
+    activeTop: '#0B0D10',
+    activeBottom: '#14171C',
+    activeTopOp: 0.8,
+    activeBottomOp: 0.68,
+    activeOuter: '#000000',
+    activeOuterOp: 0.32,
+    activeRimColor: '#FFFFFF',
+    activeRimTopOp: 0.14,
+    activeRimBottomOp: 0.04,
+    activeSheenOp: 0.08,
+  },
+} as const;
 
 function isTabActive(activeNav: string, tabNav: FloatingNavKey): boolean {
   if (activeNav === tabNav) return true;
@@ -78,188 +139,312 @@ function isTabActive(activeNav: string, tabNav: FloatingNavKey): boolean {
   return false;
 }
 
-function CrystalGlassBackdrop({ width, height, dark }: { width: number; height: number; dark: boolean }) {
+function getActiveTabIndex(activeNav: string): number {
+  const idx = TABS.findIndex((tab) => isTabActive(activeNav, tab.nav));
+  return idx >= 0 ? idx : 0;
+}
+
+function SolidTabIcon({ tab, color, size = 22 }: { tab: FloatingNavKey; color: string; size?: number }) {
+  if (tab === 'dashboard') {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+        <Path
+          d="M12 2.5a1.5 1.5 0 0 1 .96.35l8.1 6.75a1.5 1.5 0 0 1 .54 1.15V19a3 3 0 0 1-3 3h-3.6a1 1 0 0 1-1-1v-4.5a2 2 0 1 0-4 0V21a1 1 0 0 1-1 1H5.4a3 3 0 0 1-3-3v-8.25c0-.44.2-.86.54-1.15l8.1-6.75c.27-.23.61-.35.96-.35Z"
+          fill={color}
+        />
+      </Svg>
+    );
+  }
+  if (tab === 'pharmacies') {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+        <Path
+          d="M4.4 3h15.2a1.3 1.3 0 0 1 1.24.92l1.2 3.88a1.3 1.3 0 0 1-1.24 1.7H3.2a1.3 1.3 0 0 1-1.24-1.7l1.2-3.88A1.3 1.3 0 0 1 4.4 3Z"
+          fill={color}
+        />
+        <Path
+          fillRule="evenodd"
+          clipRule="evenodd"
+          d="M4 11h16v8.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V11Zm6.85 2h2.3v2.05h2.05v2.3h-2.05v2.05h-2.3v-2.05H8.8v-2.3h2.05V13Z"
+          fill={color}
+        />
+      </Svg>
+    );
+  }
+  if (tab === 'orders') {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+        <Path
+          d="M12 2.7 19.6 6.85 12 11 4.4 6.85 12 2.7Z"
+          fill={color}
+          stroke={color}
+          strokeWidth={0.8}
+          strokeLinejoin="round"
+        />
+        <Path
+          d="M3.7 8.4 11 12.4v8.45l-7.3-4V8.4Z"
+          fill={color}
+          stroke={color}
+          strokeWidth={0.8}
+          strokeLinejoin="round"
+        />
+        <Path
+          d="M20.3 8.4 13 12.4v8.45l7.3-4V8.4Z"
+          fill={color}
+          stroke={color}
+          strokeWidth={0.8}
+          strokeLinejoin="round"
+        />
+      </Svg>
+    );
+  }
+  if (tab === 'upload-rx') {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+        <Path
+          fillRule="evenodd"
+          clipRule="evenodd"
+          d="M6.2 2.2h6.8c.55 0 1.08.22 1.47.61l4.52 4.52c.39.39.61.92.61 1.47v10.7a2.3 2.3 0 0 1-2.3 2.3H6.2a2.3 2.3 0 0 1-2.3-2.3v-15a2.3 2.3 0 0 1 2.3-2.3ZM12 9.4l4.1 4.1a.95.95 0 0 1-.67 1.62h-2.1v2.9a1.05 1.05 0 0 1-1.05 1.05h-.56a1.05 1.05 0 0 1-1.05-1.05v-2.9h-2.1a.95.95 0 0 1-.67-1.62L12 9.4Z"
+          fill={color}
+        />
+      </Svg>
+    );
+  }
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Circle cx="12" cy="7.6" r="4.3" fill={color} />
+      <Path
+        d="M4.2 19.8c0-3.7 3.5-6.2 7.8-6.2s7.8 2.5 7.8 6.2a2.2 2.2 0 0 1-2.2 2.2H6.4a2.2 2.2 0 0 1-2.2-2.2Z"
+        fill={color}
+      />
+    </Svg>
+  );
+}
+
+function FrostedGlassSurface({ width, height, dark }: { width: number; height: number; dark: boolean }) {
   if (width <= 0 || height <= 0) return null;
   const r = height / 2;
+  const p = dark ? NAV_COLORS.dark : NAV_COLORS.light;
+
   return (
     <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
       <Defs>
-        <LinearGradient id="glassTint" x1="0%" y1="0%" x2="100%" y2="100%">
-          <Stop offset="0%" stopColor={dark ? '#1C1F1D' : '#40AA20'} stopOpacity={dark ? 0.72 : 0.28} />
-          <Stop offset="50%" stopColor={dark ? '#131614' : '#359419'} stopOpacity={dark ? 0.62 : 0.22} />
-          <Stop offset="100%" stopColor={dark ? '#1C1F1D' : '#40AA20'} stopOpacity={dark ? 0.72 : 0.30} />
+        <ClipPath id="navBarClip">
+          <Rect x={0} y={0} width={width} height={height} rx={r} ry={r} />
+        </ClipPath>
+        <LinearGradient id="navBarTint" x1="0%" y1="0%" x2="100%" y2="100%">
+          <Stop offset="0%" stopColor={p.glassTop} stopOpacity={p.glassOpacityTop} />
+          <Stop offset="48%" stopColor={p.glassMid} stopOpacity={p.glassOpacityMid} />
+          <Stop offset="100%" stopColor={p.glassBottom} stopOpacity={p.glassOpacityBottom} />
         </LinearGradient>
-        <LinearGradient id="glassTopSheen" x1="0%" y1="0%" x2="0%" y2="100%">
-          <Stop offset="0%" stopColor="#FFFFFF" stopOpacity={0.55} />
-          <Stop offset="35%" stopColor="#FFFFFF" stopOpacity={0.14} />
-          <Stop offset="100%" stopColor="#FFFFFF" stopOpacity={0.04} />
+        <LinearGradient id="navBarTopBand" x1="0%" y1="0%" x2="0%" y2="100%">
+          <Stop offset="0%" stopColor="#FFFFFF" stopOpacity={p.topBandOp} />
+          <Stop offset="45%" stopColor="#FFFFFF" stopOpacity={p.topBandOp * 0.18} />
+          <Stop offset="100%" stopColor="#FFFFFF" stopOpacity={0} />
         </LinearGradient>
-        <LinearGradient id="glassBorderGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-          <Stop offset="0%" stopColor="#FFFFFF" stopOpacity={0.88} />
-          <Stop offset="50%" stopColor="#FFFFFF" stopOpacity={0.32} />
-          <Stop offset="100%" stopColor="#FFFFFF" stopOpacity={0.72} />
-        </LinearGradient>
-      </Defs>
-
-      {/* Translucent green-tinted crystal glass body */}
-      <Rect x={0.75} y={0.75} width={width - 1.5} height={height - 1.5} rx={r} ry={r} fill="url(#glassTint)" />
-      {/* Top internal glass refraction sheen */}
-      <Rect x={1} y={1} width={width - 2} height={height - 2} rx={r} ry={r} fill="url(#glassTopSheen)" />
-      {/* Left & right curved specular corner highlights */}
-      <Ellipse cx={26} cy={13} rx={18} ry={6.5} fill="#FFFFFF" fillOpacity={0.32} />
-      <Ellipse cx={width - 26} cy={13} rx={18} ry={6.5} fill="#FFFFFF" fillOpacity={0.28} />
-      {/* Crisp glass rim border */}
-      <Rect
-        x={0.75}
-        y={0.75}
-        width={width - 1.5}
-        height={height - 1.5}
-        rx={r}
-        ry={r}
-        fill="none"
-        stroke="url(#glassBorderGrad)"
-        strokeWidth={1.35}
-      />
-    </Svg>
-  );
-}
-
-function CrystalBubbleVisual({ size }: { size: number }) {
-  const half = size / 2;
-  return (
-    <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} pointerEvents="none">
-      <Defs>
-        <RadialGradient id="bubbleGlass" cx="38%" cy="30%" r="68%">
-          <Stop offset="0%" stopColor="#FFFFFF" stopOpacity={0.82} />
-          <Stop offset="55%" stopColor="#FFFFFF" stopOpacity={0.38} />
-          <Stop offset="85%" stopColor="#D7F5CD" stopOpacity={0.32} />
-          <Stop offset="100%" stopColor="#40AA20" stopOpacity={0.22} />
+        <RadialGradient id="navBarLeftArc" cx="50%" cy="25%" r="75%">
+          <Stop offset="0%" stopColor="#FFFFFF" stopOpacity={p.capGlowOp} />
+          <Stop offset="60%" stopColor="#FFFFFF" stopOpacity={p.capGlowOp * 0.22} />
+          <Stop offset="100%" stopColor="#FFFFFF" stopOpacity={0} />
         </RadialGradient>
-        <LinearGradient id="bubbleRim" x1="0%" y1="0%" x2="100%" y2="100%">
-          <Stop offset="0%" stopColor="#FFFFFF" stopOpacity={0.96} />
-          <Stop offset="50%" stopColor="#FFFFFF" stopOpacity={0.45} />
-          <Stop offset="100%" stopColor="#FFFFFF" stopOpacity={0.92} />
+        <RadialGradient id="navBarRightArc" cx="50%" cy="30%" r="70%">
+          <Stop offset="0%" stopColor="#FFFFFF" stopOpacity={p.capGlowOp * 0.7} />
+          <Stop offset="100%" stopColor="#FFFFFF" stopOpacity={0} />
+        </RadialGradient>
+        <LinearGradient id="navBarCaustic" x1="0%" y1="100%" x2="0%" y2="0%">
+          <Stop offset="0%" stopColor="#FFFFFF" stopOpacity={p.causticOp} />
+          <Stop offset="100%" stopColor="#FFFFFF" stopOpacity={0} />
+        </LinearGradient>
+        <LinearGradient id="navBarRim" x1="0%" y1="0%" x2="0%" y2="100%">
+          <Stop offset="0%" stopColor={p.rimColor} stopOpacity={p.rimTopOp} />
+          <Stop offset="48%" stopColor={p.rimColor} stopOpacity={p.rimMidOp} />
+          <Stop offset="100%" stopColor={p.rimColor} stopOpacity={p.rimBottomOp} />
         </LinearGradient>
       </Defs>
-      {/* Translucent crystal sphere */}
-      <Rect x={1.2} y={1.2} width={size - 2.4} height={size - 2.4} rx={half} ry={half} fill="url(#bubbleGlass)" />
-      {/* Top specular lens reflection */}
-      <Ellipse cx={half - 3} cy={12} rx={15} ry={6.5} fill="#FFFFFF" fillOpacity={0.72} />
-      {/* Bottom inner refraction arc */}
-      <Ellipse cx={half + 2} cy={size - 9} rx={14} ry={4.2} fill="#FFFFFF" fillOpacity={0.34} />
-      {/* Crystal outer rim */}
+
+      {/* Clipped translucent liquid-glass layers */}
+      <Rect x={0} y={0} width={width} height={height} rx={r} ry={r} fill="url(#navBarTint)" />
+      <Rect x={0} y={0} width={width} height={height * 0.54} clipPath="url(#navBarClip)" fill="url(#navBarTopBand)" />
+      <Ellipse cx={26} cy={14} rx={36} ry={20} clipPath="url(#navBarClip)" fill="url(#navBarLeftArc)" />
+      <Ellipse cx={width - 24} cy={16} rx={32} ry={18} clipPath="url(#navBarClip)" fill="url(#navBarRightArc)" />
+      <Rect x={0} y={height * 0.68} width={width} height={height * 0.32} clipPath="url(#navBarClip)" fill="url(#navBarCaustic)" />
+
+      {/* Outer subtle hairline + inner thin specular glass bevel */}
       <Rect
-        x={1.2}
-        y={1.2}
-        width={size - 2.4}
-        height={size - 2.4}
-        rx={half}
-        ry={half}
+        x={0.5}
+        y={0.5}
+        width={width - 1}
+        height={height - 1}
+        rx={r - 0.5}
+        ry={r - 0.5}
         fill="none"
-        stroke="url(#bubbleRim)"
-        strokeWidth={1.6}
+        stroke={p.outerEdge}
+        strokeOpacity={p.outerEdgeOp}
+        strokeWidth={1}
+      />
+      <Rect
+        x={1.25}
+        y={1.25}
+        width={width - 2.5}
+        height={height - 2.5}
+        rx={r - 1.25}
+        ry={r - 1.25}
+        fill="none"
+        stroke="url(#navBarRim)"
+        strokeWidth={1}
       />
     </Svg>
   );
 }
 
-function LiquidTabItem({
-  tab: { label, shortLabel, path },
+function ActiveGlassPill({ width, height, dark }: { width: number; height: number; dark: boolean }) {
+  if (width <= 0 || height <= 0) return null;
+  const r = height / 2;
+  const p = dark ? NAV_COLORS.dark : NAV_COLORS.light;
+
+  return (
+    <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Defs>
+        <ClipPath id="activePillClip">
+          <Rect x={0} y={0} width={width} height={height} rx={r} ry={r} />
+        </ClipPath>
+        <LinearGradient id="activePillFill" x1="0%" y1="0%" x2="0%" y2="100%">
+          <Stop offset="0%" stopColor={p.activeTop} stopOpacity={p.activeTopOp} />
+          <Stop offset="100%" stopColor={p.activeBottom} stopOpacity={p.activeBottomOp} />
+        </LinearGradient>
+        <LinearGradient id="activePillSheen" x1="0%" y1="0%" x2="0%" y2="100%">
+          <Stop offset="0%" stopColor="#FFFFFF" stopOpacity={p.activeSheenOp} />
+          <Stop offset="100%" stopColor="#FFFFFF" stopOpacity={0} />
+        </LinearGradient>
+        <LinearGradient id="activePillRim" x1="0%" y1="0%" x2="0%" y2="100%">
+          <Stop offset="0%" stopColor={p.activeRimColor} stopOpacity={p.activeRimTopOp} />
+          <Stop offset="100%" stopColor={p.activeRimColor} stopOpacity={p.activeRimBottomOp} />
+        </LinearGradient>
+      </Defs>
+      <Rect x={0} y={0} width={width} height={height} rx={r} ry={r} fill="url(#activePillFill)" />
+      <Ellipse cx={width / 2} cy={6} rx={width * 0.44} ry={12} clipPath="url(#activePillClip)" fill="url(#activePillSheen)" />
+      <Rect
+        x={0.5}
+        y={0.5}
+        width={width - 1}
+        height={height - 1}
+        rx={r - 0.5}
+        ry={r - 0.5}
+        fill="none"
+        stroke={p.activeOuter}
+        strokeOpacity={p.activeOuterOp}
+        strokeWidth={0.8}
+      />
+      <Rect
+        x={1.25}
+        y={1.25}
+        width={width - 2.5}
+        height={height - 2.5}
+        rx={r - 1.25}
+        ry={r - 1.25}
+        fill="none"
+        stroke="url(#activePillRim)"
+        strokeWidth={0.9}
+      />
+    </Svg>
+  );
+}
+
+function GlassTabItem({
+  tab,
   index,
-  bubbleCenterX,
+  indicatorX,
   slotWidth,
-  paddingX,
   isCompactScreen,
+  dark,
   active,
   badgeCount,
   onPress,
 }: {
   tab: (typeof TABS)[number];
   index: number;
-  bubbleCenterX: SharedValue<number>;
+  indicatorX: SharedValue<number>;
   slotWidth: number;
-  paddingX: number;
   isCompactScreen: boolean;
+  dark: boolean;
   active: boolean;
   badgeCount: number;
   onPress: () => void;
 }) {
   const pressScale = useSharedValue(1);
-
-  const tabCenterX = paddingX + (index + 0.5) * slotWidth;
+  const p = dark ? NAV_COLORS.dark : NAV_COLORS.light;
+  const tabCenterX = PILL_INSET + (index + 0.5) * slotWidth;
 
   const activeLayerStyle = useAnimatedStyle(() => {
-    const dist = slotWidth > 0 ? Math.abs(bubbleCenterX.value - tabCenterX) / slotWidth : active ? 0 : 1;
-    const proximity = interpolate(dist, [0, 0.55], [1, 0], 'clamp');
+    const dist = slotWidth > 0 ? Math.abs(indicatorX.value - tabCenterX) / slotWidth : active ? 0 : 1;
+    const proximity = interpolate(dist, [0, 0.5], [1, 0], 'clamp');
     return {
       opacity: proximity,
-      transform: [{ scale: pressScale.value * interpolate(proximity, [0, 1], [0.96, 1.06]) }],
+      transform: [{ scale: pressScale.value }],
     };
   }, [slotWidth, tabCenterX, active]);
 
   const inactiveLayerStyle = useAnimatedStyle(() => {
-    const dist = slotWidth > 0 ? Math.abs(bubbleCenterX.value - tabCenterX) / slotWidth : active ? 0 : 1;
-    const proximity = interpolate(dist, [0, 0.55], [1, 0], 'clamp');
+    const dist = slotWidth > 0 ? Math.abs(indicatorX.value - tabCenterX) / slotWidth : active ? 0 : 1;
+    const proximity = interpolate(dist, [0, 0.5], [1, 0], 'clamp');
     return {
       opacity: 1 - proximity,
       transform: [{ scale: pressScale.value }],
     };
   }, [slotWidth, tabCenterX, active]);
 
-  const labelFontSize = isCompactScreen ? 9 : 10;
+  const labelFontSize = isCompactScreen ? 9.5 : 10.5;
 
   return (
     <Pressable
       style={styles.tabButton}
       onPress={onPress}
       onPressIn={() => {
-        pressScale.value = withTiming(0.9, { duration: 80 });
+        pressScale.value = withTiming(0.92, { duration: 75 });
       }}
       onPressOut={() => {
-        pressScale.value = withSpring(1, { damping: 12, stiffness: 220 });
+        pressScale.value = withSpring(1, { damping: 14, stiffness: 240 });
       }}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={tab.label}
       accessibilityState={{ selected: active }}
     >
       <View style={styles.tabContent}>
-        {/* Inactive crisp white outline icon + label */}
         <Reanimated.View style={[styles.itemLayer, inactiveLayerStyle]}>
           <View style={styles.iconSlot}>
-            <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
-              <Path d={path} stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-            </Svg>
+            <SolidTabIcon tab={tab.nav} color={p.inactive} size={22} />
           </View>
           <Text
             allowFontScaling={false}
             numberOfLines={1}
-            style={[styles.tabLabel, styles.tabLabelInactive, { fontSize: labelFontSize }]}
+            style={[styles.tabLabel, { color: p.inactive, fontSize: labelFontSize }]}
           >
-            {shortLabel}
+            {tab.shortLabel}
           </Text>
         </Reanimated.View>
 
-        {/* Active ZiviPlus green icon + label inside the crystal bubble */}
         <Reanimated.View style={[styles.itemLayer, activeLayerStyle]}>
           <View style={styles.iconSlot}>
-            <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
-              <Path d={path} stroke={customerColors.green} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
-            </Svg>
+            <SolidTabIcon tab={tab.nav} color={p.active} size={22} />
           </View>
           <Text
             allowFontScaling={false}
             numberOfLines={1}
-            style={[styles.tabLabel, styles.tabLabelActive, { fontSize: labelFontSize }]}
+            style={[styles.tabLabel, styles.tabLabelActive, { color: p.active, fontSize: labelFontSize }]}
           >
-            {shortLabel}
+            {tab.shortLabel}
           </Text>
         </Reanimated.View>
 
         {badgeCount > 0 ? (
-          <View style={styles.badge}>
-            <Text allowFontScaling={false} style={styles.badgeText}>
-              {badgeCount > 9 ? '9+' : badgeCount}
-            </Text>
+          <View pointerEvents="none" style={styles.badgeAnchor}>
+            <View style={styles.iconSlot}>
+              <View style={[styles.badge, { borderColor: p.badgeBorder }]}>
+                <Text allowFontScaling={false} style={styles.badgeText}>
+                  {badgeCount > 9 ? '9+' : badgeCount}
+                </Text>
+              </View>
+            </View>
           </View>
         ) : null}
       </View>
@@ -268,8 +453,8 @@ function LiquidTabItem({
 }
 
 /**
- * Transparent Liquid Glass capsule bottom navigation bar with spring-based
- * crystal droplet bubble that supports both tapping and horizontal dragging.
+ * Neutral frosted Liquid Glass floating bottom navigation bar with all 5 tabs
+ * (Rx centered) and an inset sliding active pill indicator.
  */
 export function FloatingBottomNav({
   activeNav,
@@ -280,57 +465,47 @@ export function FloatingBottomNav({
   quotationReadyCount = 0,
   onSelectTab,
 }: FloatingBottomNavProps) {
-  const paddingX = isCompactScreen ? 8 : 12;
   const [barLayout, setBarLayout] = useState({ width: 0, height: FLOATING_NAV_HEIGHT });
-  const slotWidth = barLayout.width > 0 ? (barLayout.width - paddingX * 2) / TABS.length : 0;
+  const slotWidth = barLayout.width > 0 ? (barLayout.width - PILL_INSET * 2) / TABS.length : 0;
 
   const activeIndex = getActiveTabIndex(activeNav);
   const prevIndexRef = useRef(activeIndex);
   const isDraggingRef = useRef(false);
 
-  const bubbleCenterX = useSharedValue(0);
+  const indicatorX = useSharedValue(0);
   const stretchX = useSharedValue(1);
-  const stretchY = useSharedValue(1);
 
   const slotWidthRef = useRef(slotWidth);
   slotWidthRef.current = slotWidth;
-  const paddingXRef = useRef(paddingX);
-  paddingXRef.current = paddingX;
   const onSelectTabRef = useRef(onSelectTab);
   onSelectTabRef.current = onSelectTab;
 
-  const centerForIndex = (idx: number, sw: number, px: number) => px + (idx + 0.5) * sw;
+  const centerForIndex = (idx: number, sw: number) => PILL_INSET + (idx + 0.5) * sw;
 
   useEffect(() => {
     if (slotWidth <= 0 || isDraggingRef.current) return;
-    const targetX = centerForIndex(activeIndex, slotWidth, paddingX);
+    const targetX = centerForIndex(activeIndex, slotWidth);
 
-    if (prevIndexRef.current !== activeIndex) {
-      const distanceTabs = Math.abs(activeIndex - prevIndexRef.current);
-      const peakStretch = Math.min(1.42, 1.24 + distanceTabs * 0.05);
+    if (indicatorX.value === 0) {
       prevIndexRef.current = activeIndex;
-
-      bubbleCenterX.value = withSpring(targetX, {
-        damping: 15,
-        stiffness: 185,
-        mass: 0.85,
+      indicatorX.value = targetX;
+    } else if (prevIndexRef.current !== activeIndex) {
+      prevIndexRef.current = activeIndex;
+      indicatorX.value = withSpring(targetX, {
+        damping: 18,
+        stiffness: 220,
+        mass: 0.78,
       });
       stretchX.value = withSequence(
-        withTiming(peakStretch, { duration: 105, easing: ReanimatedEasing.out(ReanimatedEasing.quad) }),
-        withSpring(1, { damping: 12, stiffness: 170, mass: 0.72 }),
+        withTiming(1.12, { duration: 95, easing: ReanimatedEasing.out(ReanimatedEasing.quad) }),
+        withSpring(1, { damping: 14, stiffness: 200 }),
       );
-      stretchY.value = withSequence(
-        withTiming(0.88, { duration: 105, easing: ReanimatedEasing.out(ReanimatedEasing.quad) }),
-        withSpring(1, { damping: 12, stiffness: 170, mass: 0.72 }),
-      );
-    } else if (bubbleCenterX.value === 0) {
-      bubbleCenterX.value = targetX;
     } else {
-      bubbleCenterX.value = withSpring(targetX, { damping: 18, stiffness: 200 });
+      indicatorX.value = withSpring(targetX, { damping: 18, stiffness: 220 });
     }
-  }, [activeIndex, slotWidth, paddingX, bubbleCenterX, stretchX, stretchY]);
+  }, [activeIndex, slotWidth, indicatorX, stretchX]);
 
-  const dragStartCenterXRef = useRef(0);
+  const dragStartXRef = useRef(0);
 
   const panResponder = useMemo(
     () =>
@@ -338,64 +513,47 @@ export function FloatingBottomNav({
         onMoveShouldSetPanResponder: (_, gs) => Math.abs(gs.dx) > 8 && Math.abs(gs.dx) > Math.abs(gs.dy),
         onPanResponderGrant: () => {
           isDraggingRef.current = true;
-          dragStartCenterXRef.current = bubbleCenterX.value;
+          dragStartXRef.current = indicatorX.value || centerForIndex(prevIndexRef.current, slotWidthRef.current);
         },
         onPanResponderMove: (_, gs) => {
           const sw = slotWidthRef.current;
-          const px = paddingXRef.current;
           if (sw <= 0) return;
-          const minX = centerForIndex(0, sw, px);
-          const maxX = centerForIndex(TABS.length - 1, sw, px);
-          const nextX = Math.max(minX, Math.min(maxX, dragStartCenterXRef.current + gs.dx));
-          bubbleCenterX.value = nextX;
-
-          const velocityStretch = Math.min(0.36, Math.abs(gs.vx) * 0.16);
-          stretchX.value = 1 + velocityStretch;
-          stretchY.value = 1 - velocityStretch * 0.34;
+          const minX = centerForIndex(0, sw);
+          const maxX = centerForIndex(TABS.length - 1, sw);
+          indicatorX.value = Math.max(minX, Math.min(maxX, dragStartXRef.current + gs.dx));
+          stretchX.value = 1 + Math.min(0.16, Math.abs(gs.vx) * 0.08);
         },
         onPanResponderRelease: (_, gs) => {
           isDraggingRef.current = false;
           const sw = slotWidthRef.current;
-          const px = paddingXRef.current;
           if (sw <= 0) return;
-
-          const minX = centerForIndex(0, sw, px);
-          const maxX = centerForIndex(TABS.length - 1, sw, px);
-          const currentX = Math.max(minX, Math.min(maxX, dragStartCenterXRef.current + gs.dx));
-          const rawIdx = Math.round((currentX - px) / sw - 0.5);
+          const minX = centerForIndex(0, sw);
+          const maxX = centerForIndex(TABS.length - 1, sw);
+          const currentX = Math.max(minX, Math.min(maxX, dragStartXRef.current + gs.dx));
+          const rawIdx = Math.round((currentX - PILL_INSET) / sw - 0.5);
           const nearestIdx = Math.max(0, Math.min(TABS.length - 1, rawIdx));
-          const targetX = centerForIndex(nearestIdx, sw, px);
-
           prevIndexRef.current = nearestIdx;
-          bubbleCenterX.value = withSpring(targetX, { damping: 14, stiffness: 190, mass: 0.8 });
-          stretchX.value = withSpring(1, { damping: 12, stiffness: 175, mass: 0.72 });
-          stretchY.value = withSpring(1, { damping: 12, stiffness: 175, mass: 0.72 });
-
+          indicatorX.value = withSpring(centerForIndex(nearestIdx, sw), { damping: 17, stiffness: 220, mass: 0.78 });
+          stretchX.value = withSpring(1, { damping: 14, stiffness: 200 });
           onSelectTabRef.current(TABS[nearestIdx].nav);
         },
         onPanResponderTerminate: () => {
           isDraggingRef.current = false;
           const sw = slotWidthRef.current;
-          const px = paddingXRef.current;
           if (sw <= 0) return;
-          const targetX = centerForIndex(prevIndexRef.current, sw, px);
-          bubbleCenterX.value = withSpring(targetX, { damping: 15, stiffness: 190 });
-          stretchX.value = withSpring(1, { damping: 12, stiffness: 175 });
-          stretchY.value = withSpring(1, { damping: 12, stiffness: 175 });
+          indicatorX.value = withSpring(centerForIndex(prevIndexRef.current, sw), { damping: 17, stiffness: 220 });
+          stretchX.value = withSpring(1, { damping: 14, stiffness: 200 });
         },
       }),
-    [bubbleCenterX, stretchX, stretchY],
+    [indicatorX, stretchX],
   );
 
-  const bubbleAnimatedStyle = useAnimatedStyle(() => {
-    return {
-      transform: [
-        { translateX: bubbleCenterX.value - BUBBLE_SIZE / 2 },
-        { scaleX: stretchX.value },
-        { scaleY: stretchY.value },
-      ],
-    };
-  });
+  const activePillStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: indicatorX.value - slotWidth / 2 },
+      { scaleX: stretchX.value },
+    ],
+  }), [slotWidth]);
 
   const handleLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
@@ -403,6 +561,8 @@ export function FloatingBottomNav({
       setBarLayout({ width, height });
     }
   };
+
+  const p = dark ? NAV_COLORS.dark : NAV_COLORS.light;
 
   return (
     <Animated.View
@@ -420,24 +580,23 @@ export function FloatingBottomNav({
         {...panResponder.panHandlers}
         style={[
           styles.pillBar,
-          { paddingHorizontal: paddingX },
+          { boxShadow: p.boxShadow },
         ]}
       >
-        {/* Transparent Crystal Glass Capsule */}
         <View style={styles.glassClip} pointerEvents="none">
-          <CrystalGlassBackdrop width={barLayout.width} height={barLayout.height} dark={dark} />
+          <FrostedGlassSurface width={barLayout.width} height={barLayout.height} dark={dark} />
         </View>
 
-        {/* Sliding Liquid Crystal Bubble */}
         {slotWidth > 0 ? (
           <Reanimated.View
             pointerEvents="none"
             style={[
-              styles.crystalBubbleWrap,
-              bubbleAnimatedStyle,
+              styles.activePill,
+              { width: slotWidth },
+              activePillStyle,
             ]}
           >
-            <CrystalBubbleVisual size={BUBBLE_SIZE} />
+            <ActiveGlassPill width={slotWidth} height={ACTIVE_PILL_HEIGHT} dark={dark} />
           </Reanimated.View>
         ) : null}
 
@@ -445,14 +604,14 @@ export function FloatingBottomNav({
           const active = isTabActive(activeNav, tab.nav);
           const badgeCount = tab.nav === 'orders' ? quotationReadyCount : 0;
           return (
-            <LiquidTabItem
+            <GlassTabItem
               key={tab.nav}
               tab={tab}
               index={index}
-              bubbleCenterX={bubbleCenterX}
+              indicatorX={indicatorX}
               slotWidth={slotWidth}
-              paddingX={paddingX}
               isCompactScreen={isCompactScreen}
+              dark={dark}
               active={active}
               badgeCount={badgeCount}
               onPress={() => onSelectTab(tab.nav)}
@@ -478,21 +637,10 @@ const styles = StyleSheet.create({
     height: FLOATING_NAV_HEIGHT,
     borderRadius: FLOATING_NAV_HEIGHT / 2,
     backgroundColor: 'transparent',
+    paddingHorizontal: PILL_INSET,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    overflow: 'visible',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#195B2B',
-        shadowOffset: { width: 0, height: 10 },
-        shadowOpacity: 0.18,
-        shadowRadius: 18,
-      },
-      android: {
-        elevation: 8,
-      },
-    }),
+    overflow: 'hidden',
   },
   glassClip: {
     position: 'absolute',
@@ -503,24 +651,13 @@ const styles = StyleSheet.create({
     borderRadius: FLOATING_NAV_HEIGHT / 2,
     overflow: 'hidden',
   },
-  crystalBubbleWrap: {
+  activePill: {
     position: 'absolute',
     left: 0,
-    top: (FLOATING_NAV_HEIGHT - BUBBLE_SIZE) / 2,
-    width: BUBBLE_SIZE,
-    height: BUBBLE_SIZE,
-    borderRadius: BUBBLE_SIZE / 2,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#40AA20',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.36,
-        shadowRadius: 10,
-      },
-      android: {
-        elevation: 10,
-      },
-    }),
+    top: PILL_INSET,
+    height: ACTIVE_PILL_HEIGHT,
+    borderRadius: ACTIVE_PILL_HEIGHT / 2,
+    overflow: 'hidden',
   },
   tabButton: {
     flex: 1,
@@ -554,29 +691,29 @@ const styles = StyleSheet.create({
   },
   tabLabel: {
     lineHeight: 12,
+    fontWeight: '600',
     textAlign: 'center',
     includeFontPadding: false,
   },
-  tabLabelInactive: {
-    color: '#FFFFFF',
-    fontWeight: '600',
-    textShadowColor: 'rgba(20, 72, 24, 0.42)',
-    textShadowOffset: { width: 0, height: 0.5 },
-    textShadowRadius: 2,
-  },
   tabLabelActive: {
-    color: customerColors.darkGreen,
     fontWeight: '700',
+  },
+  badgeAnchor: {
+    position: 'absolute',
+    left: 2,
+    right: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingBottom: 14,
   },
   badge: {
     position: 'absolute',
-    top: 6,
-    right: 8,
+    top: -4,
+    right: -9,
     minWidth: 16,
     height: 16,
     borderRadius: 8,
     backgroundColor: '#F59E0B',
-    borderColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 3.5,
