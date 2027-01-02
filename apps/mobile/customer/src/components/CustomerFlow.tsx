@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, TextInput, View, type StyleProp, typ
 import Svg, { Path, Rect } from 'react-native-svg';
 import { CustomerFontLoaded, CustomerText as Text, customerCard, useCustomerColors } from './CustomerHome';
 import { DarkMode } from './Appearance';
-import { ArrowRight, Camera, Clock, FileText, MapPin, RotateCcw, Search, ShieldCheck, Storefront, Truck } from './Icons';
+import { ArrowRight, RotateCcw, Search, Truck } from './Icons';
 
 export function FlowScreen({ title, subtitle, padding, maxWidth, children }: {
   title: string;
@@ -13,8 +13,9 @@ export function FlowScreen({ title, subtitle, padding, maxWidth, children }: {
   children: ReactNode;
 }) {
   const colors = useCustomerColors();
+  const screenPad = padding <= 20 ? 16 : padding;
   return (
-    <View style={[styles.screen, { paddingHorizontal: padding, maxWidth }]}>
+    <View style={[styles.screen, { paddingHorizontal: screenPad, maxWidth }]}>
       <View style={styles.heading}>
         <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>{title}</Text>
         {subtitle ? <Text style={[styles.subtitle, { color: colors.muted }]}>{subtitle}</Text> : null}
@@ -29,7 +30,7 @@ export function FlowCard({ children, style }: { children: ReactNode; style?: Sty
   return <View style={[customerCard, styles.card, { backgroundColor: colors.surface }, style]}>{children}</View>;
 }
 
-export function FlowButton({ label, onPress, kind = 'primary', icon: Icon, arrow, disabled, busy, style, labelStyle }: {
+export function FlowButton({ label, onPress, kind = 'primary', icon: Icon, arrow, disabled, busy, singleLine, style, labelStyle }: {
   label: string;
   onPress: () => void;
   kind?: 'primary' | 'secondary' | 'outline' | 'text' | 'soft';
@@ -37,6 +38,7 @@ export function FlowButton({ label, onPress, kind = 'primary', icon: Icon, arrow
   arrow?: boolean;
   disabled?: boolean;
   busy?: boolean;
+  singleLine?: boolean;
   style?: StyleProp<ViewStyle>;
   labelStyle?: StyleProp<TextStyle>;
 }) {
@@ -63,7 +65,7 @@ export function FlowButton({ label, onPress, kind = 'primary', icon: Icon, arrow
       ]}
     >
       {Icon && <Icon size={14} color={Icon === RotateCcw && kind === 'secondary' ? colors.green : iconColor} />}
-      <Text style={[styles.buttonLabel, { color: ink }, !primary && styles.buttonLabelSecondary, labelStyle]}>{label}</Text>
+      <Text numberOfLines={singleLine ? 1 : undefined} style={[styles.buttonLabel, { color: ink }, !primary && styles.buttonLabelSecondary, labelStyle]}>{label}</Text>
       {arrow && <ArrowRight size={14} color={ink} />}
     </Pressable>
   );
@@ -114,11 +116,6 @@ export function FlowFilters<T extends string>({ options, selected, onChange }: {
   );
 }
 
-function FlowIcon({ children, size = 36 }: { children: ReactNode; size?: number }) {
-  const colors = useCustomerColors();
-  return <View style={[styles.icon, { backgroundColor: colors.background, width: size, height: size, borderRadius: size * 0.39 }]}>{children}</View>;
-}
-
 export function ContextStrip({ title, subtitle, icon, action, onPress, outlined = false, filledAction = false }: {
   title: string;
   subtitle?: string;
@@ -129,15 +126,32 @@ export function ContextStrip({ title, subtitle, icon, action, onPress, outlined 
   filledAction?: boolean;
 }) {
   const colors = useCustomerColors();
-  const Icon = icon === 'pharmacy' ? Storefront : MapPin;
+  const dark = useContext(DarkMode);
+  const softPillBg = dark ? '#2B2B2B' : '#E7F5E3';
+  const outlineBorder = dark ? colors.border : '#CCE1C9';
   return (
     <FlowCard style={[styles.contextStrip, subtitle ? styles.contextWithSubtitle : styles.contextSingle, outlined && { borderWidth: 1, borderColor: colors.border }]}>
-      <FlowIcon size={subtitle ? 36 : 28}><Icon size={subtitle ? 17 : 15} color={icon === 'pharmacy' ? colors.darkGreen : colors.green} /></FlowIcon>
       <View style={styles.contextCopy}>
         <Text style={[styles.contextTitle, { color: colors.ink }, !subtitle && styles.contextTitleRegular]} numberOfLines={1}>{title}</Text>
         {!!subtitle && <Text style={[styles.contextSubtitle, { color: colors.muted }]} numberOfLines={1}>{subtitle}</Text>}
       </View>
-      <FlowButton label={action} onPress={onPress} kind={icon === 'pharmacy' ? 'outline' : filledAction ? 'soft' : 'text'} style={styles.stripAction} labelStyle={styles.stripActionLabel} />
+      <FlowButton
+        label={action}
+        onPress={onPress}
+        kind={icon === 'pharmacy' ? 'outline' : filledAction ? 'soft' : 'text'}
+        singleLine
+        style={[
+          styles.stripAction,
+          icon === 'pharmacy' && { borderColor: outlineBorder, minHeight: 32, paddingHorizontal: 10 },
+          icon === 'address' && filledAction && { backgroundColor: softPillBg },
+          icon === 'address' && !filledAction && { paddingHorizontal: 2 },
+        ]}
+        labelStyle={[
+          styles.stripActionLabel,
+          icon === 'pharmacy' && { color: colors.green, fontSize: 11.5 },
+          icon === 'address' && { color: filledAction ? colors.darkGreen : colors.green, fontSize: 12 },
+        ]}
+      />
     </FlowCard>
   );
 }
@@ -146,16 +160,11 @@ export function AnyPharmacyCard({ onPress }: { onPress: () => void }) {
   const colors = useCustomerColors();
   return (
     <Pressable accessibilityRole="button" onPress={onPress} style={[customerCard, styles.anyPharmacy, { borderColor: colors.border, backgroundColor: colors.surface }]}>
-      <FlowIcon size={40}>
-        <Svg width={21} height={21} viewBox="0 0 24 24" fill="none" stroke={colors.green} strokeWidth={1.8} strokeLinejoin="round">
-          <Path d="m13.6 2-9.4 10h6.2L9.1 22l10.7-12h-6.7L13.6 2Z" />
-        </Svg>
-      </FlowIcon>
       <View style={styles.contextCopy}>
-        <Text style={[styles.anyTitle, { color: colors.ink }]}>Use Any Available Pharmacy</Text>
-        <Text style={[styles.contextSubtitle, { color: colors.muted }]}>First available pharmacy handles your Rx.</Text>
+        <Text style={[styles.anyTitle, { color: colors.ink }]} numberOfLines={1}>Use Any Available Pharmacy</Text>
+        <Text style={[styles.contextSubtitle, { color: colors.muted }]} numberOfLines={1}>First available pharmacy handles your Rx.</Text>
       </View>
-      <RadioMark checked={false} size={20} />
+      <RadioMark checked={false} size={18} />
     </Pressable>
   );
 }
@@ -168,66 +177,49 @@ export function PharmacyChoiceCard({ name, location, hours, coverage, onChoose }
   onChoose?: () => void;
 }) {
   const colors = useCustomerColors();
+  const dark = useContext(DarkMode);
   return (
-    <FlowCard style={styles.pharmacyCard}>
-      <View style={styles.pharmacyHeader}>
-        <FlowIcon size={44}><Storefront size={22} color={colors.darkGreen} /></FlowIcon>
-        <View style={styles.contextCopy}>
+    <FlowCard style={[styles.pharmacyCard, { borderWidth: 1, borderColor: colors.border }]}>
+      <View style={styles.pharmacyTopBlock}>
+        <View style={styles.pharmacyHeader}>
           <Text numberOfLines={1} style={[styles.pharmacyName, { color: colors.ink }]}>{name}</Text>
-          <View style={styles.pharmacyLocation}>
-            <View style={[styles.verified, { backgroundColor: colors.background }]}>
-              <ShieldCheck size={12} color={colors.green} />
-              <Text style={[styles.verifiedLabel, { color: colors.darkGreen }]}>Verified</Text>
-            </View>
-            <Text numberOfLines={1} style={[styles.contextSubtitle, { flex: 1, color: colors.muted }]}>{location}</Text>
+          <View style={[styles.verified, { backgroundColor: dark ? '#2B2B2B' : '#E7F5E3' }]}>
+            <Text style={[styles.verifiedLabel, { color: colors.darkGreen }]}>Verified</Text>
           </View>
         </View>
+        <Text numberOfLines={1} style={[styles.contextSubtitle, { color: colors.muted }]}>{location}</Text>
       </View>
-      <View style={[styles.pharmacyMeta, { borderColor: colors.border }]}>
-        <View style={styles.metaItem}>
-          <Clock size={14} color="#8997AB" />
-          <Text style={[styles.metaText, { color: colors.muted }]}>{hours}</Text>
-        </View>
-        <View style={[styles.metaItem, styles.coverage]}>
-          <Truck size={14} color={colors.green} />
-          <Text style={[styles.metaText, styles.coverageText, { color: colors.muted }]}>{coverage}</Text>
-        </View>
+      <View style={styles.pharmacyMeta}>
+        <Text numberOfLines={1} style={[styles.metaText, { color: colors.muted }]}>{hours}</Text>
+        <Text numberOfLines={1} style={[styles.metaText, styles.coverageText, { color: colors.green }]}>{coverage}</Text>
       </View>
-      {!!onChoose && <FlowButton label="Choose Pharmacy" onPress={onChoose} style={styles.choosePharmacy} />}
+      {!!onChoose && <FlowButton label="Choose Pharmacy" onPress={onChoose} singleLine style={styles.choosePharmacy} />}
     </FlowCard>
   );
-}
-
-function UploadCloud({ color, size = 25 }: { color: string; size?: number }) {
-  return <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><Path d="M5.5 17.5a5.5 5.5 0 1 1 8.6-5.9 4.4 4.4 0 1 1 3.7 7.2M12 21v-8m-3 3 3-3 3 3" /></Svg>;
-}
-
-function GalleryIcon({ color = '#195B2B', size = 14 }: { color?: string; size?: number }) {
-  return <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><Rect x="3" y="3" width="18" height="18" rx="2" /><Path d="M3 17l5-5 4 4 4-6 5 6M8 8h.01" /></Svg>;
 }
 
 export function PrescriptionDropzone({ onCamera, onGallery, onPdf }: { onCamera: () => void; onGallery: () => void; onPdf: () => void }) {
   const colors = useCustomerColors();
   const dark = useContext(DarkMode);
+  const outlineBorder = dark ? colors.border : '#DDE4DF';
   return (
-    <View style={[styles.dropzone, { backgroundColor: dark ? colors.surface : '#EBF7EE', borderColor: dark ? colors.green : '#8DC67F' }]}>
-      <View style={[styles.uploadIcon, { backgroundColor: dark ? colors.background : colors.surface }]}><UploadCloud color={colors.green} /></View>
+    <View style={[styles.dropzone, { backgroundColor: dark ? colors.surface : '#ECF7EA', borderColor: dark ? '#404040' : '#7BC171' }]}>
       <View style={styles.uploadCopy}>
         <Text accessibilityRole="header" style={[styles.uploadTitle, { color: colors.ink }]}>Upload Prescription</Text>
-        <Text style={[styles.uploadHint, { color: colors.muted }]}>Photo, gallery or PDF (valid up to 3 months)</Text>
+        <Text style={[styles.uploadHint, { color: colors.muted }]}>Photo, gallery or PDF</Text>
       </View>
       <View style={[styles.pair, styles.uploadActions]}>
-        <FlowButton label="Camera" icon={Camera} onPress={onCamera} style={styles.uploadButton} labelStyle={styles.uploadLabel} />
-        <FlowButton label="Gallery" icon={GalleryIcon} onPress={onGallery} kind="outline" style={styles.uploadButton} labelStyle={styles.uploadLabel} />
-        <FlowButton label="PDF" icon={FileText} onPress={onPdf} kind="outline" style={styles.uploadButton} labelStyle={styles.uploadLabel} />
+        <FlowButton label="Camera" onPress={onCamera} singleLine style={styles.uploadButton} labelStyle={styles.uploadLabel} />
+        <FlowButton label="Gallery" onPress={onGallery} kind="outline" singleLine style={[styles.uploadButton, { borderColor: outlineBorder }]} labelStyle={[styles.uploadLabel, { color: colors.ink }]} />
+        <FlowButton label="PDF" onPress={onPdf} kind="outline" singleLine style={[styles.uploadButton, { borderColor: outlineBorder }]} labelStyle={[styles.uploadLabel, { color: colors.ink }]} />
       </View>
     </View>
   );
 }
 
-export function RadioMark({ checked, size = 16 }: { checked: boolean; size?: number }) {
+export function RadioMark({ checked, size = 17 }: { checked: boolean; size?: number }) {
   const colors = useCustomerColors();
-  return <View style={[styles.radio, { width: size, height: size, borderRadius: size / 2, borderColor: checked ? colors.green : '#C7D1DA' }]}>{checked && <View style={[styles.radioDot, { backgroundColor: colors.green }]} />}</View>;
+  return <View style={[styles.radio, { width: size, height: size, borderRadius: size / 2, borderColor: checked ? colors.green : '#C4CDD6' }]}>{checked && <View style={[styles.radioDot, { backgroundColor: colors.green }]} />}</View>;
 }
 
 export function FlowChoice({ label, subtitle, checked, onPress, radio = true, style }: {
@@ -239,12 +231,25 @@ export function FlowChoice({ label, subtitle, checked, onPress, radio = true, st
   style?: StyleProp<ViewStyle>;
 }) {
   const colors = useCustomerColors();
+  const dark = useContext(DarkMode);
+  const activeBg = dark ? '#2B2B2B' : '#EDF6EB';
+  const activeBorder = dark ? '#444444' : '#8DC682';
+  const inactiveBorder = dark ? colors.border : '#E6ECE8';
+  const labelColor = dark && !radio && checked ? colors.green : colors.ink;
   return (
     <Pressable accessibilityRole="radio" accessibilityState={{ checked }} onPress={onPress}
-      style={[styles.choice, { borderColor: checked ? colors.green : colors.border, backgroundColor: checked ? colors.background : colors.surface }, !radio && styles.center, style]}>
+      style={[
+        styles.choice,
+        {
+          borderColor: checked ? activeBorder : inactiveBorder,
+          backgroundColor: checked ? activeBg : colors.surface,
+        },
+        !radio && styles.center,
+        style,
+      ]}>
       {radio && <RadioMark checked={checked} />}
       <View style={radio ? styles.contextCopy : undefined}>
-        <Text style={[styles.choiceLabel, { color: checked ? colors.darkGreen : colors.muted }, checked && { fontWeight: '600' }, !radio && styles.centerText]}>{label}</Text>
+        <Text numberOfLines={!radio ? 1 : undefined} style={[styles.choiceLabel, { color: labelColor }, dark && !radio && checked && { fontWeight: '600' }, !radio && styles.centerText]}>{label}</Text>
         {!!subtitle && <Text style={[styles.contextSubtitle, { color: colors.muted }]}>{subtitle}</Text>}
       </View>
     </Pressable>
@@ -286,7 +291,7 @@ export function PrescriptionOptions({ pharmacy, unavailable, strict, alternative
 export type FlowTone = 'emerald' | 'amber' | 'rose' | 'gray' | 'blue' | 'purple';
 
 const statusColors: Record<FlowTone, [string, string, string, string]> = {
-  emerald: ['#EAF5E7', '#195B2B', '#283C2B', '#A6D9A3'],
+  emerald: ['#EAF5E7', '#195B2B', '#2B2B2B', '#40AA20'],
   amber: ['#FCF6DF', '#A5510D', '#4D3B1C', '#F6C782'],
   rose: ['#FDF0F0', '#C5272D', '#47272B', '#FFB3B2'],
   gray: ['#F2F4F7', '#475467', '#313638', '#DBE2E4'],
@@ -294,7 +299,7 @@ const statusColors: Record<FlowTone, [string, string, string, string]> = {
   purple: ['#F2EEFC', '#644B96', '#392D4B', '#DDC6FF'],
 };
 
-export function OrderHistoryCard({ id, date, status, tone, pharmacy, preferences, item, quantity, primary, onReceipt, onReorder }: {
+export const OrderHistoryCard = React.memo(function OrderHistoryCard({ id, date, status, tone, pharmacy, item, primary, onReceipt, onReorder }: {
   id: string;
   date: string;
   status: string;
@@ -302,7 +307,7 @@ export function OrderHistoryCard({ id, date, status, tone, pharmacy, preferences
   pharmacy: string;
   preferences?: string;
   item: string;
-  quantity: number;
+  quantity?: number;
   primary?: { label: string; onPress: () => void; icon?: typeof Truck };
   onReceipt: () => void;
   onReorder: () => void;
@@ -310,108 +315,104 @@ export function OrderHistoryCard({ id, date, status, tone, pharmacy, preferences
   const colors = useCustomerColors();
   const dark = useContext(DarkMode);
   const [badgeLight, inkLight, badgeDark, inkDark] = statusColors[tone];
+  const insetBg = dark ? '#2B2B2B' : '#F3F5F4';
   return (
-    <FlowCard style={[styles.orderCard, tone === 'amber' && { borderWidth: 1, borderColor: dark ? badgeDark : '#F3E7C7' }]}>
+    <FlowCard style={[styles.orderCard, { borderWidth: 1, borderColor: colors.border }]}>
       <View style={styles.orderHeader}>
-        <View style={styles.contextCopy}>
+        <View style={styles.orderTopRow}>
           <Text numberOfLines={1} style={[styles.orderId, { color: colors.ink }]}>{id}</Text>
-          <Text style={[styles.contextSubtitle, { color: colors.muted }]}>Ordered {date}</Text>
+          <View style={[styles.status, { backgroundColor: dark ? badgeDark : badgeLight }]}>
+            <Text numberOfLines={1} style={[styles.statusText, { color: dark ? inkDark : inkLight }]}>{status.toUpperCase()}</Text>
+          </View>
         </View>
-        <View style={[styles.status, { backgroundColor: dark ? badgeDark : badgeLight }]}>
-          <Text numberOfLines={2} style={[styles.statusText, { color: dark ? inkDark : inkLight }]}>{status.toUpperCase()}</Text>
-        </View>
+        <Text numberOfLines={1} style={[styles.orderMeta, { color: colors.muted }]}>
+          {pharmacy ? `${date} · ${pharmacy}` : date}
+        </Text>
       </View>
-      <View style={[styles.orderInset, { backgroundColor: colors.background, borderColor: colors.border }]}>
-        <Text numberOfLines={1} style={[styles.orderPharmacy, { color: colors.darkGreen }]}>{pharmacy}</Text>
-        {!!preferences && <Text style={[styles.contextSubtitle, { color: colors.muted }]}>{preferences}</Text>}
-      </View>
-      <View style={[styles.orderInset, styles.itemRow, { backgroundColor: dark ? colors.background : '#F6F7F9', borderColor: dark ? colors.border : '#F1F3F5' }]}>
+      <View style={[styles.orderInset, { backgroundColor: insetBg }]}>
         <Text numberOfLines={1} style={[styles.itemText, { color: colors.ink }]}>{item}</Text>
-        <Text style={[styles.quantity, { color: colors.ink, backgroundColor: colors.surface, borderColor: colors.border }]}>Qty: {quantity}</Text>
       </View>
-      {primary && <FlowButton label={primary.label} icon={primary.icon} onPress={primary.onPress} arrow />}
+      {primary && <FlowButton label={primary.label} onPress={primary.onPress} arrow singleLine style={styles.orderPrimary} labelStyle={styles.orderPrimaryLabel} />}
       <View style={styles.pair}>
-        <FlowButton label="Receipt" kind="secondary" icon={FileText} onPress={onReceipt} style={styles.orderSecondary} />
-        <FlowButton label="Reorder" kind="secondary" icon={RotateCcw} onPress={onReorder} style={styles.orderSecondary} />
+        <FlowButton label="Receipt" kind="secondary" onPress={onReceipt} singleLine style={styles.orderSecondary} labelStyle={styles.orderSecondaryLabel} />
+        <FlowButton label="Reorder" kind="secondary" onPress={onReorder} singleLine style={styles.orderSecondary} labelStyle={[styles.orderSecondaryLabel, { color: colors.green, fontWeight: '600' }]} />
       </View>
     </FlowCard>
   );
-}
+});
 
 export const flowLayout = StyleSheet.create({
-  compact: { gap: 12 },
-  stack: { gap: 16 },
+  compact: { gap: 10 },
+  stack: { gap: 12 },
   row: { flexDirection: 'row', gap: 8 },
 });
 
 const styles = StyleSheet.create({
-  screen: { width: '100%', alignSelf: 'center', paddingTop: 7, gap: 16 },
-  heading: { gap: 2, marginBottom: 1 },
-  title: { fontSize: 24, lineHeight: 30, fontWeight: '800', letterSpacing: -0.65, includeFontPadding: false },
-  subtitle: { fontSize: 14, lineHeight: 20, includeFontPadding: false },
-  card: { padding: 16 },
-  button: { minHeight: 40, paddingVertical: 8, paddingHorizontal: 11, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 7, borderRadius: 999 },
-  buttonLabel: { fontSize: 14, lineHeight: 18, fontWeight: '700', flexShrink: 1, textAlign: 'center', includeFontPadding: false },
+  screen: { width: '100%', alignSelf: 'center', paddingTop: 4, gap: 12 },
+  heading: { gap: 2, marginBottom: 0 },
+  title: { fontSize: 22, lineHeight: 27, fontWeight: '800', letterSpacing: -0.5, includeFontPadding: false },
+  subtitle: { fontSize: 12.5, lineHeight: 17, includeFontPadding: false },
+  card: { padding: 14, borderRadius: 20 },
+  button: { minHeight: 38, paddingVertical: 7, paddingHorizontal: 11, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6, borderRadius: 999 },
+  buttonLabel: { fontSize: 13.5, lineHeight: 17, fontWeight: '700', flexShrink: 1, textAlign: 'center', includeFontPadding: false },
   buttonLabelSecondary: { fontWeight: '500' },
   disabled: { opacity: 0.6 },
-  input: { fontSize: 14, lineHeight: 20, paddingVertical: 8 },
-  search: { ...customerCard, minHeight: 44, borderRadius: 999, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16 },
+  input: { fontSize: 13.5, lineHeight: 19, paddingVertical: 6 },
+  search: { ...customerCard, minHeight: 40, borderRadius: 999, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 14 },
   searchInput: { minWidth: 0, flex: 1 },
-  filters: { gap: 8, paddingVertical: 1 },
-  filter: { minHeight: 35, paddingHorizontal: 16, paddingVertical: 6, justifyContent: 'center', borderWidth: 1, borderRadius: 999 },
-  filterLabel: { fontSize: 14, lineHeight: 20, fontWeight: '500', includeFontPadding: false },
-  icon: { alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  contextStrip: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 17, paddingVertical: 8, paddingHorizontal: 14 },
-  contextWithSubtitle: { minHeight: 66, gap: 11 },
-  contextSingle: { minHeight: 49 },
-  contextCopy: { flex: 1, minWidth: 0, gap: 3 },
-  contextTitle: { fontSize: 15, lineHeight: 19, fontWeight: '700', includeFontPadding: false },
-  contextTitleRegular: { fontSize: 14, fontWeight: '500' },
-  contextSubtitle: { fontSize: 13, lineHeight: 17, includeFontPadding: false },
-  stripAction: { minHeight: 32, maxWidth: '44%', paddingVertical: 5, paddingHorizontal: 11 },
-  stripActionLabel: { fontSize: 13, fontWeight: '700' },
-  anyPharmacy: { minHeight: 79, borderWidth: 1.3, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
-  anyTitle: { fontSize: 16, lineHeight: 21, fontWeight: '700', includeFontPadding: false, letterSpacing: -0.3 },
-  pharmacyCard: { padding: 20, gap: 17 },
-  pharmacyHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  pharmacyName: { fontSize: 18, lineHeight: 24, fontWeight: '700', letterSpacing: -0.45, includeFontPadding: false },
-  pharmacyLocation: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'nowrap' },
-  verified: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 999 },
-  verifiedLabel: { fontWeight: '600', fontSize: 12, lineHeight: 15, includeFontPadding: false },
-  pharmacyMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 7, paddingTop: 13, borderTopWidth: StyleSheet.hairlineWidth },
-  metaItem: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 5 },
-  metaText: { flexShrink: 1, fontSize: 12, lineHeight: 16, includeFontPadding: false },
-  coverage: { justifyContent: 'flex-end' },
-  coverageText: { textAlign: 'right' },
-  choosePharmacy: { minHeight: 43, marginTop: 1, boxShadow: '0px 4px 8px rgba(64, 170, 32, 0.16)' },
-  dropzone: { borderStyle: 'dashed', borderWidth: 1.5, borderRadius: 24, alignItems: 'center', justifyContent: 'center', minHeight: 208, padding: 20, gap: 15 },
-  uploadIcon: { width: 48, height: 48, borderRadius: 17, alignItems: 'center', justifyContent: 'center', boxShadow: '0px 2px 5px rgba(25, 91, 43, 0.06)' },
-  uploadCopy: { alignItems: 'center', gap: 6 },
-  uploadTitle: { fontSize: 18, lineHeight: 24, fontWeight: '700', letterSpacing: -0.45, includeFontPadding: false, textAlign: 'center' },
-  uploadHint: { fontSize: 13, lineHeight: 18, textAlign: 'center', includeFontPadding: false },
+  filters: { gap: 6, paddingVertical: 1 },
+  filter: { minHeight: 32, paddingHorizontal: 13, paddingVertical: 5, justifyContent: 'center', borderWidth: 1, borderRadius: 999 },
+  filterLabel: { fontSize: 12.5, lineHeight: 17, fontWeight: '500', includeFontPadding: false },
+  contextStrip: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 16, paddingHorizontal: 14 },
+  contextWithSubtitle: { minHeight: 56, paddingVertical: 10 },
+  contextSingle: { minHeight: 44, paddingVertical: 7 },
+  contextCopy: { flex: 1, minWidth: 0, gap: 2 },
+  contextTitle: { fontSize: 13.5, lineHeight: 18, fontWeight: '700', includeFontPadding: false },
+  contextTitleRegular: { fontSize: 13, fontWeight: '500' },
+  contextSubtitle: { fontSize: 11.5, lineHeight: 15.5, includeFontPadding: false },
+  stripAction: { minHeight: 30, flexShrink: 0, paddingVertical: 5, paddingHorizontal: 10 },
+  stripActionLabel: { fontSize: 12, fontWeight: '600' },
+  anyPharmacy: { minHeight: 58, borderWidth: 1, borderRadius: 18, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 15, paddingVertical: 10 },
+  anyTitle: { fontSize: 15, lineHeight: 20, fontWeight: '700', includeFontPadding: false, letterSpacing: -0.25 },
+  pharmacyCard: { padding: 15, gap: 10, borderRadius: 20 },
+  pharmacyTopBlock: { gap: 2 },
+  pharmacyHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  pharmacyName: { flex: 1, fontSize: 16.5, lineHeight: 22, fontWeight: '700', letterSpacing: -0.35, includeFontPadding: false },
+  verified: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, flexShrink: 0 },
+  verifiedLabel: { fontWeight: '600', fontSize: 11.5, lineHeight: 15, includeFontPadding: false },
+  pharmacyMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 2 },
+  metaText: { fontSize: 12, lineHeight: 16, includeFontPadding: false, flexShrink: 1 },
+  coverageText: { textAlign: 'right', fontWeight: '600' },
+  choosePharmacy: { minHeight: 40, borderRadius: 999 },
+  dropzone: { borderStyle: 'dashed', borderWidth: 1.5, borderRadius: 20, alignItems: 'center', justifyContent: 'center', minHeight: 140, paddingHorizontal: 15, paddingVertical: 18, gap: 13 },
+  uploadCopy: { alignItems: 'center', gap: 3 },
+  uploadTitle: { fontSize: 16, lineHeight: 20, fontWeight: '800', letterSpacing: -0.3, includeFontPadding: false, textAlign: 'center' },
+  uploadHint: { fontSize: 12, lineHeight: 16, textAlign: 'center', includeFontPadding: false },
   pair: { flexDirection: 'row', alignItems: 'stretch', gap: 8 },
   uploadActions: { width: '100%' },
-  uploadButton: { flex: 1, minWidth: 0, gap: 4, paddingHorizontal: 4 },
-  uploadLabel: { fontSize: 12.5, fontWeight: '700' },
-  options: { gap: 15 },
-  optionGroup: { gap: 8 },
-  sectionLabel: { fontSize: 15, lineHeight: 21, fontWeight: '700', includeFontPadding: false, marginBottom: 2 },
-  choice: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 40, paddingVertical: 7, paddingHorizontal: 14, borderRadius: 17, borderWidth: 1 },
-  choiceLabel: { fontSize: 14, lineHeight: 18, fontWeight: '500', includeFontPadding: false },
+  uploadButton: { flex: 1, minWidth: 0, minHeight: 36, paddingVertical: 6, paddingHorizontal: 8 },
+  uploadLabel: { fontSize: 12, fontWeight: '600' },
+  options: { padding: 14, gap: 12, borderRadius: 20 },
+  optionGroup: { gap: 7 },
+  sectionLabel: { fontSize: 13, lineHeight: 17, fontWeight: '700', includeFontPadding: false },
+  choice: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 40, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1 },
+  choiceLabel: { fontSize: 12.5, lineHeight: 16, fontWeight: '500', includeFontPadding: false },
   center: { justifyContent: 'center', borderRadius: 999 },
-  centerText: { textAlign: 'center' },
-  alternative: { flex: 1, minWidth: 0, paddingHorizontal: 6 },
-  radio: { alignItems: 'center', justifyContent: 'center', borderWidth: 1.6 },
-  radioDot: { width: '64%', height: '64%', borderRadius: 99 },
-  orderCard: { gap: 9, padding: 16 },
-  orderHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginBottom: 2 },
-  orderId: { fontSize: 17, lineHeight: 22, fontWeight: '800', letterSpacing: -0.4, includeFontPadding: false },
-  status: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, maxWidth: '52%' },
-  statusText: { fontSize: 11, lineHeight: 15, fontWeight: '700', includeFontPadding: false, textAlign: 'center' },
-  orderInset: { borderRadius: 17, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 9, gap: 4 },
-  orderPharmacy: { fontSize: 14, lineHeight: 17, fontWeight: '700', includeFontPadding: false },
-  itemRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  itemText: { flex: 1, fontSize: 14, fontWeight: '500', lineHeight: 18, includeFontPadding: false },
-  quantity: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, fontSize: 11, lineHeight: 15, fontWeight: '700', includeFontPadding: false },
-  orderSecondary: { flex: 1, minHeight: 36 },
+  centerText: { textAlign: 'center', fontSize: 12 },
+  alternative: { flex: 1, minWidth: 0, paddingHorizontal: 8 },
+  radio: { alignItems: 'center', justifyContent: 'center', borderWidth: 1.7 },
+  radioDot: { width: '56%', height: '56%', borderRadius: 99 },
+  orderCard: { gap: 10, padding: 15, borderRadius: 20 },
+  orderHeader: { gap: 2 },
+  orderTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  orderId: { flex: 1, minWidth: 0, fontSize: 15.5, lineHeight: 20, fontWeight: '800', letterSpacing: -0.35, includeFontPadding: false },
+  orderMeta: { fontSize: 12, lineHeight: 16, includeFontPadding: false },
+  status: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, maxWidth: '50%', flexShrink: 0 },
+  statusText: { fontSize: 10, lineHeight: 13, fontWeight: '700', includeFontPadding: false, textAlign: 'center' },
+  orderInset: { borderRadius: 12, paddingHorizontal: 11, paddingVertical: 8 },
+  itemText: { fontSize: 12.5, fontWeight: '500', lineHeight: 17, includeFontPadding: false },
+  orderPrimary: { minHeight: 39, paddingVertical: 7 },
+  orderPrimaryLabel: { fontSize: 13.5, fontWeight: '700' },
+  orderSecondary: { flex: 1, minHeight: 35, paddingVertical: 6 },
+  orderSecondaryLabel: { fontSize: 12.5, fontWeight: '500' },
 });

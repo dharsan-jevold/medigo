@@ -1,11 +1,11 @@
 .earnings-dashboard {
-  --earnings-bg: #09090b;
-  --earnings-surface: #111113;
-  --earnings-raised: #141417;
-  --earnings-border: #27272a;
-  --earnings-text: #fafafa;
-  --earnings-muted: #a1a1aa;
-  --earnings-mint: #6ee7b7;
+  --earnings-bg: var(--delivery-canvas);
+  --earnings-surface: var(--delivery-surface);
+  --earnings-raised: var(--delivery-surface-raised);
+  --earnings-border: var(--delivery-border);
+  --earnings-text: var(--delivery-ink);
+  --earnings-muted: var(--delivery-muted);
+  --earnings-mint: var(--delivery-green);
   display: grid;
   gap: 18px;
   color: var(--earnings-text);
@@ -102,7 +102,7 @@
   gap: 7px;
   border-color: var(--earnings-mint);
   background: var(--earnings-mint);
-  color: #07130e;
+  color: #fff;
   cursor: pointer;
 }
 
@@ -1089,13 +1089,51 @@
 }
 
 .delivery-shell:not(.delivery-dark) .earnings-dashboard {
-  --earnings-bg: #f8fafc;
-  --earnings-surface: #fff;
-  --earnings-raised: #f8fafc;
-  --earnings-border: #e2e8f0;
-  --earnings-text: #0f172a;
-  --earnings-muted: #64748b;
-  --earnings-mint: #047857;
+  --earnings-bg: var(--delivery-canvas);
+  --earnings-surface: var(--delivery-surface);
+  --earnings-raised: var(--delivery-surface-raised);
+  --earnings-border: var(--delivery-border);
+  --earnings-text: var(--delivery-ink);
+  --earnings-muted: var(--delivery-muted);
+  --earnings-mint: var(--delivery-green);
+}
+
+.earnings-dashboard,
+.earnings-dashboard > * {
+  min-width: 0;
+}
+.earnings-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.earnings-table {
+  width: 100%;
+}
+
+@media (max-width: 520px) {
+  .earnings-page-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+  }
+  .earnings-range-select,
+  .earnings-range-select select,
+  .earnings-export-button {
+    width: 100%;
+    min-width: 0;
+  }
+  .earnings-filter-row {
+    flex-wrap: nowrap;
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .earnings-table {
+    min-width: 640px;
+  }
 }
 
 .delivery-shell:not(.delivery-dark) .earnings-eyebrow,
@@ -1335,3 +1373,161 @@
   background: #f8fafc;
   color: #334155;
 }
+
+.earnings-dashboard .earnings-kpi-card,
+.earnings-dashboard .earnings-chart-card,
+.earnings-dashboard .earnings-readiness-card,
+.earnings-dashboard .earnings-ledger-card,
+.earnings-dashboard .earnings-payouts-card {
+  border-color: var(--delivery-border);
+  background: var(--delivery-surface-raised);
+  color: var(--delivery-ink);
+  box-shadow: 0 1px 3px var(--delivery-card-shadow);
+}
+.earnings-dashboard .earnings-kpi-card.is-highlighted {
+  border-top-color: var(--delivery-green);
+  background: linear-gradient(145deg, var(--delivery-green-soft), var(--delivery-surface-raised) 64%);
+}
+.earnings-dashboard .earnings-kpi-label,
+.earnings-dashboard .earnings-kpi-card small,
+.earnings-dashboard .earnings-eyebrow,
+.earnings-dashboard .earnings-chart-label,
+.earnings-dashboard .earnings-ledger-heading p,
+.earnings-dashboard .earnings-table time,
+.earnings-dashboard .earnings-receipt-list dt,
+.earnings-dashboard .earnings-empty-state p,
+.earnings-dashboard .earnings-payout-empty p,
+.earnings-dashboard .earnings-method-note,
+.earnings-dashboard .earnings-method-row small,
+.earnings-dashboard .earnings-breakdown > div {
+  color: var(--delivery-muted);
+}
+.earnings-dashboard .earnings-info-banner {
+  border-color: var(--delivery-status-border);
+  background: var(--delivery-status-bg);
+  color: var(--delivery-status-text);
+}
+.earnings-dashboard .earnings-currency-badge,
+.earnings-dashboard .earnings-chart-toggle {
+  border-color: var(--delivery-border);
+  background: var(--delivery-surface-nested);
+}
+.earnings-dashboard .earnings-chart-toggle button,
+.earnings-dashboard .earnings-filter-row button { color: var(--delivery-muted); }
+.earnings-dashboard .earnings-chart-toggle button.is-active,
+.earnings-dashboard .earnings-filter-row button.is-active {
+  background: var(--delivery-green-soft);
+  color: var(--delivery-green-dark);
+}
+.earnings-dashboard .earnings-chart-grid,
+.earnings-dashboard .earnings-table th,
+.earnings-dashboard .earnings-table td,
+.earnings-dashboard .earnings-receipt-list > div { border-color: var(--delivery-border); }
+.earnings-dashboard .earnings-table th {
+  background: var(--delivery-surface-nested);
+  color: var(--delivery-muted);
+}
+.earnings-dashboard .earnings-table td,
+.earnings-dashboard .earnings-breakdown strong,
+.earnings-dashboard .earnings-order-reference,
+.earnings-dashboard .earnings-empty-state strong,
+.earnings-dashboard .earnings-method-row strong,
+.earnings-dashboard .earnings-receipt-list dd,
+.earnings-dashboard .earnings-chart-title h2,
+.earnings-dashboard .earnings-card-heading h2,
+.earnings-dashboard .earnings-ledger-heading h2 { color: var(--delivery-ink); }
+.earnings-dashboard .earnings-chart-track,
+.earnings-dashboard .earnings-search,
+.earnings-dashboard .earnings-method-row,
+.earnings-dashboard .earnings-empty-state > span,
+.earnings-dashboard .earnings-payout-empty > span {
+  border-color: var(--delivery-border);
+  background: var(--delivery-surface-nested);
+  color: var(--delivery-muted);
+}
+.earnings-dashboard .earnings-chart-tooltip {
+  border-color: var(--delivery-border);
+  background: var(--delivery-surface-raised);
+}
+.earnings-dashboard .earnings-chart-tooltip strong { color: var(--delivery-ink); }
+.earnings-dashboard .earnings-chart-tooltip small,
+.earnings-dashboard .earnings-chart-tooltip > span { color: var(--delivery-muted); }
+.earnings-dashboard .earnings-chart-bar { background: var(--delivery-muted); }
+.earnings-dashboard .earnings-chart-day.is-active .earnings-chart-bar { background: var(--delivery-green); }
+.earnings-dashboard .earnings-credit-amount,
+.earnings-dashboard .earnings-receipt-total > strong,
+.earnings-dashboard .earnings-method-status,
+.earnings-dashboard .earnings-breakdown-total strong { color: var(--delivery-green-dark); }
+.earnings-dashboard .earnings-status-badge.is-settled {
+  border-color: var(--delivery-status-border);
+  background: var(--delivery-status-bg);
+  color: var(--delivery-status-text);
+}
+.earnings-dashboard .earnings-search input {
+  border: 0;
+  background: transparent;
+  color: var(--delivery-input-text);
+}
+.earnings-dashboard .earnings-search input::placeholder { color: var(--delivery-placeholder); }
+.earnings-dashboard .earnings-export-button {
+  border-color: var(--delivery-green);
+  background: var(--delivery-green);
+  color: #fff;
+}
+.earnings-dashboard .earnings-export-button:hover:not(:disabled) {
+  border-color: var(--delivery-green-dark);
+  background: var(--delivery-green-dark);
+}
+.earnings-dashboard .earnings-secondary-button {
+  border-color: var(--delivery-input-border);
+  background: var(--delivery-surface-raised);
+  color: var(--delivery-ink);
+}
+.earnings-dashboard .earnings-detail-drawer,
+.earnings-dashboard .earnings-dispute-modal {
+  border-color: var(--delivery-border);
+  background: var(--delivery-surface-raised);
+  color: var(--delivery-ink);
+}
+.earnings-dashboard .earnings-detail-drawer h2,
+.earnings-dashboard .earnings-dispute-modal h2,
+.earnings-dashboard .earnings-dispute-form label { color: var(--delivery-ink); }
+.earnings-dashboard .earnings-dispute-modal > p { color: var(--delivery-muted); }
+.earnings-dashboard .earnings-dispute-form select,
+.earnings-dashboard .earnings-dispute-form textarea {
+  border-color: var(--delivery-input-border);
+  background: var(--delivery-input-bg);
+  color: var(--delivery-input-text);
+}
+.earnings-dashboard .earnings-dispute-form textarea::placeholder { color: var(--delivery-placeholder); }
+.earnings-dashboard .earnings-detail-drawer .delivery-close,
+.earnings-dashboard .earnings-dispute-modal .delivery-close { color: var(--delivery-muted); }
+.earnings-dashboard .earnings-row-actions button,
+.earnings-dashboard .earnings-text-button { color: var(--delivery-muted); }
+.earnings-dashboard .earnings-row-actions button:hover,
+.earnings-dashboard .earnings-text-button:hover { color: var(--delivery-green-dark); }
+.earnings-dashboard .earnings-table tbody tr:hover { background: var(--delivery-surface-nested); }
+.delivery-shell .earnings-detail-drawer,
+.delivery-shell .earnings-dispute-modal {
+  border-color: var(--delivery-border);
+  background: var(--delivery-surface-raised);
+  color: var(--delivery-ink);
+}
+.delivery-shell .earnings-detail-drawer h2,
+.delivery-shell .earnings-dispute-modal h2,
+.delivery-shell .earnings-dispute-form label { color: var(--delivery-ink); }
+.delivery-shell .earnings-dispute-modal > p { color: var(--delivery-muted); }
+.delivery-shell .earnings-dispute-form select,
+.delivery-shell .earnings-dispute-form textarea {
+  border-color: var(--delivery-input-border);
+  background: var(--delivery-input-bg);
+  color: var(--delivery-input-text);
+}
+.delivery-shell .earnings-dispute-form select:focus,
+.delivery-shell .earnings-dispute-form textarea:focus {
+  border-color: var(--delivery-green);
+  box-shadow: 0 0 0 3px var(--delivery-focus-ring);
+}
+.delivery-shell .earnings-dispute-form textarea::placeholder { color: var(--delivery-placeholder); }
+.delivery-shell .earnings-detail-drawer .delivery-close,
+.delivery-shell .earnings-dispute-modal .delivery-close { color: var(--delivery-muted); }
