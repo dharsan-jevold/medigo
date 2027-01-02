@@ -34,6 +34,7 @@ export function GoogleSignIn({ onCredential, onError }: { onCredential: (idToken
   callback.current = onCredential;
   useEffect(() => {
     let mounted = true;
+    let resizeObserver: ResizeObserver | undefined;
     const clientId = import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID;
     if (!clientId) { onError('Google Sign-In is not configured.'); return; }
     void loadGoogleIdentity().then(() => {
@@ -42,9 +43,20 @@ export function GoogleSignIn({ onCredential, onError }: { onCredential: (idToken
         if (response.credential) callback.current(response.credential);
         else onError('Google did not return a sign-in credential.');
       } });
-      window.google.accounts.id.renderButton(container.current, { type: 'standard', theme: 'outline', size: 'large', text: 'continue_with', width: Math.min(container.current.clientWidth || 320, 400) });
+      let renderedWidth = 0;
+      const renderButton = () => {
+        if (!container.current || !window.google) return;
+        const width = Math.min(Math.floor(container.current.clientWidth || 320), 400);
+        if (width === renderedWidth) return;
+        renderedWidth = width;
+        container.current.replaceChildren();
+        window.google.accounts.id.renderButton(container.current, { type: 'standard', theme: 'outline', size: 'large', text: 'continue_with', width });
+      };
+      resizeObserver = new ResizeObserver(renderButton);
+      resizeObserver.observe(container.current);
+      renderButton();
     }).catch((error) => { if (mounted) onError(error instanceof Error ? error.message : 'Google Sign-In could not load.'); });
-    return () => { mounted = false; window.google?.accounts.id.cancel(); };
+    return () => { mounted = false; resizeObserver?.disconnect(); window.google?.accounts.id.cancel(); };
   }, []);
   return <div className="delivery-google-signin" ref={container} aria-label="Continue with Google" />;
 }

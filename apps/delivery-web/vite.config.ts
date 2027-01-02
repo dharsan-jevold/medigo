@@ -6,7 +6,7 @@ export default defineConfig(({ command }) => ({
   envDir: '../../',
   plugins: [react()],
   server: {
-    host: '0.0.0.0',
+    host: '::',
     port: 5177,
     strictPort: true,
     proxy: {
